@@ -3,7 +3,7 @@
  *
  * Un seul middleware (signature connect : req, res, next) décide de tout accès :
  * - publics : /login, les fichiers strictement nécessaires à la page de connexion (lus dans le
- *   manifeste du build), /logo.svg, /healthz, /api/auth/* ;
+ *   manifeste du build), /logo.svg, /healthz (vivacité), /readyz (disponibilité), /api/auth/* ;
  * - tout le reste exige une session valide : l'application (/ et ses bundles), /data/* (données
  *   PitchAPI privées, servies hors de dist/), /cdn/* (proxy d'images limité aux photos et logos),
  *   /api/* (rapports Gemini et futurs endpoints privés).
@@ -24,6 +24,7 @@ import {
 } from './auth';
 import { readBody } from './scoutReportPlugin';
 import { clientIp } from './clientIp';
+import { ReadinessReport, readinessReport } from './readiness';
 
 export { clientIp };
 
@@ -67,6 +68,10 @@ export interface PrivateServerOptions {
   now?: () => number;
   /** Limite IA du compte pro (20 appels par jour par défaut) */
   aiQuota?: AiQuota;
+  /** Disponibilité (/readyz) ; par défaut : données installées, base SaaS non configurée */
+  readiness?: () => ReadinessReport;
+  /** Erreur inattendue du serveur (500), transmise au suivi des erreurs ; ne doit jamais lever */
+  onError?: (error: unknown) => void;
 }
 
 const JSON_TYPE = 'application/json; charset=utf-8';
@@ -334,6 +339,8 @@ export function createPrivateServer(opts: PrivateServerOptions) {
   const cookieName = sessionCookieName(opts.secureCookies);
   const clock = opts.now ?? (() => Date.now());
   const aiQuota = opts.aiQuota ?? new AiQuota();
+  const readiness = opts.readiness
+    ?? (() => readinessReport({ dataReady: opts.dataReady ?? (() => true), database: () => 'disabled', databaseRequired: false }));
 
   const session = (req: IncomingMessage): SessionPayload | null =>
     opts.auth ? verifySessionToken(opts.auth, readCookie(req.headers.cookie, cookieName), revoked, clock()) : null;
@@ -441,6 +448,11 @@ export function createPrivateServer(opts: PrivateServerOptions) {
       return sendText(res, 400, 'Requête invalide.');
     }
     if (p === '/healthz') return sendText(res, 200, 'ok');
+    if (p === '/readyz') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') { res.setHeader('Allow', 'GET'); return sendJson(res, 405, { error: 'Méthode non autorisée.' }); }
+      const report = readiness();
+      return sendJson(res, report.status === 'ready' ? 200 : 503, report);
+    }
     if (p.startsWith('/api/auth/')) return authRoute(req, res, p);
 
     const s = session(req);
@@ -511,8 +523,21 @@ export function createPrivateServer(opts: PrivateServerOptions) {
       await handle(req, res, next);
     } catch (error) {
       log(`Erreur serveur : ${error instanceof Error ? error.message : 'inconnue'}`);
+      try { opts.onError?.(error); } catch { /* le suivi des erreurs ne doit jamais aggraver la panne */ }
       if (!res.headersSent) sendJson(res, 500, { error: 'Erreur serveur.' });
       else res.destroy();
     }
+  };
+}
+
+/** Middlewares d'API enchaînés : chacun passe la main au suivant par `next` */
+export function chainMiddlewares(...middlewares: Middleware[]): Middleware {
+  return async (req, res, next) => {
+    for (const middleware of middlewares) {
+      let passed = false;
+      await middleware(req, res, () => { passed = true; });
+      if (!passed) return;
+    }
+    next();
   };
 }

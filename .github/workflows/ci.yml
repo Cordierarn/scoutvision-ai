@@ -2,6 +2,7 @@
 #
 # Deux jobs en parallèle, sans aucun secret, sans accès au dépôt de données (PitchApi-big-5),
 # sans data:pull et sans déploiement : rien de privé n'entre dans ce workflow, rien ne peut en sortir.
+# La base SaaS est un Postgres jetable (conteneur de service, détruit en fin de job) : jamais la production.
 # Les tests Vitest et unittest tournent sur des données fictives ; les quelques tests Vitest qui lisent
 # public/data/ s'ignorent d'eux-mêmes quand le dossier manque (c'est le cas ici).
 name: CI
@@ -25,6 +26,19 @@ jobs:
     name: frontend (tsc, vitest, build)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        # Même version majeure que Supabase ; mot de passe propre à ce conteneur jetable (pas un secret)
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: tessera-ci-jetable
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Tests de base (server/db/*.integration.test.ts) : obligatoires en CI, jamais ignorés
+      TESSERA_TEST_DATABASE_URL: postgres://postgres:tessera-ci-jetable@localhost:5432/postgres
+      TESSERA_REQUIRE_DB_TESTS: "1"
     steps:
       - uses: actions/checkout@v4
 
@@ -49,6 +63,17 @@ jobs:
 
       - name: Build (client et serveur SSR)
         run: npm run build
+
+      # Lanceur de la phase de release Heroku, tel que construit : base vide, puis relance sans effet
+      - name: Migrations (build de production, base vide puis relance)
+        env:
+          DATABASE_URL: postgres://postgres:tessera-ci-jetable@localhost:5432/tessera_release
+        run: |
+          set -o pipefail
+          psql "$TESSERA_TEST_DATABASE_URL" -c "create database tessera_release"
+          node dist-server/migrate.js
+          node dist-server/migrate.js | tee migrate.log
+          grep -q "0 appliquée(s)" migrate.log
 
   python:
     name: python (unittest)

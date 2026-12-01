@@ -34,6 +34,10 @@ const checks = [
   ['GET', '/.vite/manifest.json', r => r.status === 401 || r.status === 404, '401 ou 404'],
   ['GET', '/login', r => r.status === 200, '200'],
   ['GET', '/healthz', r => r.status === 200, '200'],
+  // Disponibilité : publique, des états seulement (ni URL, ni hôte, ni trace)
+  ['GET', '/readyz', r => r.status === 200 || r.status === 503, '200 ou 503, sans détail sensible',
+    body => /"status":"(ready|not_ready)"/.test(body) && !/:\/\/|postgres|password|stack|\.supabase\./i.test(body)],
+  ['POST', '/api/client-errors', r => r.status === 401 || r.status === 403, '401 ou 403'],
 ];
 
 let failed = 0;
