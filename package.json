@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && vite build --ssr server/production.ts --outDir dist-server",
+    "build": "vite build && vite build --ssr --outDir dist-server",
     "start": "node dist-server/production.js",
     "preview": "vite preview",
     "auth:secret": "node scripts/auth_secret.mjs",
+    "db:migrate": "npm run build && node dist-server/migrate.js",
     "verify:private": "node scripts/verify_private.mjs",
     "data:pull": "bash scripts/pull_data.sh",
     "data:prepare": "python3 scripts/prepare_data.py",

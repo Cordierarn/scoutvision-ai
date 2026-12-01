@@ -101,7 +101,7 @@ export default defineConfig(({ mode, isSsrBuild }) => {
     // Variables lues par le serveur seulement : aucune n'est injectée dans le bundle.
     // Seules les variables préfixées VITE_ atteignent import.meta.env côté client.
     const env = loadEnv(mode, '.', '');
-    const exposed = Object.keys(env).filter(k => k.startsWith('VITE_') && /GEMINI|API_KEY|SECRET|TOKEN|PASSWORD|HASH|SESSION|AUTH/i.test(k));
+    const exposed = Object.keys(env).filter(k => k.startsWith('VITE_') && /GEMINI|API_KEY|SECRET|TOKEN|PASSWORD|HASH|SESSION|AUTH|DATABASE|POSTGRES|SUPABASE|SENTRY|DSN/i.test(k));
     if (exposed.length > 0) {
       throw new Error(`Variables secrètes exposées au navigateur par le préfixe VITE_ : ${exposed.join(', ')}. Renommez-les sans VITE_.`);
     }
@@ -120,7 +120,12 @@ export default defineConfig(({ mode, isSsrBuild }) => {
       preview: { host },
       plugins: [react(), ...(isSsrBuild ? [] : [denyPrivateModules(dataDir), privateServer(env, auth), publishLogo()])],
       publicDir: 'public',
-      build: isSsrBuild ? { sourcemap: false, copyPublicDir: false } : {
+      // Serveur : deux points d'entrée, le serveur de production et le lanceur de migrations (phase de release)
+      build: isSsrBuild ? {
+        sourcemap: false,
+        copyPublicDir: false,
+        rollupOptions: { input: { production: path.resolve(__dirname, 'server/production.ts'), migrate: path.resolve(__dirname, 'server/db/migrateCli.ts') } },
+      } : {
         // public/ contient les données privées (public/data) : rien n'en est copié dans dist/
         copyPublicDir: false,
         // Manifeste : le serveur y lit les fichiers publics de la page de connexion
