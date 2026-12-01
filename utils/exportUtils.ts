@@ -1,5 +1,29 @@
 import { PlayerData } from '../types';
 
+/** Début de cellule interprété comme une formule par les tableurs (=, +, -, @, tabulation, retour chariot) */
+const FORMULA_START = /^[=+\-@\t\r]/;
+/** Nombre écrit en texte (« -3.5 », « +2 ») : jamais une formule, laissé tel quel */
+const PLAIN_NUMBER = /^[+-]?(\d+([.,]\d+)?|[.,]\d+)([eE][+-]?\d+)?$/;
+
+/**
+ * Cellule CSV. Texte entre guillemets (guillemets doublés) ; un texte qui commencerait une formule
+ * est précédé d'une apostrophe (neutralisation recommandée par l'OWASP contre l'injection de formules :
+ * le tableur l'affiche comme du texte). Nombres et valeurs absentes inchangés.
+ */
+export function csvCell(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value !== 'string') return String(value);
+  const safe = FORMULA_START.test(value) && !PLAIN_NUMBER.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/** Contenu CSV (sans BOM) : ligne d'en-têtes puis une ligne par joueur */
+export function buildCsv(players: PlayerData[], headers: string[]): string {
+  const csvRows = [headers.map(h => `"${h}"`).join(',')];
+  players.forEach(player => csvRows.push(headers.map(header => csvCell(player[header])).join(',')));
+  return csvRows.join('\n');
+}
+
 /**
  * Export players data to CSV file
  */
@@ -16,25 +40,8 @@ export function exportToCSV(
   // Determine columns to export
   const headers = columns || Object.keys(players[0]);
   
-  // Build CSV content
-  const csvRows: string[] = [];
-  
-  // Header row
-  csvRows.push(headers.map(h => `"${h}"`).join(','));
-  
-  // Data rows
-  players.forEach(player => {
-    const row = headers.map(header => {
-      const value = player[header];
-      if (value === null || value === undefined) return '';
-      if (typeof value === 'string') return `"${value.replace(/"/g, '""')}"`;
-      return String(value);
-    });
-    csvRows.push(row.join(','));
-  });
+  const csvContent = buildCsv(players, headers);
 
-  const csvContent = csvRows.join('\n');
-  
   // Create and download file
   const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);

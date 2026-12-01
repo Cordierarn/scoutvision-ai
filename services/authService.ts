@@ -132,5 +132,5 @@ export function installSessionGuard(): void {
 export const AuthContext = createContext<SessionState>({ user: null, open: true, role: 'owner' });
 export const useAuth = () => useContext(AuthContext);
 
-/** Nom affiché : identifiant avec une majuscule (« arnaud » → « Arnaud ») */
+/** Nom affiché : identifiant avec une majuscule (« scout » → « Scout ») */
 export const displayName = (user: string | null) => (user ? user.charAt(0).toUpperCase() + user.slice(1) : '');

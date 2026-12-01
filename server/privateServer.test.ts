@@ -59,7 +59,7 @@ beforeAll(async () => {
   writeFileSync(path.join(root, 'data/players/2026-27.json'), DATA);
   writeFileSync(path.join(root, 'secret.txt'), 'hors du dossier de données');
   auth = loadAuthConfig({
-    SCOUTVISION_AUTH_USER: 'arnaud',
+    SCOUTVISION_AUTH_USER: 'proprietaire',
     SCOUTVISION_AUTH_PASSWORD_HASH: await hashPassword(PASSWORD, { N: 2 ** 14, r: 8, p: 1 }),
     SCOUTVISION_SESSION_SECRET: Buffer.alloc(32, 3).toString('base64url'),
   })!;
@@ -73,17 +73,17 @@ const get = (p: string, headers: Record<string, string> = {}) => fetch(`${base}$
 const login = (username: string, password: string, headers: Record<string, string> = {}) =>
   fetch(`${base}/api/auth/login`, { method: 'POST', headers: { ...origin(), ...headers }, body: JSON.stringify({ username, password }) });
 async function cookie(): Promise<string> {
-  const res = await login('arnaud', PASSWORD);
+  const res = await login('proprietaire', PASSWORD);
   expect(res.status).toBe(200);
   return res.headers.get('set-cookie')!.split(';')[0];
 }
 
 describe('connexion', () => {
   it('login valide : 200, cookie de session, aucune donnée secrète dans la réponse', async () => {
-    const res = await login('arnaud', PASSWORD);
+    const res = await login('proprietaire', PASSWORD);
     expect(res.status).toBe(200);
     const body = await res.text();
-    expect(JSON.parse(body)).toEqual({ authenticated: true, user: 'arnaud', role: 'owner' });
+    expect(JSON.parse(body)).toEqual({ authenticated: true, user: 'proprietaire', role: 'owner' });
     expect(body).not.toMatch(/scrypt|hash|secret/i);
     const set = res.headers.get('set-cookie')!;
     expect(set).toMatch(/^__Host-sv_session=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+;/);
@@ -92,7 +92,7 @@ describe('connexion', () => {
 
   it('identifiant ou mot de passe invalide : même 401 « Identifiants incorrects. »', async () => {
     const a = await login('admin', PASSWORD, { 'X-Forwarded-For': '203.0.113.1' });
-    const b = await login('arnaud', 'mauvais', { 'X-Forwarded-For': '203.0.113.1' });
+    const b = await login('proprietaire', 'mauvais', { 'X-Forwarded-For': '203.0.113.1' });
     expect(a.status).toBe(401);
     expect(b.status).toBe(401);
     expect(await a.json()).toEqual(await b.json());
@@ -100,26 +100,26 @@ describe('connexion', () => {
   });
 
   it('origine étrangère, absente ou cross-site : 403', async () => {
-    expect((await login('arnaud', PASSWORD, { Origin: 'https://evil.example' })).status).toBe(403);
+    expect((await login('proprietaire', PASSWORD, { Origin: 'https://evil.example' })).status).toBe(403);
     const noOrigin = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     expect(noOrigin.status).toBe(403);
-    expect((await login('arnaud', PASSWORD, { 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403);
+    expect((await login('proprietaire', PASSWORD, { 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403);
   });
 
   it('rate limit : 5 échecs par adresse puis 429 avec Retry-After, autre adresse non bloquée', async () => {
     const ip = { 'X-Forwarded-For': '198.51.100.7' };
-    for (let i = 0; i < 5; i++) expect((await login('arnaud', `faux-${i}`, ip)).status).toBe(401);
-    const blocked = await login('arnaud', PASSWORD, ip);
+    for (let i = 0; i < 5; i++) expect((await login('proprietaire', `faux-${i}`, ip)).status).toBe(401);
+    const blocked = await login('proprietaire', PASSWORD, ip);
     expect(blocked.status).toBe(429);
     expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
-    expect((await login('arnaud', PASSWORD, { 'X-Forwarded-For': '198.51.100.8' })).status).toBe(200);
+    expect((await login('proprietaire', PASSWORD, { 'X-Forwarded-For': '198.51.100.8' })).status).toBe(200);
     // Entrées de gauche inventées par le client : même adresse (celle ajoutée par le proxy), toujours bloquée
-    expect((await login('arnaud', PASSWORD, { 'X-Forwarded-For': '203.0.113.99, 198.51.100.7' })).status).toBe(429);
+    expect((await login('proprietaire', PASSWORD, { 'X-Forwarded-For': '203.0.113.99, 198.51.100.7' })).status).toBe(429);
   });
 
   it('rafale simultanée : au plus 5 vérifications pour une adresse, le reste en 429', async () => {
     const ip = { 'X-Forwarded-For': '198.51.100.20' };
-    const statuses = await Promise.all(Array.from({ length: 20 }, (_, i) => login('arnaud', `faux-${i}`, ip).then(r => r.status)));
+    const statuses = await Promise.all(Array.from({ length: 20 }, (_, i) => login('proprietaire', `faux-${i}`, ip).then(r => r.status)));
     expect(statuses.filter(s => s === 401).length).toBeLessThanOrEqual(5);
     expect(statuses.filter(s => s === 429).length).toBeGreaterThanOrEqual(15);
   });
@@ -134,7 +134,7 @@ describe('connexion', () => {
 describe('session', () => {
   it('session valide, absente, expirée', async () => {
     const c = await cookie();
-    expect(await (await get('/api/auth/session', { Cookie: c })).json()).toEqual({ authenticated: true, user: 'arnaud', role: 'owner' });
+    expect(await (await get('/api/auth/session', { Cookie: c })).json()).toEqual({ authenticated: true, user: 'proprietaire', role: 'owner' });
     expect(await (await get('/api/auth/session')).json()).toEqual({ authenticated: false });
     const expired = createSessionToken(auth, Date.now() - 8 * 24 * 3600 * 1000).token;
     expect(await (await get('/api/auth/session', { Cookie: `__Host-sv_session=${expired}` })).json()).toEqual({ authenticated: false });
@@ -289,7 +289,7 @@ describe('derrière le proxy Heroku', () => {
     expect(post.status).toBe(403);
     expect((await get('/login', { 'X-Forwarded-Proto': 'https' })).status).toBe(200);
     // Origine attendue construite avec le schéma du proxy : https://<hôte>
-    const ok = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-Proto': 'https', Origin: `https://${new URL(base).host}`, 'X-Forwarded-For': '203.0.113.50' }, body: JSON.stringify({ username: 'arnaud', password: PASSWORD }) });
+    const ok = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-Proto': 'https', Origin: `https://${new URL(base).host}`, 'X-Forwarded-For': '203.0.113.50' }, body: JSON.stringify({ username: 'proprietaire', password: PASSWORD }) });
     expect(ok.status).toBe(200);
     server.close();
     await start();
@@ -315,6 +315,9 @@ describe('derrière le proxy Heroku', () => {
     expect(clientIp(req('198.51.100.1, 203.0.113.7'), true)).toBe('203.0.113.7');
     expect(clientIp(req('203.0.113.7'), true)).toBe('203.0.113.7');
     expect(clientIp(req('198.51.100.1, 203.0.113.7'), false)).toBe('10.0.0.1');
+    // proxy de confiance mais en-tête vide ou absent : adresse de la socket
+    expect(clientIp(req(' , '), true)).toBe('10.0.0.1');
+    expect(clientIp({ headers: {}, socket: { remoteAddress: '10.0.0.1' } } as never, true)).toBe('10.0.0.1');
   });
 });
 
@@ -341,7 +344,7 @@ describe('rebond DNS (dev / preview)', () => {
 
 describe('appareil connu', () => {
   it('cookie d\'appareil posé à la connexion, conservé à la déconnexion, sans accès par lui-même', async () => {
-    const res = await login('arnaud', PASSWORD);
+    const res = await login('proprietaire', PASSWORD);
     const cookies = res.headers.getSetCookie();
     const device = cookies.find(c => c.startsWith('__Host-sv_device='))!;
     expect(device).toBeDefined();
@@ -389,7 +392,7 @@ describe('compte pro', () => {
     writeFileSync(path.join(proRoot, 'data/lab/experiments.json'), DATA);
     writeFileSync(path.join(proRoot, 'data/players/2026-27.json'), DATA);
     const proAuth = loadAuthConfig({
-      SCOUTVISION_AUTH_USER: 'arnaud', SCOUTVISION_AUTH_PASSWORD_HASH: await hashPassword(PASSWORD, { N: 2 ** 14, r: 8, p: 1 }),
+      SCOUTVISION_AUTH_USER: 'proprietaire', SCOUTVISION_AUTH_PASSWORD_HASH: await hashPassword(PASSWORD, { N: 2 ** 14, r: 8, p: 1 }),
       SCOUTVISION_PRO_USER: PRO, SCOUTVISION_PRO_PASSWORD_HASH: await hashPassword(PRO_PASSWORD, { N: 2 ** 14, r: 8, p: 1 }),
       SCOUTVISION_SESSION_SECRET: Buffer.alloc(32, 5).toString('base64url'),
     })!;
@@ -443,7 +446,7 @@ describe('compte pro', () => {
     const pro = await signIn(PRO, PRO_PASSWORD);
     expect(pro.body).toEqual({ authenticated: true, user: PRO, role: 'pro' });
     expect(pro.header).toContain('Max-Age=86400');
-    const owner = await signIn('arnaud', PASSWORD);
+    const owner = await signIn('proprietaire', PASSWORD);
     expect(owner.body.role).toBe('owner');
     expect(owner.header).toContain(`Max-Age=${7 * 24 * 3600}`);
     const session = await (await fetch(`${proBase}/api/auth/session`, { headers: { Cookie: pro.cookie } })).json();
@@ -478,7 +481,7 @@ describe('compte pro', () => {
   });
 
   it('propriétaire : 200 sur Pronostics et l\'assistant ; sans session : 401 inchangé', async () => {
-    const { cookie } = await signIn('arnaud', PASSWORD);
+    const { cookie } = await signIn('proprietaire', PASSWORD);
     for (const p of INVENTORY) {
       const res = await raw(p, cookie);
       expect([p, res.status]).toEqual([p, 200]);
@@ -498,7 +501,7 @@ describe('compte pro', () => {
     expect((await raw('/api/scout-report', cookie, 'POST', '{}')).status).toBe(429);
     const again = await signIn(PRO, PRO_PASSWORD);                                   // nouvelle session : même compte, même compteur
     expect((await raw('/api/ai/hunter', again.cookie, 'POST', '{}')).status).toBe(429);
-    const owner = await signIn('arnaud', PASSWORD);
+    const owner = await signIn('proprietaire', PASSWORD);
     for (let i = 0; i < 25; i++) expect((await raw('/api/ai/compare', owner.cookie, 'POST', '{}')).status).toBe(200);
     now += 24 * 3600 * 1000;                                                          // jour suivant (heure de Paris) : compteur remis à zéro
     expect((await raw('/api/ai/compare', cookie, 'POST', '{}')).status).toBe(401);  // session pro d'un jour expirée

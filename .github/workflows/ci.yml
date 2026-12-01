@@ -36,6 +36,11 @@ jobs:
       - name: Dépendances
         run: npm ci
 
+      # Seuil : dépendances de production seulement (--omit=dev), gravité haute ou critique. Une alerte
+      # modérée ou propre aux outils de développement (Vitest, Vite…) ne bloque pas : Dependabot la suit.
+      - name: Audit de sécurité (production, haute et critique)
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Types
         run: npx tsc --noEmit -p .
 

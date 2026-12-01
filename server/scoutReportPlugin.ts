@@ -20,6 +20,7 @@ import { ContextLoader, contextLoader } from './bettingContext';
 import { FetchHeadlines, newsFeedFetcher } from './newsFeed';
 import { DEFAULT_SEARCH_MODELS, DEFAULT_TEXT_MODELS, EXTRACT_MODELS, ModelPool, modelChain, takesThinkingLevel, withModelFallback } from './geminiModels';
 import { claudeArticlesReader, claudeGenerator, claudeGroundedGenerator, claudeJsonGenerator, resolveClaudeModel, withFallback } from './claudeAi';
+import { clientIp } from './clientIp';
 
 export const SCOUT_REPORT_PATH = '/api/scout-report';
 /** Chemins des tâches d'IA ancrée : /api/ai/compare, /api/ai/opposition, /api/ai/hunter */
@@ -175,6 +176,11 @@ export interface ScoutReportMiddlewareOptions {
   searchModels?: string;                   // GEMINI_SEARCH_MODELS : chaîne de recherche Google (virgules)
   generate?: GenerateText;                 // remplaçable dans les tests
   rateLimit?: { limit: number; windowMs: number };
+  /**
+   * Derrière le proxy de l'hébergeur (même réglage que le garde, SCOUTVISION_TRUST_PROXY) : la limite de débit
+   * lit l'entrée de droite de X-Forwarded-For. Absent ou faux : adresse de la socket, l'en-tête est ignoré.
+   */
+  trustProxy?: boolean;
   log?: (message: string) => void;
   /**
    * Délai total d'une requête IA (toutes tentatives et passe de correction comprises). Heroku coupe
@@ -303,8 +309,8 @@ export function scoutReportMiddleware(options: ScoutReportMiddlewareOptions) {
     if (!String(req.headers['content-type'] ?? '').toLowerCase().startsWith('application/json')) {
       return sendJson(res, 415, { error: 'Content-Type application/json attendu.' });
     }
-    // Entrée de droite de X-Forwarded-For (ajoutée par le proxy de l'hébergeur), comme le garde
-    const client = String(req.headers['x-forwarded-for'] ?? '').split(',').map(h => h.trim()).filter(Boolean).pop() || req.socket?.remoteAddress || 'inconnu';
+    // Même règle que le garde : X-Forwarded-For (entrée de droite) seulement derrière un proxy de confiance
+    const client = clientIp(req, !!options.trustProxy);
     if (betting ? !allowBetting(client) : !allow(client)) {
       res.setHeader('Retry-After', String(Math.ceil((options.rateLimit?.windowMs ?? RATE_WINDOW_MS) / 1000)));
       return sendJson(res, 429, { error: 'Trop de rapports demandés. Réessayez dans quelques minutes.' });
