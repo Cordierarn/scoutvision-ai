@@ -29,9 +29,14 @@ does not roll over to the next month. Nothing else is needed: no add-on, no data
 
 - **Build** (Heroku Node.js buildpack, on every deploy): Node from `engines.node` in
   `package.json` (`22.x`), `npm ci` with the dev dependencies, `npm run build` (client into
-  `dist/`, server into `dist-server/production.js`), then the dev dependencies are pruned. The
+  `dist/`, server into `dist-server/production.js` and the migration runner into
+  `dist-server/migrate.js`), then the dev dependencies are pruned. The
   checkout has no `public/data` (git-ignored): the slug never contains private data. Measured on
   a clean copy: slug about 25 MB compressed, `dist/` 2.2 MB, no source maps.
+- **Release phase**: `Procfile` → `release: node dist-server/migrate.js` runs before each new
+  release goes live and applies the SaaS database migrations. Without `DATABASE_URL` it does
+  nothing and succeeds; if a migration fails the release is refused and the previous one keeps
+  serving. See [database](database.md#migrations).
 - **Start**: `Procfile` → `web: node dist-server/production.js` (the same command as `npm start`,
   without an npm process in between: less memory, `SIGTERM` reaches the server directly). The
   server listens on `0.0.0.0:$PORT` immediately (Heroku allows 60 s to bind) and refuses to start
@@ -48,9 +53,14 @@ does not roll over to the next month. Nothing else is needed: no add-on, no data
   no time left, the first text is kept and its faulty sentences are removed.
 - **HTTPS**: `*.herokuapp.com` also accepts plain HTTP. The server redirects any HTTP `GET`/`HEAD`
   to HTTPS (`301`) and refuses other HTTP methods, so the `Secure` cookie is always set over HTTPS.
-- **Health**: `GET /healthz` answers `ok` (no secret, no path, no release name, no stack).
-  Heroku's common runtime has no configurable HTTP health check; the route serves
-  `npm run verify:private` and any external monitor.
+- **Health**: `GET /healthz` (liveness) answers `ok`; `GET /readyz` (readiness) answers `200` or
+  `503` with states only: football data installed, SaaS database state (informational until
+  `TESSERA_DATABASE_REQUIRED=1`). No secret, path, host, release name or stack. Heroku's common
+  runtime has no configurable HTTP health check; the routes serve `npm run verify:private` and any
+  external monitor. See [database](database.md#readiness-semantics).
+- **Errors**: unexpected server errors, uncaught exceptions and fatal browser errors
+  (`POST /api/client-errors`, behind the session) go to Sentry (EU) when `SENTRY_DSN` is set, and to
+  the logs in any case. See [database](database.md#error-monitoring-sentry-eu).
 
 ### Measured on a local copy built and started like a dyno
 
@@ -191,6 +201,9 @@ Never prefix any of these with `VITE_`: the build refuses it. All are read by th
 | `CLAUDE_EFFORT` | no | Claude effort, default `low` |
 | `GEMINI_API_KEY` | no | Gemini: alone, or fallback behind Claude |
 | `GEMINI_MODEL` | no | optional, first Gemini model of the writing chain |
+| `DATABASE_URL` | yes | optional in Phase 2: Supabase Postgres (EU) session-pooler URL; see [database](database.md#variables) for `DATABASE_CA_CERT`, `DATABASE_POOL_MAX`, `TESSERA_DATABASE_REQUIRED`, `TESSERA_SKIP_MIGRATIONS` |
+| `TESSERA_ENV` | no | `production` by default on Heroku; `staging` on a staging app |
+| `SENTRY_DSN` | semi | optional error monitoring (Sentry, EU region); never sent to the browser |
 
 `NODE_ENV=production` and `PORT` are set by Heroku; the Node version comes from `engines.node`.
 
