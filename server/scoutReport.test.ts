@@ -158,6 +158,24 @@ describe('scoutReportMiddleware (serveur HTTP réel)', () => {
     expect((await post(base, JSON.stringify({ player }))).status).toBe(200);
     expect((await post(base, JSON.stringify({ player }))).status).toBe(429);
   });
+
+  const postFrom = (base: string, xff: string) => post(base, JSON.stringify({ player }), { 'Content-Type': 'application/json', 'X-Forwarded-For': xff });
+
+  it('sans proxy de confiance : X-Forwarded-For ignoré, la limite ne se contourne pas en changeant l\'en-tête', async () => {
+    const base = await start({ apiKey: KEY, generate: async () => 'ok', rateLimit: { limit: 1, windowMs: 60_000 } });
+    expect((await postFrom(base, '203.0.113.1')).status).toBe(200);
+    expect((await postFrom(base, '203.0.113.2')).status).toBe(429);
+    expect((await post(base, JSON.stringify({ player }))).status).toBe(429);
+  });
+
+  it('derrière le proxy de l\'hébergeur : entrée de droite de X-Forwarded-For, les entrées de gauche inventées ne changent rien', async () => {
+    const base = await start({ apiKey: KEY, generate: async () => 'ok', rateLimit: { limit: 1, windowMs: 60_000 }, trustProxy: true });
+    expect((await postFrom(base, '203.0.113.1')).status).toBe(200);
+    // même client réel (ajouté à droite par le proxy), entrée de gauche forgée : toujours limité
+    expect((await postFrom(base, '198.51.100.9, 203.0.113.1')).status).toBe(429);
+    // autre client réel : compteur distinct
+    expect((await postFrom(base, '203.0.113.2')).status).toBe(200);
+  });
 });
 
 describe('échéance de la requête IA (routeur Heroku : 30 s)', () => {

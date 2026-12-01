@@ -315,6 +315,9 @@ describe('derrière le proxy Heroku', () => {
     expect(clientIp(req('198.51.100.1, 203.0.113.7'), true)).toBe('203.0.113.7');
     expect(clientIp(req('203.0.113.7'), true)).toBe('203.0.113.7');
     expect(clientIp(req('198.51.100.1, 203.0.113.7'), false)).toBe('10.0.0.1');
+    // proxy de confiance mais en-tête vide ou absent : adresse de la socket
+    expect(clientIp(req(' , '), true)).toBe('10.0.0.1');
+    expect(clientIp({ headers: {}, socket: { remoteAddress: '10.0.0.1' } } as never, true)).toBe('10.0.0.1');
   });
 });
 

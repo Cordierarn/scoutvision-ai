@@ -59,6 +59,8 @@ const handler = createPrivateServer({
     apiKey: env.GEMINI_API_KEY || undefined, model: env.GEMINI_MODEL || undefined,
     anthropicApiKey: env.ANTHROPIC_API_KEY || undefined, claudeModel: env.CLAUDE_MODEL || undefined, claudeEffort: env.CLAUDE_EFFORT || undefined,
     textModels: env.GEMINI_TEXT_MODELS || undefined, searchModels: env.GEMINI_SEARCH_MODELS || undefined,
+    // Limite de débit IA : même lecture de X-Forwarded-For que le garde
+    trustProxy,
     // Routeur Heroku : 30 s au plus avant la première réponse ; le serveur répond avant (25 s)
     deadlineMs: Number(env.SCOUTVISION_AI_DEADLINE_MS) || (onHeroku ? 25_000 : undefined),
     dataDir,
