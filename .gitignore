@@ -39,6 +39,8 @@ public/data/*
 # Python
 __pycache__/
 *.pyc
+# Paquets téléchargés (pip download) : jamais commités, les dépendances viennent de scripts/requirements.txt
+*.whl
 
 # Dossiers de scouting exportés depuis l'application (données locales réelles, jamais commitées)
 /exports/
