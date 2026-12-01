@@ -12,9 +12,14 @@
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { AuthConfigError, loadAuthConfig } from './auth';
-import { createPrivateServer } from './privateServer';
+import { chainMiddlewares, createPrivateServer } from './privateServer';
 import { scoutReportMiddleware } from './scoutReportPlugin';
 import { dataInstalled, syncData } from './dataSync';
+import { ConfigError, loadSaasConfig } from './config';
+import { createMonitor } from './monitoring';
+import { clientErrorsMiddleware } from './clientErrors';
+import { Database, createDatabase } from './db/client';
+import { DatabaseProbe, readinessReport } from './readiness';
 
 const env = process.env;
 const flag = (name: string, fallback: boolean) => (env[name] === undefined || env[name] === '' ? fallback : /^(1|true|yes)$/i.test(env[name]!));
@@ -31,6 +36,24 @@ try {
   fail(error instanceof AuthConfigError ? error.message : 'configuration d\'authentification illisible.');
 }
 if (!auth) fail('SCOUTVISION_AUTH_USER, SCOUTVISION_AUTH_PASSWORD_HASH et SCOUTVISION_SESSION_SECRET sont obligatoires en production.');
+
+// Infrastructure SaaS (Phase 2) : environnement, base Postgres, suivi des erreurs. Une base absente ou mal
+// configurée n'arrête pas l'application football, sauf TESSERA_DATABASE_REQUIRED=1 (voir docs/database.md).
+let saas;
+try {
+  saas = loadSaasConfig(env);
+} catch (error) {
+  fail(error instanceof ConfigError ? error.message : 'configuration SaaS illisible.');
+}
+saas.warnings.forEach(w => console.warn(w));
+const monitor = createMonitor(saas.monitoring);
+const database: Database | null = saas.database.status === 'configured' ? createDatabase(saas.database.config) : null;
+const probe = database
+  ? new DatabaseProbe(ms => database.ping(ms), {
+    onChange: (status, detail) => (status === 'ok' ? console.log('Base SaaS joignable.') : console.warn(`Base SaaS indisponible${detail ? ` : ${detail}` : ''}.`)),
+  })
+  : null;
+const databaseStatus = () => (probe ? probe.status() : saas.database.status === 'misconfigured' ? 'misconfigured' as const : 'disabled' as const);
 
 // Heroku (variable DYNO présente sur chaque dyno) : le routeur est le seul point d'entrée du dyno ;
 // il ajoute l'adresse du client à droite de X-Forwarded-For et fixe X-Forwarded-Proto
@@ -55,7 +78,7 @@ const handler = createPrivateServer({
   allowedOrigins,
   hsts,
   cdn: 'proxy',
-  api: scoutReportMiddleware({
+  api: chainMiddlewares(clientErrorsMiddleware({ monitor, trustProxy }), scoutReportMiddleware({
     apiKey: env.GEMINI_API_KEY || undefined, model: env.GEMINI_MODEL || undefined,
     anthropicApiKey: env.ANTHROPIC_API_KEY || undefined, claudeModel: env.CLAUDE_MODEL || undefined, claudeEffort: env.CLAUDE_EFFORT || undefined,
     textModels: env.GEMINI_TEXT_MODELS || undefined, searchModels: env.GEMINI_SEARCH_MODELS || undefined,
@@ -66,9 +89,11 @@ const handler = createPrivateServer({
     dataDir,
     // Assistant du Labo paris : réponse ouverte (recherche Google pouvant dépasser les 30 s du routeur)
     bettingKeepAlive: onHeroku || flag('SCOUTVISION_AI_KEEPALIVE', false),
-  }),
+  })),
   httpsRedirect: flag('SCOUTVISION_HTTPS_REDIRECT', trustProxy),
   dataReady: () => dataInstalled(dataDir),
+  readiness: () => readinessReport({ dataReady: () => dataInstalled(dataDir), database: databaseStatus, databaseRequired: saas.databaseRequired }),
+  onError: error => monitor.captureException(error),
 });
 
 const server = createServer((req, res) => { void handler(req, res); });
@@ -78,6 +103,8 @@ server.listen(port, '0.0.0.0', () => {
   console.log(`ScoutVision en écoute sur le port ${port} (cookies ${secureCookies ? 'sécurisés' : 'non sécurisés'}, proxy ${trustProxy ? 'de confiance' : 'ignoré'}, compte pro ${auth.pro ? 'configuré' : 'absent'}).`);
   if (!env.ANTHROPIC_API_KEY && !env.GEMINI_API_KEY) console.warn('ANTHROPIC_API_KEY et GEMINI_API_KEY absentes : les fonctions IA répondront « non configuré ».');
   else console.log(`Fonctions IA : ${env.ANTHROPIC_API_KEY ? `Claude (${env.CLAUDE_MODEL || 'claude-opus-5-5'})${env.GEMINI_API_KEY ? ', Gemini en secours' : ''}` : 'Gemini'}.`);
+  console.log(`Environnement ${saas.environment}${saas.release ? `, version ${saas.release.slice(0, 12)}` : ''} ; base SaaS ${database ? `configurée (pool ${saas.database.status === 'configured' ? saas.database.config.poolMax : 0}, TLS ${saas.database.status === 'configured' ? saas.database.config.ssl : '-'}${saas.databaseRequired ? ', exigée' : ', facultative'})` : saas.database.status === 'misconfigured' ? 'mal configurée (désactivée)' : 'absente'} ; suivi des erreurs ${monitor.enabled ? 'actif' : 'inactif'}.`);
+  probe?.start();
 });
 
 // Données privées : téléchargées au démarrage puis vérifiées à intervalle régulier
@@ -108,6 +135,25 @@ if (token) {
   console.warn(`Aucune donnée dans ${dataDir} et PITCHAPI_DATA_TOKEN absente : /data répondra 503.`);
 }
 
-const stop = () => server.close(() => process.exit(0));
+// Arrêt (SIGTERM d'Heroku, 30 s de grâce) : plus de nouvelles connexions, sonde arrêtée, pool fermé,
+// événements de suivi envoyés ; sortie forcée au bout de 10 s
+let stopping = false;
+const stop = () => {
+  if (stopping) return;
+  stopping = true;
+  probe?.stop();
+  setTimeout(() => process.exit(0), 10_000).unref();
+  server.close(() => {
+    void Promise.allSettled([database?.close(5), monitor.flush(2000)]).then(() => process.exit(0));
+  });
+};
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);
+
+// Exception non interceptée (y compris un rejet de promesse non traité, converti par Node) : même issue
+// qu'avant (trace dans le journal, arrêt, redémarrage par Heroku), après transmission au suivi des erreurs
+process.on('uncaughtException', error => {
+  console.error(error);
+  monitor.captureException(error, { fatal: 'true' });
+  void monitor.flush(2000).finally(() => process.exit(1));
+});
