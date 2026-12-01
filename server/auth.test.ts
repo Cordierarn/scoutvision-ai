@@ -12,7 +12,7 @@ const SECRET = Buffer.alloc(32, 7).toString('base64url');   // secret de test sy
 
 async function config(password = 'mot-de-passe-de-test-synthétique') {
   const hash = await hashPassword(password, FAST);
-  return loadAuthConfig({ SCOUTVISION_AUTH_USER: 'arnaud', SCOUTVISION_AUTH_PASSWORD_HASH: hash, SCOUTVISION_SESSION_SECRET: SECRET })!;
+  return loadAuthConfig({ SCOUTVISION_AUTH_USER: 'proprietaire', SCOUTVISION_AUTH_PASSWORD_HASH: hash, SCOUTVISION_SESSION_SECRET: SECRET })!;
 }
 
 describe('hash du mot de passe', () => {
@@ -49,11 +49,11 @@ describe('hash du mot de passe', () => {
 describe('configuration', () => {
   it('sans aucune variable : null (mode local) ; incomplète ou invalide : erreur sans valeur', async () => {
     expect(loadAuthConfig({})).toBeNull();
-    expect(() => loadAuthConfig({ SCOUTVISION_AUTH_USER: 'arnaud' })).toThrow(AuthConfigError);
+    expect(() => loadAuthConfig({ SCOUTVISION_AUTH_USER: 'proprietaire' })).toThrow(AuthConfigError);
     const hash = await hashPassword('x'.repeat(16), FAST);
-    expect(() => loadAuthConfig({ SCOUTVISION_AUTH_USER: 'arnaud', SCOUTVISION_AUTH_PASSWORD_HASH: hash })).toThrow(/SCOUTVISION_SESSION_SECRET/);
-    expect(() => loadAuthConfig({ SCOUTVISION_AUTH_USER: 'arnaud', SCOUTVISION_AUTH_PASSWORD_HASH: 'clair', SCOUTVISION_SESSION_SECRET: SECRET })).toThrow(/SCOUTVISION_AUTH_PASSWORD_HASH invalide/);
-    const short = () => loadAuthConfig({ SCOUTVISION_AUTH_USER: 'arnaud', SCOUTVISION_AUTH_PASSWORD_HASH: hash, SCOUTVISION_SESSION_SECRET: 'court' });
+    expect(() => loadAuthConfig({ SCOUTVISION_AUTH_USER: 'proprietaire', SCOUTVISION_AUTH_PASSWORD_HASH: hash })).toThrow(/SCOUTVISION_SESSION_SECRET/);
+    expect(() => loadAuthConfig({ SCOUTVISION_AUTH_USER: 'proprietaire', SCOUTVISION_AUTH_PASSWORD_HASH: 'clair', SCOUTVISION_SESSION_SECRET: SECRET })).toThrow(/SCOUTVISION_AUTH_PASSWORD_HASH invalide/);
+    const short = () => loadAuthConfig({ SCOUTVISION_AUTH_USER: 'proprietaire', SCOUTVISION_AUTH_PASSWORD_HASH: hash, SCOUTVISION_SESSION_SECRET: 'court' });
     expect(short).toThrow(/trop court/);
     try { short(); } catch (e) { expect(String(e)).not.toContain(hash); }
   });
@@ -62,10 +62,10 @@ describe('configuration', () => {
 describe('identifiants', () => {
   it('même réponse pour un identifiant ou un mot de passe faux', async () => {
     const c = await config('le-bon-mot-de-passe');
-    expect(await checkCredentials(c, 'arnaud', 'le-bon-mot-de-passe')).toBe(true);
+    expect(await checkCredentials(c, 'proprietaire', 'le-bon-mot-de-passe')).toBe(true);
     expect(await checkCredentials(c, 'admin', 'le-bon-mot-de-passe')).toBe(false);
-    expect(await checkCredentials(c, 'arnaud', 'mauvais')).toBe(false);
-    expect(await checkCredentials(c, 'Arnaud', 'le-bon-mot-de-passe')).toBe(false);
+    expect(await checkCredentials(c, 'proprietaire', 'mauvais')).toBe(false);
+    expect(await checkCredentials(c, 'Proprietaire', 'le-bon-mot-de-passe')).toBe(false);
   });
 });
 
@@ -74,7 +74,7 @@ describe('jeton de session', () => {
     const c = await config();
     const now = Date.now();
     const { token, payload } = createSessionToken(c, now);
-    expect(verifySessionToken(c, token, undefined, now + 1000)?.u).toBe('arnaud');
+    expect(verifySessionToken(c, token, undefined, now + 1000)?.u).toBe('proprietaire');
     expect(payload.exp - payload.iat).toBe(7 * 24 * 3600 * 1000);
     // expiré
     expect(verifySessionToken(c, token, undefined, payload.exp + 1)).toBeNull();
@@ -89,7 +89,7 @@ describe('jeton de session', () => {
     revoked.revoke(payload.jti, payload.exp);
     expect(verifySessionToken(c, token, revoked)).toBeNull();
     // autre secret de session : toutes les sessions tombent
-    const other = loadAuthConfig({ SCOUTVISION_AUTH_USER: 'arnaud', SCOUTVISION_AUTH_PASSWORD_HASH: hashOf(c), SCOUTVISION_SESSION_SECRET: Buffer.alloc(32, 9).toString('base64url') })!;
+    const other = loadAuthConfig({ SCOUTVISION_AUTH_USER: 'proprietaire', SCOUTVISION_AUTH_PASSWORD_HASH: hashOf(c), SCOUTVISION_SESSION_SECRET: Buffer.alloc(32, 9).toString('base64url') })!;
     expect(verifySessionToken(other, token)).toBeNull();
     // nouveau mot de passe : toutes les sessions tombent
     const changed = await config('nouveau-mot-de-passe-synthétique');
@@ -125,7 +125,7 @@ describe('cookie d\'appareil', () => {
     expect(verifySessionToken(c, token)).toBeNull();                                // et inversement
     expect(verifyDeviceToken(c, token, Date.now() + 181 * 24 * 3600 * 1000)).toBeNull();
     // nouveau mot de passe (même secret de session) : cookie d'appareil volé sans valeur
-    const changed = loadAuthConfig({ SCOUTVISION_AUTH_USER: 'arnaud', SCOUTVISION_AUTH_PASSWORD_HASH: await hashPassword('autre-mot-de-passe-synthétique', FAST), SCOUTVISION_SESSION_SECRET: SECRET })!;
+    const changed = loadAuthConfig({ SCOUTVISION_AUTH_USER: 'proprietaire', SCOUTVISION_AUTH_PASSWORD_HASH: await hashPassword('autre-mot-de-passe-synthétique', FAST), SCOUTVISION_SESSION_SECRET: SECRET })!;
     expect(verifyDeviceToken(changed, token)).toBeNull();
   });
 });
@@ -198,7 +198,7 @@ describe('appareil connu et limite', () => {
 const PRO_PASSWORD = 'mot-de-passe-pro-synthétique';
 async function twoAccounts() {
   return loadAuthConfig({
-    SCOUTVISION_AUTH_USER: 'arnaud', SCOUTVISION_AUTH_PASSWORD_HASH: await hashPassword('mot-de-passe-de-test-synthétique', FAST),
+    SCOUTVISION_AUTH_USER: 'proprietaire', SCOUTVISION_AUTH_PASSWORD_HASH: await hashPassword('mot-de-passe-de-test-synthétique', FAST),
     SCOUTVISION_PRO_USER: 'compte-pro-test', SCOUTVISION_PRO_PASSWORD_HASH: await hashPassword(PRO_PASSWORD, FAST),
     SCOUTVISION_SESSION_SECRET: SECRET,
   })!;
@@ -217,23 +217,23 @@ describe('compte pro : configuration', () => {
     expect(c.pro?.user).toBe('compte-pro-test');
     expect(c.pro?.role).toBe('pro');
     expect(c.pro?.passwordFingerprint).not.toBe(c.passwordFingerprint);
-    const base = { SCOUTVISION_AUTH_USER: 'arnaud', SCOUTVISION_AUTH_PASSWORD_HASH: await hashPassword('x'.repeat(16), FAST), SCOUTVISION_SESSION_SECRET: SECRET };
+    const base = { SCOUTVISION_AUTH_USER: 'proprietaire', SCOUTVISION_AUTH_PASSWORD_HASH: await hashPassword('x'.repeat(16), FAST), SCOUTVISION_SESSION_SECRET: SECRET };
     const proHash = await hashPassword('y'.repeat(16), FAST);
     expect(() => loadAuthConfig({ ...base, SCOUTVISION_PRO_USER: 'compte-pro-test' })).toThrow(/SCOUTVISION_PRO_PASSWORD_HASH/);
     expect(() => loadAuthConfig({ ...base, SCOUTVISION_PRO_PASSWORD_HASH: proHash })).toThrow(/SCOUTVISION_PRO_USER/);
     expect(() => loadAuthConfig({ ...base, SCOUTVISION_PRO_USER: 'compte-pro-test', SCOUTVISION_PRO_PASSWORD_HASH: 'clair' })).toThrow(/SCOUTVISION_PRO_PASSWORD_HASH invalide/);
     expect(() => loadAuthConfig({ ...base, SCOUTVISION_PRO_USER: 'pas valide!', SCOUTVISION_PRO_PASSWORD_HASH: proHash })).toThrow(/SCOUTVISION_PRO_USER invalide/);
-    for (const same of ['arnaud', 'Arnaud']) expect(() => loadAuthConfig({ ...base, SCOUTVISION_PRO_USER: same, SCOUTVISION_PRO_PASSWORD_HASH: proHash })).toThrow(/identiques/);
+    for (const same of ['proprietaire', 'Proprietaire']) expect(() => loadAuthConfig({ ...base, SCOUTVISION_PRO_USER: same, SCOUTVISION_PRO_PASSWORD_HASH: proHash })).toThrow(/identiques/);
   });
 });
 
 describe('compte pro : connexion et jeton', () => {
   it('chaque compte se connecte avec son propre mot de passe et reçoit son rôle', async () => {
     const c = await twoAccounts();
-    expect((await authenticate(c, 'arnaud', 'mot-de-passe-de-test-synthétique'))?.role).toBe('owner');
+    expect((await authenticate(c, 'proprietaire', 'mot-de-passe-de-test-synthétique'))?.role).toBe('owner');
     expect((await authenticate(c, 'compte-pro-test', PRO_PASSWORD))?.role).toBe('pro');
     expect(await authenticate(c, 'compte-pro-test', 'mot-de-passe-de-test-synthétique')).toBeNull();   // pas de mot de passe croisé
-    expect(await authenticate(c, 'arnaud', PRO_PASSWORD)).toBeNull();
+    expect(await authenticate(c, 'proprietaire', PRO_PASSWORD)).toBeNull();
     expect(await authenticate(c, 'inconnu', PRO_PASSWORD)).toBeNull();
   });
 
@@ -245,17 +245,17 @@ describe('compte pro : connexion et jeton', () => {
     expect(verifySessionToken(c, pro)?.r).toBe('pro');
     expect(verifySessionToken(c, owner)?.r).toBe('owner');
     expect(verifySessionToken(c, forge(pro, p => { p.r = 'owner'; }))).toBeNull();                 // signature cassée
-    expect(verifySessionToken(c, forge(pro, p => { p.u = 'arnaud'; }))).toBeNull();
+    expect(verifySessionToken(c, forge(pro, p => { p.u = 'proprietaire'; }))).toBeNull();
     // jeton correctement signé mais incohérent : rôle propriétaire pour le compte pro, ou l'inverse
     const sign = (p: Record<string, unknown>) => { const body = Buffer.from(JSON.stringify(p), 'utf8').toString('base64url'); return `${body}.${createHmac('sha256', c.sessionSecret).update(body).digest('base64url')}`; };
     const payload = (u: string, k: string, r?: string) => ({ u, iat: now, exp: now + 3600_000, jti: 'j', k, ...(r ? { r } : {}) });
     expect(verifySessionToken(c, sign(payload('compte-pro-test', c.pro!.passwordFingerprint, 'owner')))).toBeNull();
-    expect(verifySessionToken(c, sign(payload('arnaud', c.passwordFingerprint, 'pro')))).toBeNull();
+    expect(verifySessionToken(c, sign(payload('proprietaire', c.passwordFingerprint, 'pro')))).toBeNull();
     expect(verifySessionToken(c, sign(payload('compte-pro-test', c.passwordFingerprint, 'pro')))).toBeNull();   // empreinte d'un autre compte
     // ancien jeton sans rôle : propriétaire seulement (identifiant et empreinte du propriétaire)
-    expect(verifySessionToken(c, sign(payload('arnaud', c.passwordFingerprint)))?.r).toBe('owner');
+    expect(verifySessionToken(c, sign(payload('proprietaire', c.passwordFingerprint)))?.r).toBe('owner');
     expect(verifySessionToken(c, sign(payload('compte-pro-test', c.pro!.passwordFingerprint)))).toBeNull();
-    expect(verifySessionToken(c, sign(payload('arnaud', c.passwordFingerprint, 'admin')))).toBeNull();
+    expect(verifySessionToken(c, sign(payload('proprietaire', c.passwordFingerprint, 'admin')))).toBeNull();
   });
 
   it('session pro d\'un jour, propriétaire de sept jours ; compte pro retiré ou mot de passe changé : ses sessions tombent', async () => {
@@ -266,7 +266,7 @@ describe('compte pro : connexion et jeton', () => {
     expect(createSessionToken(c, now).payload.exp - now).toBe(SESSION_TTL_MS);
     const pro = createSessionToken(c, now, undefined, c.pro!).token;
     expect(verifySessionToken(c, pro, undefined, now + PRO_SESSION_TTL_MS + 1)).toBeNull();
-    const withoutPro = loadAuthConfig({ SCOUTVISION_AUTH_USER: 'arnaud', SCOUTVISION_AUTH_PASSWORD_HASH: hashOf(c), SCOUTVISION_SESSION_SECRET: SECRET })!;
+    const withoutPro = loadAuthConfig({ SCOUTVISION_AUTH_USER: 'proprietaire', SCOUTVISION_AUTH_PASSWORD_HASH: hashOf(c), SCOUTVISION_SESSION_SECRET: SECRET })!;
     expect(verifySessionToken(withoutPro, pro)).toBeNull();
     const owner = createSessionToken(c, now).token;
     expect(verifySessionToken(withoutPro, owner)?.r).toBe('owner');           // le propriétaire reste connecté

@@ -110,7 +110,7 @@ Browser ──HTTPS──► Heroku router ──► node dist-server/production
 
 | Part | Choice |
 |---|---|
-| Accounts | the owner, `SCOUTVISION_AUTH_USER` (`arnaud`), with full access; optionally one **pro** account (`SCOUTVISION_PRO_USER`, see below); no sign-up, no reset, no third-party login |
+| Accounts | the owner, `SCOUTVISION_AUTH_USER` (a login of your choice, never published), with full access; optionally one **pro** account (`SCOUTVISION_PRO_USER`, see below); no sign-up, no reset, no third-party login |
 | Password | stored only as a scrypt hash (`node:crypto`, N = 2^16, r = 8, p = 2, 16-byte salt, one of the OWASP parameter sets: 64 MiB per check) in `SCOUTVISION_AUTH_PASSWORD_HASH` |
 | Check | constant-time comparison; the hash is always computed, even for a wrong username: same message (« Identifiants incorrects. ») and similar time |
 | Session | HMAC-SHA256 signed token (user, role, expiry, id, fingerprint of that account's password hash) in cookie `__Host-sv_session`: `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, 7 days for the owner, 1 day for the pro account. A token issued before the pro account existed (no role) is read as the owner's only if its user and password fingerprint are the owner's |
@@ -180,7 +180,7 @@ Never prefix any of these with `VITE_`: the build refuses it. All are read by th
 
 | Variable | Secret | Purpose |
 |---|---|---|
-| `SCOUTVISION_AUTH_USER` | no | the owner account (`arnaud`), full access |
+| `SCOUTVISION_AUTH_USER` | no | the owner account (your own login; keep it out of the repository), full access |
 | `SCOUTVISION_AUTH_PASSWORD_HASH` | yes | scrypt hash from `npm run auth:secret` |
 | `SCOUTVISION_SESSION_SECRET` | yes | 32 random bytes (base64url) signing the sessions of both accounts |
 | `SCOUTVISION_PRO_USER` | no | optional pro account (everything except Pronostics); must differ from the owner's, case-insensitive |
@@ -218,7 +218,7 @@ same name has write access to publish the data and should not be reused on the s
 3. **Create a read-only GitHub token** (GitHub → Settings → Developer settings → Fine-grained
    tokens): repository `Cordierarn/PitchApi-big-5` only, permission *Contents: Read-only*.
 4. **Create the app**: New → Create new app, region Europe. *Resources*: dyno type **Basic**.
-5. **Config Vars** (*Settings* → *Reveal Config Vars*): `SCOUTVISION_AUTH_USER` (`arnaud`),
+5. **Config Vars** (*Settings* → *Reveal Config Vars*): `SCOUTVISION_AUTH_USER` (your login),
    `SCOUTVISION_AUTH_PASSWORD_HASH`, `SCOUTVISION_SESSION_SECRET`, `PITCHAPI_DATA_TOKEN`,
    `ANTHROPIC_API_KEY` (and optionally `CLAUDE_MODEL`, `GEMINI_API_KEY`). Nothing goes into the repository.
 6. **GitHub**: *Deploy* → Deployment method **GitHub** → connect `Cordierarn/scoutvision-ai` →
@@ -230,7 +230,7 @@ same name has write access to publish the data and should not be reused on the s
    ```bash
    npm run verify:private -- https://<app>.herokuapp.com
    ```
-8. Open the URL, sign in as `arnaud`.
+8. Open the URL and sign in with the owner login and password.
 
 The same steps work with the Heroku CLI (`heroku create`, `heroku ps:type web=basic`,
 `heroku config:set NAME=value`, `git push heroku main`); typing a secret on the command line keeps

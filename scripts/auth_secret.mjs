@@ -62,7 +62,7 @@ async function main() {
     ? ['SCOUTVISION_PRO_USER', '  <identifiant du compte pro, différent du vôtre>', '',
       'SCOUTVISION_PRO_PASSWORD_HASH', `  ${hash}`, '',
       'Le compte pro utilise le SCOUTVISION_SESSION_SECRET existant : ne le changez pas (il déconnecterait tout le monde).', '']
-    : ['SCOUTVISION_AUTH_USER', '  arnaud', '',
+    : ['SCOUTVISION_AUTH_USER', '  <votre identifiant, jamais publié dans le dépôt>', '',
       'SCOUTVISION_AUTH_PASSWORD_HASH', `  ${hash}`, '',
       'SCOUTVISION_SESSION_SECRET', `  ${secret}`, ''];
   const lines = [
