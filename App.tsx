@@ -98,8 +98,8 @@ const App: React.FC = () => {
   // donc immédiats.
   const [, startTransition] = useTransition();
 
-  // Compte pro : Pronostics n'est pas proposé (le serveur refuse ses ressources) ; une demande
-  // d'ouvrir cette vue mène à l'Analyse d'équipe, vue d'accueil
+  // Tout autre rôle que le propriétaire : Pronostics et Laboratoire ne sont pas proposés (le serveur refuse
+  // leurs ressources) ; une demande d'ouvrir ces vues mène à l'Analyse d'équipe, vue d'accueil
   const { role } = useAuth();
   const handleNavigate = (requested: string) => {
     const newView = resolveView(role, requested, ViewState.TEAM_ANALYSIS);
@@ -185,7 +185,7 @@ const App: React.FC = () => {
 
       {view === ViewState.FORECAST && viewAllowed(role, view) && <Forecast />}
 
-      {view === ViewState.LAB && <LabPage playerData={players} />}
+      {view === ViewState.LAB && viewAllowed(role, view) && <LabPage playerData={players} />}
 
       {view === ViewState.WATCHLIST && (
         <Watchlist onSelectPlayer={handleSelectPlayer} />

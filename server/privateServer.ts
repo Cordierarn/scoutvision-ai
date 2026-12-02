@@ -7,9 +7,12 @@
  * - tout le reste exige une session valide : l'application (/ et ses bundles), /data/* (données
  *   PitchAPI privées, servies hors de dist/), /cdn/* (proxy d'images limité aux photos et logos),
  *   /api/* (rapports Gemini et futurs endpoints privés).
- * Sans session : 302 vers /login pour une navigation, 401 pour tout le reste, jamais le contenu.
- * Compte pro (rôle du jeton signé, revérifié à chaque requête) : 403 sur toute ressource de la page Pronostics
- * (`forbiddenForRole`) et 20 appels IA par jour au plus (`AiQuota`).
+ * Sans session : 302 vers /login (ou /compte/connexion en mode Supabase) pour une navigation, 401 pour tout le
+ * reste, jamais le contenu.
+ * Identité (une seule par requête, jamais mélangée) : comptes historiques en mode `legacy` et `supabase_test`,
+ * Supabase Auth en mode `supabase` (server/account/service.ts). Tout rôle autre que propriétaire : 403 sur les
+ * ressources réservées au propriétaire (Pronostics, Labo paris, Laboratoire : `forbiddenForRole`) et 20 appels IA
+ * par jour au plus (`AiQuota`). Compte Supabase sans accès (en attente, non confirmé, suspendu) : pages du compte seulement.
  * Mutations (POST) : origine vérifiée en plus du cookie SameSite=Lax.
  * En-têtes de sécurité sur toutes les réponses ; CSP stricte hors développement.
  */
@@ -23,8 +26,11 @@ import {
   deviceCookie, deviceCookieName, readCookie, sessionCookie, sessionCookieName, verifyDeviceToken, verifySessionToken,
 } from './auth';
 import { readBody } from './scoutReportPlugin';
+import { appendSetCookie } from './account/service';
 import { clientIp } from './clientIp';
 import { ReadinessReport, readinessReport } from './readiness';
+import type { AuthMode } from './config';
+import { ACCOUNT_API_PREFIX, ACCOUNT_LOGIN_PAGE, ACCOUNT_PAGES_PREFIX, CONFIRM_PATH, type AccountService, storageNamespaceFor } from './account/service';
 
 export { clientIp };
 
@@ -34,8 +40,12 @@ export type Middleware = (req: IncomingMessage, res: ServerResponse, next: Next)
 
 export interface PrivateServerOptions {
   mode: ServerMode;
-  /** null : mode local ouvert (dev / preview sans variables), interdit en production par l'appelant */
+  /** Comptes historiques ; null : mode local ouvert (dev / preview sans variables, mode legacy seulement) */
   auth: AuthConfig | null;
+  /** Mode d'authentification (serveur seul) ; legacy par défaut */
+  authMode?: AuthMode;
+  /** Comptes Supabase Auth (modes supabase_test et supabase) */
+  accounts?: AccountService;
   /** Dossier du build client (production : fichiers servis ici ; preview / dev : Vite les sert) */
   distDir?: string;
   /** Dossier des données privées (public/data par défaut), hors de dist/ */
@@ -119,16 +129,38 @@ export const CONTENT_SECURITY_POLICY = [
 // COMPTE PRO : PAGE PRONOSTICS INTERDITE, IA LIMITÉE
 // ============================================
 
-/**
- * Ressource de la page Pronostics (et de son Labo paris) refusée au compte pro : prévisions, replays, comparaison au
- * marché, suggestions de paris et assistant IA du Labo. Règle large et insensible à la casse : tout chemin qui contient
- * « /data/forecast » (y compris /public/… ou /@fs/… servis par Vite en développement) et toute route /api/ai/betting….
- * Appliquée au chemin décodé et normalisé, avant tout autre traitement.
- */
-export function forbiddenForRole(role: Role | undefined, p: string): boolean {
-  if (role !== 'pro') return false;
+/** Rôle vu par le garde : propriétaire, compte pro historique, membre (compte Supabase actif) */
+export type GateRole = Role | 'member';
+
+/** Ressource réservée au propriétaire : Pronostics et Labo paris (prévisions, replays, marché, suggestions, IA du Labo), Laboratoire */
+export function ownerOnlyPath(p: string): boolean {
   const lower = p.toLowerCase();
-  return lower.includes('/data/forecast') || lower.startsWith('/api/ai/betting');
+  return lower.includes('/data/forecast') || lower.includes('/data/lab') || lower.startsWith('/api/ai/betting');
+}
+
+/**
+ * Ressource refusée à ce rôle : tout rôle autre que propriétaire est refusé sur les ressources du propriétaire
+ * (règle large et insensible à la casse, y compris /public/… ou /@fs/… servis par Vite en développement).
+ * `undefined` : mode local ouvert (aucune authentification configurée, dev uniquement). Appliquée au chemin décodé
+ * et normalisé, avant tout autre traitement.
+ */
+export function forbiddenForRole(role: GateRole | undefined, p: string): boolean {
+  if (role === undefined || role === 'owner') return false;
+  return ownerOnlyPath(p);
+}
+
+/** Identité d'une requête vue par le garde */
+export interface GateIdentity {
+  provider: 'legacy' | 'supabase';
+  /** Identifiant stable (nom du compte historique, uuid Supabase) */
+  id: string;
+  /** Nom affiché */
+  name: string;
+  role: GateRole;
+  /** Accès à l'application football ; faux : pages du compte seulement */
+  appAccess: boolean;
+  /** Espace de stockage local du navigateur ('' : propriétaire historique, données existantes) */
+  storageNamespace: string;
 }
 
 /** Chemin brut ramené à sa forme canonique (décodé, « . » et « .. » résolus, barres doubles fusionnées) ; null s'il est illisible */
@@ -230,7 +262,7 @@ export function safeNext(value: string | null | undefined): string {
   return result;
 }
 
-function requestOrigin(req: IncomingMessage, opts: PrivateServerOptions): string | null {
+export function requestOrigin(req: IncomingMessage, opts: Pick<PrivateServerOptions, 'trustProxy'>): string | null {
   const host = String(req.headers.host ?? '');
   if (!/^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(host)) return null;
   const forwarded = opts.trustProxy ? String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() : '';
@@ -243,7 +275,7 @@ function requestOrigin(req: IncomingMessage, opts: PrivateServerOptions): string
  * Mutation d'origine attendue : Origin (ou à défaut Referer) égal à l'origine du site, et
  * Sec-Fetch-Site différent de cross-site. Sans aucun de ces en-têtes, la requête est refusée.
  */
-export function sameOriginRequest(req: IncomingMessage, opts: PrivateServerOptions): boolean {
+export function sameOriginRequest(req: IncomingMessage, opts: Pick<PrivateServerOptions, 'trustProxy' | 'allowedOrigins'>): boolean {
   if (String(req.headers['sec-fetch-site'] ?? '') === 'cross-site') return false;
   const expected = new Set([requestOrigin(req, opts), ...(opts.allowedOrigins ?? [])].filter((o): o is string => !!o));
   const origin = req.headers.origin;
@@ -342,22 +374,56 @@ export function createPrivateServer(opts: PrivateServerOptions) {
   const readiness = opts.readiness
     ?? (() => readinessReport({ dataReady: opts.dataReady ?? (() => true), database: () => 'disabled', databaseRequired: false }));
 
+  const authMode: AuthMode = opts.authMode ?? 'legacy';
+  if (authMode !== 'legacy' && !opts.accounts) throw new Error(`Mode ${authMode} sans service de comptes.`);
+  /** Mode local ouvert : aucun compte configuré, mode legacy seulement (jamais en mode Supabase) */
+  const openMode = authMode === 'legacy' && !opts.auth;
+  const supabaseGate = authMode === 'supabase';
+
   const session = (req: IncomingMessage): SessionPayload | null =>
     opts.auth ? verifySessionToken(opts.auth, readCookie(req.headers.cookie, cookieName), revoked, clock()) : null;
   const forbidden = (res: ServerResponse) => sendJson(res, 403, { error: 'Accès réservé.' });
+
+  const legacyIdentity = (s: SessionPayload): GateIdentity => ({
+    provider: 'legacy', id: s.u, name: s.u, role: s.r ?? 'owner', appAccess: true,
+    // Propriétaire historique : stockage existant du navigateur, inchangé ; autre compte : espace séparé
+    storageNamespace: (s.r ?? 'owner') === 'owner' ? '' : storageNamespaceFor('legacy', s.u),
+  });
+
+  /** Identité de la requête pour l'application : comptes historiques, ou Supabase Auth en mode supabase */
+  async function identity(req: IncomingMessage, res: ServerResponse): Promise<GateIdentity | null> {
+    if (supabaseGate) {
+      const a = await opts.accounts!.identify(req, res);
+      return a ? {
+        provider: 'supabase', id: a.userId, name: a.displayName || a.email, role: a.owner ? 'owner' : 'member',
+        appAccess: a.appAccess, storageNamespace: storageNamespaceFor('supabase', a.userId),
+      } : null;
+    }
+    const s = session(req);
+    return s ? legacyIdentity(s) : null;
+  }
+  const describe = (i: GateIdentity) => ({ authenticated: true, user: i.name, role: i.role, provider: i.provider, appAccess: i.appAccess, storageNamespace: i.storageNamespace });
+  const loginPath = supabaseGate ? ACCOUNT_LOGIN_PAGE : LOGIN_PATH;
 
   // ----- /api/auth/* -----
   async function authRoute(req: IncomingMessage, res: ServerResponse, p: string) {
     if (p === '/api/auth/session') {
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.setHeader('Allow', 'GET'); return sendJson(res, 405, { error: 'Méthode non autorisée.' }); }
-      if (!opts.auth) return sendJson(res, 200, { authenticated: true, user: null, open: true });
-      const s = session(req);
+      if (openMode) return sendJson(res, 200, { authenticated: true, user: null, open: true, storageNamespace: '' });
+      const i = await identity(req, res);
       // Sans session : 200 { authenticated: false } (état, pas une erreur ; aucune information de plus)
-      return sendJson(res, 200, s ? { authenticated: true, user: s.u, role: s.r } : { authenticated: false });
+      return sendJson(res, 200, i ? describe(i) : { authenticated: false });
     }
     if (p === '/api/auth/login' || p === '/api/auth/logout') {
       if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return sendJson(res, 405, { error: 'Méthode non autorisée.' }); }
       if (!sameOriginRequest(req, opts)) return sendJson(res, 403, { error: 'Origine de la requête refusée.' });
+      // Mode Supabase : déconnexion du compte Supabase ; connexion par identifiant historique désactivée
+      if (supabaseGate && p === '/api/auth/logout') {
+        appendSetCookie(res, [clearSessionCookie(opts.secureCookies)]);
+        await opts.accounts!.handle(req, res, `${ACCOUNT_API_PREFIX}logout`);
+        return;
+      }
+      if (supabaseGate) return sendJson(res, 410, { error: 'Connexion par identifiant désactivée : utilisez la connexion par e-mail.', login: ACCOUNT_LOGIN_PAGE });
       if (p === '/api/auth/logout') {
         const s = session(req);
         if (s) revoked.revoke(s.jti, s.exp);
@@ -390,6 +456,14 @@ export function createPrivateServer(opts: PrivateServerOptions) {
       return sendJson(res, 200, { authenticated: true, user: payload.u, role: payload.r });
     }
     return sendJson(res, 404, { error: 'Introuvable.' });
+  }
+
+  /** Page publique de connexion et des comptes (bundle login.html, sans code ni donnée de l'application) */
+  function authPage(req: IncomingMessage, res: ServerResponse, next: Next) {
+    res.setHeader('Cache-Control', 'no-store');
+    if (opts.mode === 'production') return distFile(req, res, '/login.html') || sendText(res, 500, 'Page de connexion absente du build.');
+    req.url = `/login.html${(req.url ?? '').includes('?') ? `?${(req.url ?? '').split('?')[1]}` : ''}`;
+    return next();
   }
 
   // ----- /cdn/* : proxy restreint aux photos et logos PitchAPI -----
@@ -444,7 +518,10 @@ export function createPrivateServer(opts: PrivateServerOptions) {
     if (p === null) {
       // Chemin détourné (« .. » encodé ou non) : refusé à tous ; pour le compte pro, 403 s'il vise Pronostics
       const canonical = canonicalPath(req.url);
-      if (canonical && forbiddenForRole(session(req)?.r, canonical)) return forbidden(res);
+      if (canonical && !openMode) {
+        const who = await identity(req, res);
+        if (who && forbiddenForRole(who.role, canonical)) return forbidden(res);
+      }
       return sendText(res, 400, 'Requête invalide.');
     }
     if (p === '/healthz') return sendText(res, 200, 'ok');
@@ -455,21 +532,25 @@ export function createPrivateServer(opts: PrivateServerOptions) {
     }
     if (p.startsWith('/api/auth/')) return authRoute(req, res, p);
 
-    const s = session(req);
-    const authed = !opts.auth || !!s;
-    // Compte pro : Pronostics refusé avant toute lecture de fichier, tout appel d'API et toute page servie
-    if (s && forbiddenForRole(s.r, p)) return forbidden(res);
+    // Comptes Supabase (essais ou mode supabase) : API, lien des e-mails et pages publiques du compte
+    const accountApi = p.startsWith(ACCOUNT_API_PREFIX) || p === CONFIRM_PATH;
+    const accountPage = p === ACCOUNT_PAGES_PREFIX || p.startsWith(`${ACCOUNT_PAGES_PREFIX}/`);
+    if (authMode !== 'legacy') {
+      if (accountApi) { await opts.accounts!.handle(req, res, p); return; }
+      if (accountPage) return authPage(req, res, next);
+    } else if (accountApi) return sendJson(res, 404, { error: 'Introuvable.' });
+
+    const who = openMode ? null : await identity(req, res);
+    const authed = openMode || !!who;
+    // Ressources du propriétaire refusées à tout autre rôle, avant toute lecture de fichier, tout appel d'API et toute page servie
+    if (who && forbiddenForRole(who.role, p)) return forbidden(res);
 
     // Page de connexion (déjà connecté : retour à l'application)
     if (p === LOGIN_PATH || p === '/login.html') {
-      if (opts.auth && s) {
-        const next = new URL(req.url ?? '/', 'http://x').searchParams.get('next');
-        return redirect(res, safeNext(next));
-      }
-      res.setHeader('Cache-Control', 'no-store');
-      if (opts.mode === 'production') return distFile(req, res, '/login.html') || sendText(res, 500, 'Page de connexion absente du build.');
-      req.url = `/login.html${(req.url ?? '').includes('?') ? `?${(req.url ?? '').split('?')[1]}` : ''}`;
-      return next();
+      const nextParam = new URL(req.url ?? '/', 'http://x').searchParams.get('next');
+      if (supabaseGate) return redirect(res, who ? (who.appAccess ? safeNext(nextParam) : ACCOUNT_PAGES_PREFIX) : `${ACCOUNT_LOGIN_PAGE}${nextParam ? `?next=${encodeURIComponent(safeNext(nextParam))}` : ''}`);
+      if (opts.auth && who) return redirect(res, safeNext(nextParam));
+      return authPage(req, res, next);
     }
 
     if (PUBLIC_PATHS.has(p) || loginAssets.has(p)) {
@@ -487,14 +568,21 @@ export function createPrivateServer(opts: PrivateServerOptions) {
       if (opts.mode === 'dev' && devPublicPath(p) && !String(req.headers.accept ?? '').includes('text/html')) return next();
       if (isNavigation(req, p)) {
         const target = safeNext(req.url ?? '/');
-        return redirect(res, target === '/' ? LOGIN_PATH : `${LOGIN_PATH}?next=${encodeURIComponent(target)}`);
+        return redirect(res, target === '/' ? loginPath : `${loginPath}?next=${encodeURIComponent(target)}`);
       }
       return sendText(res, 401, 'Authentification requise.');
     }
 
+    // Compte sans accès à l'application (en attente, adresse non confirmée, suspendu) : page du compte seulement
+    if (who && !who.appAccess) {
+      if (isApi || isData || isCdn) return sendJson(res, 403, { error: 'Compte sans accès à l\'application.', account: ACCOUNT_PAGES_PREFIX });
+      if (isNavigation(req, p)) return redirect(res, ACCOUNT_PAGES_PREFIX);
+      return sendText(res, 403, 'Compte sans accès à l\'application.');
+    }
+
     if (isApi) {
       if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOriginRequest(req, opts)) return sendJson(res, 403, { error: 'Origine de la requête refusée.' });
-      if (s?.r === 'pro' && req.method === 'POST' && isAiCall(p) && !aiQuota.take(s.u, clock())) {
+      if (who && who.role !== 'owner' && req.method === 'POST' && isAiCall(p) && !aiQuota.take(`${who.provider}:${who.id}`, clock())) {
         return sendJson(res, 429, { error: `Limite atteinte : ${PRO_AI_DAILY_LIMIT} analyses IA aujourd'hui pour ce compte, toutes fonctions confondues. Réessayez demain.`, status: 429 });
       }
       if (opts.api) {

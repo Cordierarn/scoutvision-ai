@@ -21,6 +21,7 @@ import MyTestView from './forecast/MyTest';
 import { loadMyTest, recordAuto, saveMyTest } from './forecast/myTestLogic';
 import { BANKROLL_KEY, DEFAULT_PROFILE, PROFILE_KEY, PROFILE_ORDER, parseBankroll } from './forecast/suggestionsLogic';
 import { MARKET_RESULT, formatGoals, freshness, pctFr, poolLabel, roundToHundred } from './forecast/forecastLogic';
+import { userStorage } from '../services/userStorage';
 
 // Séries ScoutVision (theme/charts) : domicile, extérieur ; nul en gris neutre
 const HOME = SERIES[0];
@@ -222,12 +223,12 @@ const Forecast: React.FC = () => {
   const [suggestions, setSuggestions] = useState<SuggestionsIndex | null | undefined>(undefined);
   const [suggestionsFailed, setSuggestionsFailed] = useState(false);
   const [profile, setProfileState] = useState<SuggestionProfile>(() => {
-    try { const v = localStorage.getItem(PROFILE_KEY) as SuggestionProfile | null; return v && PROFILE_ORDER.includes(v) ? v : DEFAULT_PROFILE; } catch { return DEFAULT_PROFILE; }
+    try { const v = userStorage()?.getItem(PROFILE_KEY) as SuggestionProfile | null; return v && PROFILE_ORDER.includes(v) ? v : DEFAULT_PROFILE; } catch { return DEFAULT_PROFILE; }
   });
-  const [bankrollInput, setBankrollInput] = useState<string>(() => { try { return localStorage.getItem(BANKROLL_KEY) ?? '300'; } catch { return '300'; } });
+  const [bankrollInput, setBankrollInput] = useState<string>(() => { try { return userStorage()?.getItem(BANKROLL_KEY) ?? '300'; } catch { return '300'; } });
   const bankroll = parseBankroll(bankrollInput);
-  const setProfile = (p: SuggestionProfile) => { setProfileState(p); try { localStorage.setItem(PROFILE_KEY, p); } catch { /* stockage indisponible */ } };
-  const setBankroll = (raw: string) => { setBankrollInput(raw); try { localStorage.setItem(BANKROLL_KEY, raw); } catch { /* stockage indisponible */ } };
+  const setProfile = (p: SuggestionProfile) => { setProfileState(p); try { userStorage()?.setItem(PROFILE_KEY, p); } catch { /* stockage indisponible */ } };
+  const setBankroll = (raw: string) => { setBankrollInput(raw); try { userStorage()?.setItem(BANKROLL_KEY, raw); } catch { /* stockage indisponible */ } };
   useEffect(() => {
     setSuggestionsFailed(false);
     replayData.suggestions().then(setSuggestions).catch(() => { setSuggestions(null); setSuggestionsFailed(true); });

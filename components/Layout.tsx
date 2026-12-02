@@ -148,7 +148,12 @@ const Layout: React.FC<LayoutProps> = ({ children, onNavigate, currentView, glob
           {/* Session privée : utilisateur et déconnexion (absents en mode local ouvert) */}
           {auth.user && !auth.open && (
             <div className="mt-1 pt-1 border-t border-line lg:flex lg:items-center lg:gap-2">
-              <span className="hidden lg:block flex-1 min-w-0 truncate px-2 text-[13px] text-ink-3">{displayName(auth.user)}</span>
+              {auth.provider === 'supabase' ? (
+                // Compte Supabase : le nom mène à la page du compte (profil, mot de passe, déconnexion partout)
+                <a href="/compte" title="Mon compte" className="hidden lg:block flex-1 min-w-0 truncate px-2 text-[13px] text-ink-3 hover:text-ink-2 rounded-md">{displayName(auth.user)}</a>
+              ) : (
+                <span className="hidden lg:block flex-1 min-w-0 truncate px-2 text-[13px] text-ink-3">{displayName(auth.user)}</span>
+              )}
               <button type="button" onClick={() => void logout()} title="Se déconnecter" aria-label="Se déconnecter"
                 className="w-full lg:w-auto flex items-center justify-center lg:justify-start gap-2 h-8 px-2 rounded-md text-[13px] text-ink-4 hover:text-ink-2 hover:bg-raised/60 transition-colors">
                 <LogOut className="w-4 h-4" aria-hidden />

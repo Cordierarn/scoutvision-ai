@@ -49,11 +49,13 @@ Everything Tessera owns lives in the private schema **`tessera`**, never in `pub
 | schema `tessera` | migration runner + `0001` | Supabase's Data API (PostgREST) only exposes the schemas it is told about; a private schema keeps the data out of it |
 | `tessera.schema_migrations` (version, name, checksum, applied_at) | migration runner | migration history and checksums |
 | privileges (`0001_schema_prive_tessera.sql`) | migration `0001` | no privilege for `PUBLIC`, nor for Supabase's browser roles `anon` and `authenticated` (if they exist), now or on future objects |
+| `tessera.profiles` (user_id uuid PK → `auth.users` on Supabase, display_name ≤ 80, account_status `pending`/`active`/`suspended`, created_at, updated_at) | migration `0002` | application profile of a Supabase Auth account; RLS on, no policy (server-only access) |
+| `tessera.owners` (user_id → profiles, granted_at, granted_by, note; at most one row) | migration `0002` | the owner, designated by the administration tool only; see [authentication](authentication.md) |
 
-**No business table yet.** Accounts, organisations, subscriptions, usage and saved work arrive
-with the phases that use them. Phase 3 will add an application profile keyed by the **Supabase Auth
-user id (`uuid`, referencing `auth.users`)**. There will never be a second password store: Supabase
-Auth owns identity.
+**Business tables arrive with the features that use them.** Phase 3 added the application profile,
+keyed by the **Supabase Auth user id (`uuid`, referencing `auth.users`)**, and the owner mapping.
+Organisations, subscriptions, usage and saved work come later. There will never be a second password
+store: Supabase Auth owns identity. Tessera only **reads** `auth.users` and `auth.sessions`.
 
 ## Migrations
 
@@ -118,7 +120,8 @@ and `/readyz` reads its last result.
   the server from starting: a misconfigured `DATABASE_URL` is logged and the database stays
   disabled.
 - **From the phase where customer features depend on Postgres** (Phase 3, authentication), set
-  `TESSERA_DATABASE_REQUIRED=1`:
+  `TESSERA_DATABASE_REQUIRED=1`. Any Supabase authentication mode (`TESSERA_AUTH_MODE=supabase_test` or
+  `supabase`) implies it:
   - the server refuses to start without a valid `DATABASE_URL`;
   - `/readyz` answers `503` while the database is unavailable;
   - an external monitor on `/readyz` then pages on database outages.

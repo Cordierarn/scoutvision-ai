@@ -11,6 +11,7 @@ import {
   CRITERION_RATINGS, CriterionRating, GeneratedSummary, ObservationCriterion, ObservationGrid, ObservationType, OBSERVATION_TYPES, ReportDataSnapshot, ReportEvaluation,
   ReportPlayerRef, ReportStatus, REPORT_STATUSES, SCOUT_REPORT_SCHEMA_VERSION, SCOUT_REPORT_SCHEMA_VERSIONS_READ, ScoutObservation, ScoutReportRecord,
 } from '../types/scoutReport';
+import { userStorage } from './userStorage';
 
 export const SCOUT_REPORTS_KEY = 'scoutvision_scout_reports_v1';
 export const EXPORT_KIND = 'scoutvision-scout-reports';
@@ -18,7 +19,8 @@ export const EXPORT_KIND = 'scoutvision-scout-reports';
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
 
 const defaultStorage = (): StorageLike | null => {
-  try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
+  // Espace du compte connecté (services/userStorage.ts) : dossiers jamais partagés entre comptes d'un même navigateur
+  try { return userStorage(); } catch { return null; }
 };
 
 export class ReportStoreError extends Error {

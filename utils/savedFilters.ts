@@ -10,6 +10,7 @@
 import type { ProspectConstraints } from './prospects';
 import type { SimilarityFilters } from './similarity';
 import { ProfileFilters, validateProfileFilters } from './profileFilters';
+import { userStorage } from '../services/userStorage';
 
 export const SAVED_FILTERS_KEY = 'scoutvision_saved_filters_v1';
 export const SHARE_PARAM = 'partage';
@@ -48,7 +49,8 @@ export interface SavedFilter {
 }
 
 export interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
-const defaultStorage = (): StorageLike | null => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
+// Espace du compte connecté (services/userStorage.ts)
+const defaultStorage = (): StorageLike | null => { try { return userStorage(); } catch { return null; } };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown, max = 200): string | undefined => (typeof v === 'string' && v.length <= max ? v : undefined);

@@ -118,6 +118,10 @@ Browser ──HTTPS──► Heroku router ──► node dist-server/production
 
 ## Authentication
 
+This section describes the **historical accounts** (mode `legacy`, production today). Customer
+accounts with Supabase Auth, their modes (`legacy`, `supabase_test`, `supabase`), activation and
+rollback are in [authentication](authentication.md).
+
 | Part | Choice |
 |---|---|
 | Accounts | the owner, `SCOUTVISION_AUTH_USER` (a login of your choice, never published), with full access; optionally one **pro** account (`SCOUTVISION_PRO_USER`, see below); no sign-up, no reset, no third-party login |
@@ -130,8 +134,9 @@ Browser ──HTTPS──► Heroku router ──► node dist-server/production
 | Browser | no token in `localStorage` or `sessionStorage`, no secret in the bundle; the password only lives in the form state until the POST |
 
 Endpoints: `POST /api/auth/login` (`{ username, password }` → `{ authenticated, user, role }` + cookie),
-`GET /api/auth/session` (`{ authenticated: true, user, role }` or `{ authenticated: false }`; `role` is `owner`
-or `pro`), `POST /api/auth/logout`.
+`GET /api/auth/session` (`{ authenticated: true, user, role, provider, appAccess, storageNamespace }` or
+`{ authenticated: false }`; `role` is `owner`, `pro` or, for Supabase accounts, `member`), `POST /api/auth/logout`.
+Every role except owner is refused Pronostics, Labo paris and the Laboratory (`403`).
 
 ### Pro account
 
@@ -204,6 +209,7 @@ Never prefix any of these with `VITE_`: the build refuses it. All are read by th
 | `DATABASE_URL` | yes | optional in Phase 2: Supabase Postgres (EU) session-pooler URL; see [database](database.md#variables) for `DATABASE_CA_CERT`, `DATABASE_POOL_MAX`, `TESSERA_DATABASE_REQUIRED`, `TESSERA_SKIP_MIGRATIONS` |
 | `TESSERA_ENV` | no | `production` by default on Heroku; `staging` on a staging app |
 | `SENTRY_DSN` | semi | optional error monitoring (Sentry, EU region); never sent to the browser |
+| `TESSERA_AUTH_MODE` | no | `legacy` (default), `supabase_test`, `supabase`; with `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `TESSERA_PUBLIC_ORIGIN`, `TESSERA_SIGNUP`: see [authentication](authentication.md#heroku-config-vars) |
 
 `NODE_ENV=production` and `PORT` are set by Heroku; the Node version comes from `engines.node`.
 

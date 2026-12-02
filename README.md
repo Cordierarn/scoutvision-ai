@@ -226,7 +226,8 @@ Variables, first deployment, password change, session revocation and limits:
 | AI summaries | Claude first, Gemini as fallback, through server-side endpoints (`server/`) |
 | Exports | jsPDF (native text, vector radar), JSON dossiers |
 | Server | Node (`node:http`), session guard in front of the app, data, images and AI (`server/`) |
-| SaaS database | Supabase Postgres (EU), server-only access through `server/db/`, SQL migrations in `db/migrations/`; no product feature uses it yet |
+| SaaS database | Supabase Postgres (EU), server-only access through `server/db/`, SQL migrations in `db/migrations/`: account profiles and the owner mapping |
+| Customer accounts | Supabase Auth through the server only (HttpOnly cookies, local JWT verification), behind a server-side mode; historical accounts remain active in production |
 | Operations | `/healthz` (liveness), `/readyz` (readiness), optional Sentry (EU) error monitoring |
 | Hosting | Heroku Basic dyno, private single-user instance |
 | Automation | GitHub Actions |
@@ -297,6 +298,7 @@ a simulated effect, or its absence.
 | [Data pipeline](docs/data-pipeline.md) | CI workflow, private release, tokens, manual updates |
 | [Deployment](docs/deployment.md) | private Heroku instance, cost, authentication, Config Vars, password rotation, limits |
 | [Database](docs/database.md) | SaaS database (Supabase, EU), migrations, readiness, error monitoring, staging setup |
+| [Authentication](docs/authentication.md) | Supabase Auth customer accounts: modes, security model, owner, Supabase settings, activation and rollback |
 | [AI reports](docs/ai-reports.md) | endpoint, facts, grounding rules, checks, retry, deployment |
 | [Design system](docs/design-system.md) | tokens, primitives, percentile tiers, chart palette, accessibility |
 | [Forecast research](docs/forecast-research.md) | point-in-time dataset, baseline models, walk-forward scoring, season replays |

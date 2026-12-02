@@ -20,6 +20,7 @@ import { createMonitor } from './monitoring';
 import { clientErrorsMiddleware } from './clientErrors';
 import { Database, createDatabase } from './db/client';
 import { DatabaseProbe, readinessReport } from './readiness';
+import { createAccountsFromConfig } from './account/factory';
 
 const env = process.env;
 const flag = (name: string, fallback: boolean) => (env[name] === undefined || env[name] === '' ? fallback : /^(1|true|yes)$/i.test(env[name]!));
@@ -35,7 +36,6 @@ try {
 } catch (error) {
   fail(error instanceof AuthConfigError ? error.message : 'configuration d\'authentification illisible.');
 }
-if (!auth) fail('SCOUTVISION_AUTH_USER, SCOUTVISION_AUTH_PASSWORD_HASH et SCOUTVISION_SESSION_SECRET sont obligatoires en production.');
 
 // Infrastructure SaaS (Phase 2) : environnement, base Postgres, suivi des erreurs. Une base absente ou mal
 // configurée n'arrête pas l'application football, sauf TESSERA_DATABASE_REQUIRED=1 (voir docs/database.md).
@@ -46,6 +46,9 @@ try {
   fail(error instanceof ConfigError ? error.message : 'configuration SaaS illisible.');
 }
 saas.warnings.forEach(w => console.warn(w));
+// Comptes historiques : obligatoires tant qu'ils protègent l'application (modes legacy et supabase_test) ;
+// en mode supabase, gardés s'ils sont configurés (retour arrière par TESSERA_AUTH_MODE=legacy)
+if (!auth && saas.auth.mode !== 'supabase') fail('SCOUTVISION_AUTH_USER, SCOUTVISION_AUTH_PASSWORD_HASH et SCOUTVISION_SESSION_SECRET sont obligatoires en production (mode legacy ou supabase_test).');
 const monitor = createMonitor(saas.monitoring);
 const database: Database | null = saas.database.status === 'configured' ? createDatabase(saas.database.config) : null;
 const probe = database
@@ -63,14 +66,18 @@ const secureCookies = flag('SCOUTVISION_COOKIE_SECURE', true);
 const hsts = flag('SCOUTVISION_HSTS', secureCookies && trustProxy);
 const distDir = path.resolve(env.SCOUTVISION_DIST_DIR || 'dist');
 const dataDir = path.resolve(env.SCOUTVISION_DATA_DIR || 'public/data');
-const allowedOrigins = [env.SCOUTVISION_PUBLIC_ORIGIN]
+const allowedOrigins = [env.SCOUTVISION_PUBLIC_ORIGIN, env.TESSERA_PUBLIC_ORIGIN]
   .filter((o): o is string => !!o)
   .map(o => { try { return new URL(o).origin; } catch { return fail(`origine publique invalide : ${o}`); } });
 const port = Number(env.PORT) || 10000;
 
+const accounts = createAccountsFromConfig(saas, database, { secureCookies, trustProxy, allowedOrigins });
+
 const handler = createPrivateServer({
   mode: 'production',
-  auth,
+  auth: auth ?? null,
+  authMode: saas.auth.mode,
+  ...(accounts ? { accounts } : {}),
   distDir,
   dataDir,
   secureCookies,
@@ -100,7 +107,8 @@ const server = createServer((req, res) => { void handler(req, res); });
 server.headersTimeout = 30_000;
 server.requestTimeout = 120_000;
 server.listen(port, '0.0.0.0', () => {
-  console.log(`ScoutVision en écoute sur le port ${port} (cookies ${secureCookies ? 'sécurisés' : 'non sécurisés'}, proxy ${trustProxy ? 'de confiance' : 'ignoré'}, compte pro ${auth.pro ? 'configuré' : 'absent'}).`);
+  console.log(`ScoutVision en écoute sur le port ${port} (cookies ${secureCookies ? 'sécurisés' : 'non sécurisés'}, proxy ${trustProxy ? 'de confiance' : 'ignoré'}, compte pro ${auth?.pro ? 'configuré' : 'absent'}).`);
+  console.log(`Authentification : mode ${saas.auth.mode}${saas.auth.mode !== 'legacy' ? `, inscription ${saas.auth.supabase?.signupOpen ? 'ouverte' : 'fermée'}` : ''}${auth ? '' : ', comptes historiques absents'}.`);
   if (!env.ANTHROPIC_API_KEY && !env.GEMINI_API_KEY) console.warn('ANTHROPIC_API_KEY et GEMINI_API_KEY absentes : les fonctions IA répondront « non configuré ».');
   else console.log(`Fonctions IA : ${env.ANTHROPIC_API_KEY ? `Claude (${env.CLAUDE_MODEL || 'claude-opus-5-5'})${env.GEMINI_API_KEY ? ', Gemini en secours' : ''}` : 'Gemini'}.`);
   console.log(`Environnement ${saas.environment}${saas.release ? `, version ${saas.release.slice(0, 12)}` : ''} ; base SaaS ${database ? `configurée (pool ${saas.database.status === 'configured' ? saas.database.config.poolMax : 0}, TLS ${saas.database.status === 'configured' ? saas.database.config.ssl : '-'}${saas.databaseRequired ? ', exigée' : ', facultative'})` : saas.database.status === 'misconfigured' ? 'mal configurée (désactivée)' : 'absente'} ; suivi des erreurs ${monitor.enabled ? 'actif' : 'inactif'}.`);

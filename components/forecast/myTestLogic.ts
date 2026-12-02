@@ -7,6 +7,7 @@
 
 import type { BetStatus, HistoryDay } from '../../services/replayData';
 import { isValidatedProfile } from './suggestionsLogic';
+import { userStorage } from '../../services/userStorage';
 
 export const MY_TEST_KEY = 'scoutvision.betting.mytest';
 export const MY_TEST_EVENT = 'scoutvision-mytest';
@@ -25,7 +26,7 @@ export interface MyTest { start: number; startedAt: string; bets: MyBet[] }
 export const emptyTest = (now: Date = new Date()): MyTest => ({ start: DEFAULT_START, startedAt: now.toISOString(), bets: [] });
 
 /** Lecture tolérante : stockage indisponible ou contenu illisible → test vide. */
-export function loadMyTest(storage: Pick<Storage, 'getItem'> | null = typeof localStorage === 'undefined' ? null : localStorage): MyTest {
+export function loadMyTest(storage: Pick<Storage, 'getItem'> | null = userStorage()): MyTest {
   try {
     const raw = storage?.getItem(MY_TEST_KEY);
     return raw ? parseMyTest(raw) ?? emptyTest() : emptyTest();
@@ -52,12 +53,12 @@ let memoryRaw: string | null = null;
 
 /** Contenu brut du test : stockage du navigateur, sinon copie en mémoire. */
 export function readStoredRaw(): string | null {
-  try { return localStorage.getItem(MY_TEST_KEY) ?? memoryRaw; } catch { return memoryRaw; }
+  try { return userStorage()?.getItem(MY_TEST_KEY) ?? memoryRaw; } catch { return memoryRaw; }
 }
 
 export function saveMyTest(test: MyTest): void {
   memoryRaw = JSON.stringify(test);
-  try { localStorage.setItem(MY_TEST_KEY, memoryRaw); } catch { /* stockage indisponible : copie en mémoire */ }
+  try { userStorage()?.setItem(MY_TEST_KEY, memoryRaw); } catch { /* stockage indisponible : copie en mémoire */ }
   try { window.dispatchEvent(new Event(MY_TEST_EVENT)); } catch { /* hors navigateur */ }
 }
 

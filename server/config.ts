@@ -2,8 +2,8 @@
  * Tessera - configuration de l'infrastructure SaaS (serveur uniquement)
  *
  * Lit et valide, en un seul endroit, les variables des briques SaaS : environnement, version publiée,
- * base Postgres (Supabase) et suivi des erreurs (Sentry). Les variables de l'authentification actuelle
- * restent lues par server/auth.ts.
+ * base Postgres (Supabase), mode d'authentification (Supabase Auth) et suivi des erreurs (Sentry). Les
+ * variables de l'authentification historique (comptes de l'environnement) restent lues par server/auth.ts.
  *
  * Règles :
  * - un message d'erreur nomme la variable, jamais sa valeur (une URL de base contient un mot de passe) ;
@@ -42,9 +42,43 @@ export interface MonitoringConfig {
   release?: string;
 }
 
+/**
+ * Mode d'authentification, choisi par le serveur seul (variable d'environnement, jamais par une requête) :
+ * - legacy : comptes de l'environnement (historique), seul mode actif par défaut ;
+ * - supabase_test : l'application reste derrière les comptes historiques ; les parcours Supabase Auth
+ *   (/compte/…, /api/account/…) sont actifs pour les essais, sans aucun accès à l'application ni aux données ;
+ * - supabase : Supabase Auth protège l'application ; les comptes historiques ne sont plus acceptés.
+ * Retour arrière : TESSERA_AUTH_MODE=legacy (aucune donnée supprimée).
+ */
+export type AuthMode = 'legacy' | 'supabase_test' | 'supabase';
+const AUTH_MODES: AuthMode[] = ['legacy', 'supabase_test', 'supabase'];
+
+export interface SupabaseAuthConfig {
+  /** Adresse du service d'authentification (https://<projet>.supabase.co/auth/v1) */
+  authUrl: string;
+  /** Clé publiable (anon) : envoyée par le serveur seul au service d'authentification */
+  publishableKey: string;
+  /** Clés publiques de signature des jetons (JWKS) */
+  jwksUrl: string;
+  /** Émetteur attendu des jetons (iss) */
+  issuer: string;
+  /** Secret HS256 des projets restés sur l'ancienne signature symétrique ; sinon vérification par JWKS seulement */
+  jwtSecret?: string;
+  /** Origine publique de Tessera pour les liens des e-mails (https://…) */
+  publicOrigin?: string;
+  /** Inscription publique ouverte (TESSERA_SIGNUP=open) ; fermée par défaut */
+  signupOpen: boolean;
+}
+
+export interface AuthSettings {
+  mode: AuthMode;
+  supabase: SupabaseAuthConfig | null;
+}
+
 export interface SaasConfig {
   environment: TesseraEnvironment;
   release?: string;
+  auth: AuthSettings;
   database: DatabaseSetting;
   /** Base indispensable au service (readiness et démarrage) ; faux en Phase 2 */
   databaseRequired: boolean;
@@ -159,6 +193,49 @@ export function parseMonitoringConfig(env: Env, environment: TesseraEnvironment,
   return { dsn, environment, ...(release ? { release } : {}) };
 }
 
+const isLocalUrl = (u: URL) => LOCAL_HOSTS.has(u.hostname);
+
+/**
+ * Authentification : mode et configuration Supabase. Lève ConfigError si un mode Supabase est demandé sans
+ * configuration complète et valide (jamais de démarrage à moitié configuré). Messages sans valeur.
+ */
+export function parseAuthSettings(env: Env): AuthSettings {
+  const raw = value(env, 'TESSERA_AUTH_MODE') ?? 'legacy';
+  if (!AUTH_MODES.includes(raw as AuthMode)) throw new ConfigError(`TESSERA_AUTH_MODE invalide (attendu : ${AUTH_MODES.join(', ')}).`);
+  const mode = raw as AuthMode;
+  const projectUrl = value(env, 'SUPABASE_URL');
+  const authOverride = value(env, 'SUPABASE_AUTH_URL');
+  if (!projectUrl && !authOverride) {
+    if (mode !== 'legacy') throw new ConfigError(`TESSERA_AUTH_MODE=${mode} exige SUPABASE_URL et SUPABASE_PUBLISHABLE_KEY.`);
+    return { mode, supabase: null };
+  }
+  const parse = (name: string, v: string) => {
+    let u: URL;
+    try { u = new URL(v); } catch { throw new ConfigError(`${name} illisible (URL attendue).`); }
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && isLocalUrl(u))) throw new ConfigError(`${name} : https:// attendu (http:// seulement en local).`);
+    return u;
+  };
+  const authUrl = authOverride
+    ? parse('SUPABASE_AUTH_URL', authOverride).toString().replace(/\/+$/, '')
+    : `${parse('SUPABASE_URL', projectUrl!).origin}/auth/v1`;
+  const publishableKey = value(env, 'SUPABASE_PUBLISHABLE_KEY') ?? value(env, 'SUPABASE_ANON_KEY');
+  if (!publishableKey) throw new ConfigError('SUPABASE_PUBLISHABLE_KEY (ou SUPABASE_ANON_KEY) manquante.');
+  if (/^sb_secret_|service_role/i.test(publishableKey)) throw new ConfigError('SUPABASE_PUBLISHABLE_KEY contient une clé secrète : seule la clé publiable est acceptée.');
+  const jwtSecret = value(env, 'SUPABASE_JWT_SECRET');
+  if (jwtSecret !== undefined && jwtSecret.length < 32) throw new ConfigError('SUPABASE_JWT_SECRET trop court (32 caractères au minimum).');
+  let publicOrigin: string | undefined;
+  const origin = value(env, 'TESSERA_PUBLIC_ORIGIN') ?? value(env, 'SCOUTVISION_PUBLIC_ORIGIN');
+  if (origin) publicOrigin = parse('TESSERA_PUBLIC_ORIGIN', origin).origin;
+  return {
+    mode,
+    supabase: {
+      authUrl, publishableKey, jwksUrl: `${authUrl}/.well-known/jwks.json`, issuer: authUrl,
+      ...(jwtSecret ? { jwtSecret } : {}), ...(publicOrigin ? { publicOrigin } : {}),
+      signupOpen: value(env, 'TESSERA_SIGNUP') === 'open',
+    },
+  };
+}
+
 /**
  * Configuration SaaS complète. Lève ConfigError seulement pour un réglage explicite invalide
  * (TESSERA_ENV) ou pour une base exigée (TESSERA_DATABASE_REQUIRED=1) absente ou mal configurée.
@@ -168,13 +245,16 @@ export function loadSaasConfig(env: Env): SaasConfig {
   const release = resolveRelease(env);
   const warnings: string[] = [];
   const database = parseDatabaseConfig(env, environment);
-  const databaseRequired = flag(env, 'TESSERA_DATABASE_REQUIRED');
+  const auth = parseAuthSettings(env);
+  // Comptes Supabase : profils, propriétaire et sessions vivent dans la base, indispensable dès qu'un mode Supabase est actif
+  const databaseRequired = flag(env, 'TESSERA_DATABASE_REQUIRED') || auth.mode !== 'legacy';
   if (databaseRequired && database.status !== 'configured') {
+    const reason = auth.mode !== 'legacy' ? `TESSERA_AUTH_MODE=${auth.mode}` : 'TESSERA_DATABASE_REQUIRED=1';
     throw new ConfigError(database.status === 'disabled'
-      ? 'TESSERA_DATABASE_REQUIRED=1 mais DATABASE_URL est absente.'
-      : `TESSERA_DATABASE_REQUIRED=1 mais la base est mal configurée : ${database.problem}`);
+      ? `${reason} mais DATABASE_URL est absente.`
+      : `${reason} mais la base est mal configurée : ${database.problem}`);
   }
   if (database.status === 'misconfigured') warnings.push(`Base SaaS désactivée : ${database.problem}`);
   const monitoring = parseMonitoringConfig(env, environment, release, warnings);
-  return { environment, ...(release ? { release } : {}), database, databaseRequired, monitoring, warnings };
+  return { environment, ...(release ? { release } : {}), auth, database, databaseRequired, monitoring, warnings };
 }

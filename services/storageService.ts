@@ -1,4 +1,5 @@
 import { PlayerData, getPlayerSeasonId } from '../types';
+import { userStorage } from './userStorage';
 
 const WATCHLIST_KEY = 'scoutvision_watchlist';
 
@@ -13,7 +14,7 @@ export interface WatchlistPlayer {
 
 export function getWatchlist(): WatchlistPlayer[] {
   try {
-    const stored = localStorage.getItem(WATCHLIST_KEY);
+    const stored = userStorage()?.getItem(WATCHLIST_KEY);
     return stored ? JSON.parse(stored) : [];
   } catch (e) {
     console.error('Failed to load watchlist', e);
@@ -37,7 +38,7 @@ export function addToWatchlist(player: PlayerData, notes: string = '', tags: str
     tags
   });
   
-  localStorage.setItem(WATCHLIST_KEY, JSON.stringify(watchlist));
+  userStorage()?.setItem(WATCHLIST_KEY, JSON.stringify(watchlist));
   return true;
 }
 
@@ -50,7 +51,7 @@ export function removeFromWatchlist(player: PlayerData): boolean {
     return false; // Not found
   }
   
-  localStorage.setItem(WATCHLIST_KEY, JSON.stringify(filtered));
+  userStorage()?.setItem(WATCHLIST_KEY, JSON.stringify(filtered));
   return true;
 }
 
@@ -62,10 +63,10 @@ export function updateWatchlistNotes(player: PlayerData, notes: string): boolean
   if (index === -1) return false;
   
   watchlist[index].notes = notes;
-  localStorage.setItem(WATCHLIST_KEY, JSON.stringify(watchlist));
+  userStorage()?.setItem(WATCHLIST_KEY, JSON.stringify(watchlist));
   return true;
 }
 
 export function clearWatchlist(): void {
-  localStorage.removeItem(WATCHLIST_KEY);
+  userStorage()?.removeItem?.(WATCHLIST_KEY);
 }

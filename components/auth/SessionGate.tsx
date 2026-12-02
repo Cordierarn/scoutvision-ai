@@ -3,11 +3,13 @@
  *
  * L'application n'est montée qu'après confirmation de la session par le serveur : aucune donnée
  * n'est demandée, aucun écran privé n'est rendu pendant la vérification. Sans session : page de
- * connexion (avec retour à l'emplacement demandé).
+ * connexion (avec retour à l'emplacement demandé). Compte sans accès à l'application : page du compte.
+ * L'espace de stockage local du compte est fixé avant le montage de l'application (services/userStorage.ts).
  */
 
 import React, { useEffect, useState } from 'react';
-import { AuthContext, SessionState, checkSession, redirectToLogin } from '../../services/authService';
+import { ACCOUNT_PATH, AuthContext, SessionState, checkSession, redirectToLogin } from '../../services/authService';
+import { adoptLegacyOwnerData, setStorageNamespace } from '../../services/userStorage';
 
 const SessionGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<{ status: 'checking' } | { status: 'error' } | { status: 'ready'; session: SessionState }>({ status: 'checking' });
@@ -15,7 +17,12 @@ const SessionGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const check = () => {
     setState({ status: 'checking' });
     void checkSession().then(r => {
-      if (r.status === 'authenticated') setState({ status: 'ready', session: r.session });
+      if (r.status === 'authenticated') {
+        setStorageNamespace(r.session.storageNamespace);
+        // Propriétaire connecté par Supabase Auth : copie unique des données déjà présentes dans ce navigateur
+        if (r.session.provider === 'supabase' && r.session.role === 'owner') adoptLegacyOwnerData(r.session.storageNamespace);
+        setState({ status: 'ready', session: r.session });
+      } else if (r.status === 'no_app_access') window.location.replace(ACCOUNT_PATH);
       else if (r.status === 'anonymous') redirectToLogin();
       else setState({ status: 'error' });
     });
