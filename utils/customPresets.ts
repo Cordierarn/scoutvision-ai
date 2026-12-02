@@ -8,6 +8,7 @@
  */
 
 import { RolePreset } from './rolePresets';
+import { userStorage } from '../services/userStorage';
 
 export const CUSTOM_PRESETS_KEY = 'scoutvision_role_presets';
 export const CUSTOM_PRESETS_VERSION = 3;
@@ -89,7 +90,8 @@ export function sanitizePresets(raw: unknown, official: Record<string, RolePrese
 interface StorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void }
 
 const defaultStorage = (): StorageLike | null => {
-  try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
+  // Espace du compte connecté (services/userStorage.ts)
+  try { return userStorage(); } catch { return null; }
 };
 
 export function loadCustomPresets(official: Record<string, RolePreset>, storage: StorageLike | null = defaultStorage()): Record<string, RolePreset> {

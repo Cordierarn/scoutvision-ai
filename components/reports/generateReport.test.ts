@@ -13,6 +13,7 @@ vi.mock('../../services/dataLoader', () => ({
 import { clearReportCache } from '../../services/scoutReportService';
 import { loadReports, SCOUT_REPORTS_KEY } from '../../services/scoutReportStore';
 import { createDossier, draftDossier, generateAndStore } from './generateReport';
+import { setStorageNamespace } from '../../services/userStorage';
 
 class MemoryStorage { map = new Map<string, string>(); getItem(k: string) { return this.map.get(k) ?? null; } setItem(k: string, v: string) { this.map.set(k, v); } removeItem(k: string) { this.map.delete(k); } clear() { this.map.clear(); } key() { return null; } get length() { return this.map.size; } }
 
@@ -23,7 +24,8 @@ const serverOk = (content: string) => vi.fn(async (_u: string, init: RequestInit
   return new Response(JSON.stringify({ content, meta: META, facts, promptVersion: 'scout-report-v2' }), { status: 200 });
 });
 
-beforeEach(() => { vi.stubGlobal('localStorage', new MemoryStorage()); clearReportCache(); });
+// Espace du propriétaire historique (clés d'origine) : les dossiers sont lus dans localStorage tel quel
+beforeEach(() => { vi.stubGlobal('localStorage', new MemoryStorage()); setStorageNamespace(''); clearReportCache(); });
 afterEach(() => vi.unstubAllGlobals());
 
 describe('generateAndStore', () => {

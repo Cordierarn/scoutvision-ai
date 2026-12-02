@@ -2,30 +2,40 @@
  * ScoutVision - session côté navigateur
  *
  * Le navigateur ne détient jamais de jeton lisible : la session est un cookie HttpOnly posé par
- * le serveur (POST /api/auth/login). Ce module se contente de demander l'état de la session,
- * de se déconnecter, et de renvoyer vers la page de connexion quand le serveur répond 401.
- * Rien n'est écrit dans localStorage ni sessionStorage.
+ * le serveur (comptes historiques : POST /api/auth/login ; comptes Supabase : POST /api/account/login).
+ * Ce module se contente de demander l'état de la session, de se déconnecter, et de renvoyer vers la page
+ * de connexion quand le serveur répond 401. Rien n'est écrit dans localStorage ni sessionStorage.
  */
 
 import { createContext, useContext } from 'react';
 
 /**
- * Rôle du compte, lu dans la réponse de /api/auth/session. Le serveur le tire du jeton signé et
- * refuse lui-même au compte pro les ressources de Pronostics (403) : côté navigateur, le rôle ne
- * sert qu'à ne pas proposer une page qui serait refusée.
+ * Rôle du compte, lu dans la réponse de /api/auth/session. Le serveur le tire de la session vérifiée et
+ * refuse lui-même à tout autre rôle que le propriétaire les ressources réservées (403) : côté navigateur,
+ * le rôle ne sert qu'à ne pas proposer une page qui serait refusée.
  */
-export type Role = 'owner' | 'pro';
-export interface SessionState { user: string | null; open: boolean; role: Role }
+export type Role = 'owner' | 'pro' | 'member';
+export interface SessionState {
+  user: string | null;
+  open: boolean;
+  role: Role;
+  /** Origine de la session : comptes historiques ou Supabase Auth */
+  provider: 'legacy' | 'supabase';
+  /** Espace de stockage local propre au compte ('' : propriétaire historique, données existantes du navigateur) */
+  storageNamespace: string;
+}
 
-/** Vues que le compte pro ne voit pas (le serveur refuse leurs ressources) */
-const HIDDEN_FOR_PRO: ReadonlySet<string> = new Set(['FORECAST']);
+/** Vues réservées au propriétaire (le serveur refuse leurs ressources à tout autre rôle) */
+const OWNER_ONLY_VIEWS: ReadonlySet<string> = new Set(['FORECAST', 'LAB']);
 
 /** Une vue est-elle proposée à ce rôle ? */
-export const viewAllowed = (role: Role, view: string): boolean => role !== 'pro' || !HIDDEN_FOR_PRO.has(view);
+export const viewAllowed = (role: Role, view: string): boolean => role === 'owner' || !OWNER_ONLY_VIEWS.has(view);
 
 /** Vue à ouvrir : celle demandée si elle est proposée à ce rôle, sinon la vue d'accueil */
 export const resolveView = (role: Role, requested: string, home: string): string => (viewAllowed(role, requested) ? requested : home);
-export type SessionCheck = { status: 'authenticated'; session: SessionState } | { status: 'anonymous' } | { status: 'error' };
+export type SessionCheck = { status: 'authenticated'; session: SessionState } | { status: 'no_app_access' } | { status: 'anonymous' } | { status: 'error' };
+/** Page du compte (comptes Supabase) : statut, profil, déconnexion */
+export const ACCOUNT_PATH = '/compte';
 
 export const LOGIN_PATH = '/login';
 
@@ -66,9 +76,18 @@ export async function checkSession(): Promise<SessionCheck> {
   try {
     const res = await fetch('/api/auth/session', { cache: 'no-store', credentials: 'same-origin' });
     if (!res.ok) return { status: 'error' };
-    const body = await res.json() as { authenticated?: boolean; user?: string | null; open?: boolean; role?: unknown };
+    const body = await res.json() as { authenticated?: boolean; user?: string | null; open?: boolean; role?: unknown; provider?: unknown; appAccess?: unknown; storageNamespace?: unknown };
     if (!body.authenticated) return { status: 'anonymous' };
-    return { status: 'authenticated', session: { user: body.user ?? null, open: body.open === true, role: body.role === 'pro' ? 'pro' : 'owner' } };
+    if (body.appAccess === false) return { status: 'no_app_access' };
+    const role: Role = body.role === 'pro' || body.role === 'member' ? body.role : body.open === true || body.role === 'owner' ? 'owner' : 'member';
+    return {
+      status: 'authenticated',
+      session: {
+        user: body.user ?? null, open: body.open === true, role,
+        provider: body.provider === 'supabase' ? 'supabase' : 'legacy',
+        storageNamespace: typeof body.storageNamespace === 'string' && /^[A-Za-z0-9_-]{0,40}$/.test(body.storageNamespace) ? body.storageNamespace : 'inconnu',
+      },
+    };
   } catch {
     return { status: 'error' };
   }
@@ -129,7 +148,7 @@ export function installSessionGuard(): void {
   });
 }
 
-export const AuthContext = createContext<SessionState>({ user: null, open: true, role: 'owner' });
+export const AuthContext = createContext<SessionState>({ user: null, open: true, role: 'owner', provider: 'legacy', storageNamespace: '' });
 export const useAuth = () => useContext(AuthContext);
 
 /** Nom affiché : identifiant avec une majuscule (« scout » → « Scout ») */

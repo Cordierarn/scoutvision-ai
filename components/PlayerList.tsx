@@ -14,6 +14,7 @@ import { formatEuro } from '../utils/format';
 import { metricLabel, positionLabel, positionName } from '../utils/labels';
 import { TeamLine, CountryFlag, PlayerAvatar } from './Media';
 import { EmptyState, PercentileValue } from './ui';
+import { userStorage } from '../services/userStorage';
 
 interface PlayerListProps {
   data: PlayerData[];
@@ -57,7 +58,7 @@ const memory = {
 
 function loadExtraStats(): string[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? 'null');
+    const saved = JSON.parse(userStorage()?.getItem(COLUMNS_KEY) ?? 'null');
     if (saved?.version === COLUMNS_VERSION && Array.isArray(saved.columns)) {
       const keys: string[] = saved.columns.filter((k: unknown): k is string => typeof k === 'string' && !LOCKED_STATS.includes(k));
       return Array.from(new Set(keys)).slice(0, MAX_EXTRA_STATS);
@@ -67,7 +68,7 @@ function loadExtraStats(): string[] {
 }
 
 function saveExtraStats(keys: string[]) {
-  try { localStorage.setItem(COLUMNS_KEY, JSON.stringify({ version: COLUMNS_VERSION, columns: keys })); } catch { /* non bloquant */ }
+  try { userStorage()?.setItem(COLUMNS_KEY, JSON.stringify({ version: COLUMNS_VERSION, columns: keys })); } catch { /* non bloquant */ }
 }
 
 // Infobulles d'en-tête, d'après le pipeline (scripts/prepare_data.py, README) : xG et xA sont des totaux de saison
