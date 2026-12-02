@@ -21,7 +21,8 @@ if (!/^https?:\/\//.test(base)) {
 }
 
 const checks = [
-  ['GET', '/', r => r.status === 302 && (r.headers.get('location') ?? '').startsWith('/login'), '302 vers /login'],
+  // Page de connexion : /login (comptes historiques) ou /compte/connexion (mode supabase)
+  ['GET', '/', r => r.status === 302 && /^\/(login|compte\/connexion)/.test(r.headers.get('location') ?? ''), '302 vers /login ou /compte/connexion'],
   ['GET', '/index.html', r => r.status === 302, '302 vers /login'],
   ['GET', '/data/index.json', r => r.status === 401, '401'],
   ['GET', '/data/players/2026-27.json', r => r.status === 401, '401'],
@@ -32,12 +33,14 @@ const checks = [
   ['POST', '/api/ai/compare', r => r.status === 401 || r.status === 403, '401 ou 403'],
   ['GET', '/public/data/index.json', r => r.status === 401 || r.status === 404, '401 ou 404'],
   ['GET', '/.vite/manifest.json', r => r.status === 401 || r.status === 404, '401 ou 404'],
-  ['GET', '/login', r => r.status === 200, '200'],
+  ['GET', '/login', r => r.status === 200 || (r.status === 302 && (r.headers.get('location') ?? '').startsWith('/compte/connexion')), '200, ou 302 vers /compte/connexion'],
   ['GET', '/healthz', r => r.status === 200, '200'],
   // Disponibilité : publique, des états seulement (ni URL, ni hôte, ni trace)
   ['GET', '/readyz', r => r.status === 200 || r.status === 503, '200 ou 503, sans détail sensible',
     body => /"status":"(ready|not_ready)"/.test(body) && !/:\/\/|postgres|password|stack|\.supabase\./i.test(body)],
   ['POST', '/api/client-errors', r => r.status === 401 || r.status === 403, '401 ou 403'],
+  // Comptes Supabase : absents en mode legacy (404), sinon « non connecté » sans détail
+  ['GET', '/api/account/me', r => r.status === 200 || r.status === 404, '200 « authenticated: false » ou 404', body => !/"authenticated":true/.test(body)],
 ];
 
 let failed = 0;

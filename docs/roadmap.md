@@ -18,6 +18,7 @@
 | Pronostics : Simulateur de saison, Modèle vs marché, Méthode & fiabilité | Gelé | [forecast-research](forecast-research.md) |
 | Pronostics : Matchs à venir (suggestions), Suivi des paris, Mon test | **En cours** (Labo paris) | [betting-lab](betting-lab.md) |
 | Rapports de scouting | V1 livrée ; direction artistique du PDF en pause | [ai-reports](ai-reports.md#scouting-dossiers-local-v1) |
+| Comptes clients (Supabase Auth) | Livrés derrière `TESSERA_AUTH_MODE` ; production en `legacy` jusqu'à l'activation validée | [authentication](authentication.md) |
 | Laboratoire | Stand-by | [laboratory](laboratory.md) |
 | Liste de suivi | Stand-by | — |
 | Identité visuelle « Tessera » | Stand-by (essai jamais fusionné, conservé dans l'historique du tag `archive/claude/pensive-bardeen-m1ytw6`, commit 0a744e4) | — |
@@ -47,6 +48,10 @@ décision de suite après re-mesure. Re-mesure faite : Ancien moteur et Explorat
 | 2026-12-01 | Phase 2 : base SaaS Supabase Postgres (UE), accès serveur uniquement (`server/db/`, client `postgres`, sans ORM), schéma privé `tessera`, migrations SQL non destructives appliquées en phase de release Heroku | Données clients séparées des données football (qui restent hors base) ; aucune table métier avant la fonction qui en a besoin |
 | 2026-12-01 | Phase 2 : `/readyz` (disponibilité) à côté de `/healthz` ; la base reste facultative tant qu'aucune fonction client n'en dépend (`TESSERA_DATABASE_REQUIRED` à activer en Phase 3) | Une panne de la base ne coupe pas l'application football |
 | 2026-12-01 | Phase 2 : suivi des erreurs Sentry (UE) facultatif, sur `@sentry/core` seul ; erreurs du navigateur relayées par le serveur (`/api/client-errors`) | Pas de service tiers ni de DSN dans le navigateur ; `@sentry/node` écarté (77 Mo de dépendances) |
+| 2026-12-02 | Phase 3 : comptes clients Supabase Auth gérés par le serveur (cookies HttpOnly, jetons vérifiés localement par JWKS, sessions vérifiées dans auth.sessions), sans @supabase/ssr ; modes `legacy` / `supabase_test` / `supabase`, production en `legacy`, retour arrière par variable | Aucun jeton dans le navigateur ; bascule contrôlée et réversible ; aucune activation automatique |
+| 2026-12-02 | Inscription : compte « en attente » sans accès aux données ; activation et propriétaire par l'outil d'administration, par uuid seulement, un seul propriétaire | Une inscription n'ouvre jamais les données football ni les fonctions privées |
+| 2026-12-02 | Laboratoire réservé au propriétaire, comme Pronostics et le Labo paris, pour tout autre rôle (compte pro historique compris) | Décision produit : fonctions internes non commercialisées |
+| 2026-12-02 | Stockage local du navigateur séparé par compte (`services/userStorage.ts`) ; le propriétaire historique garde ses clés, copie unique pour son compte Supabase | Pas de partage de données entre comptes d'un même navigateur, sans perte de données |
 
 ## Idées reportées
 
