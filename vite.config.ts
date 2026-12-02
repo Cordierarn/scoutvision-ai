@@ -24,6 +24,7 @@ function privateServer(env: Record<string, string>, auth: ReturnType<typeof load
   const revoked = new RevocationList();
   const make = (mode: ServerMode) => {
     if (!auth) console.warn('\n  ScoutVision : authentification non configurée, accès local ouvert, limité à cet ordinateur (127.0.0.1). Voir docs/deployment.md.\n');
+    if (env.TESSERA_AUTH_MODE && env.TESSERA_AUTH_MODE !== 'legacy') console.warn('  ScoutVision : `vite` sert le mode legacy seulement ; comptes Supabase : npm run build && npm start (docs/authentication.md).\n');
     return createPrivateServer({
       mode,
       auth,
@@ -120,11 +121,11 @@ export default defineConfig(({ mode, isSsrBuild }) => {
       preview: { host },
       plugins: [react(), ...(isSsrBuild ? [] : [denyPrivateModules(dataDir), privateServer(env, auth), publishLogo()])],
       publicDir: 'public',
-      // Serveur : deux points d'entrée, le serveur de production et le lanceur de migrations (phase de release)
+      // Serveur : le serveur de production, le lanceur de migrations (phase de release) et l'outil d'administration des comptes
       build: isSsrBuild ? {
         sourcemap: false,
         copyPublicDir: false,
-        rollupOptions: { input: { production: path.resolve(__dirname, 'server/production.ts'), migrate: path.resolve(__dirname, 'server/db/migrateCli.ts') } },
+        rollupOptions: { input: { production: path.resolve(__dirname, 'server/production.ts'), migrate: path.resolve(__dirname, 'server/db/migrateCli.ts'), admin: path.resolve(__dirname, 'server/account/adminCli.ts') } },
       } : {
         // public/ contient les données privées (public/data) : rien n'en est copié dans dist/
         copyPublicDir: false,
