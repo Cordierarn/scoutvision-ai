@@ -1,0 +1,684 @@
+/**
+ * Garde d'accès et comptes Supabase : serveur HTTP réel, jetons ES256 réels (JWKS local), service
+ * d'authentification et base simulés. Tout est fictif (adresses @exemple.invalid, données « Fixture »).
+ */
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { SignJWT, exportJWK, generateKeyPair, type JWK } from 'jose';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { hashPassword, loadAuthConfig, type AuthConfig } from '../auth';
+import type { AuthMode } from '../config';
+import { createPrivateServer, requestOrigin, sameOriginRequest } from '../privateServer';
+import type { AuthBackend, AuthTokens } from './backend';
+import { createAccountService, storageNamespaceFor } from './service';
+import type { AccountState, AccountStore } from './store';
+import { createTokenVerifier } from './tokens';
+
+const ISSUER = 'https://projet-fictif.supabase.invalid/auth/v1';
+const LEGACY_PASSWORD = 'mot-de-passe-historique-fictif';
+const PASSWORD = 'Mot2passe-fictif-solide';
+const DATA = JSON.stringify({ columns: ['Player'], rows: [['Attaquant Fixture']] });
+
+let privateKey: CryptoKey;
+let attackerKey: CryptoKey;
+let publicJwk: JWK;
+let root: string;
+let legacy: AuthConfig;
+
+const nowS = () => Math.floor(Date.now() / 1000);
+const sign = (sub: string, sessionId: string,  opts: { exp?: number; key?: CryptoKey } = {}) => new SignJWT({ sub, session_id: sessionId, role: 'authenticated', aud: 'authenticated', iss: ISSUER, email: 'x@exemple.invalid', is_anonymous: false })
+  .setProtectedHeader({ alg: 'ES256', kid: 'cle-1' }).setIssuedAt(nowS() - 10).setExpirationTime(opts.exp ?? nowS() + 3600).sign(opts.key ?? privateKey);
+
+// ============================================
+// SERVICE D'AUTHENTIFICATION ET BASE SIMULÉS
+// ============================================
+
+interface Account { id: string; email: string; password: string; emailConfirmed: boolean; blocked: boolean; displayName: string; status: AccountState['status']; owner: boolean }
+
+class World {
+  accounts = new Map<string, Account>();           // par id
+  activeSessions = new Set<string>();
+  refreshTokens = new Map<string, { userId: string; sessionId: string }>();
+  linkHashes = new Map<string, { userId: string; type: 'email' | 'recovery' }>();
+  calls = { refresh: 0, signUp: 0, signOut: [] as { scope: string }[], resend: 0, recover: 0, updatePassword: 0, state: 0 };
+  storeFails = false;
+  expiredAccess = false;
+  /** Adresses ayant reçu un e-mail récemment : comme Supabase Auth, un nouvel envoi est alors refusé (429) */
+  recentMail = new Set<string>();
+  mail(email: string): { ok: true; value: null } | { ok: false; code: 'rate_limited' } {
+    if (this.recentMail.has(email)) return { ok: false, code: 'rate_limited' };
+    this.recentMail.add(email);
+    return { ok: true, value: null };
+  }
+
+  add(over: Partial<Account> = {}): Account {
+    const a: Account = { id: randomUUID(), email: `${randomBytes(4).toString('hex')}@exemple.invalid`, password: PASSWORD, emailConfirmed: true, blocked: false, displayName: 'Scout Fictif', status: 'active', owner: false, ...over };
+    this.accounts.set(a.id, a);
+    return a;
+  }
+  byEmail(email: string) { return [...this.accounts.values()].find(a => a.email === email); }
+
+  async issue(userId: string, sessionId: string = randomUUID()): Promise<AuthTokens> {
+    this.activeSessions.add(sessionId);
+    const refreshToken = randomBytes(16).toString('hex');
+    this.refreshTokens.set(refreshToken, { userId, sessionId });
+    const exp = this.expiredAccess ? nowS() - 120 : nowS() + 3600;
+    return { accessToken: await sign(userId, sessionId, { exp }), refreshToken, expiresAt: exp };
+  }
+
+  backend(): AuthBackend {
+    return {
+      signUp: async (email, password) => {
+        this.calls.signUp++;
+        const existing = this.byEmail(email);
+        if (!existing) { this.add({ email, password, emailConfirmed: false, status: 'pending' }); this.mail(email); }
+        // Compte existant non confirmé : nouvel envoi, soumis au délai par adresse ; confirmé : réponse masquée
+        else if (!existing.emailConfirmed) { const r = this.mail(email); if (!r.ok) return r; }
+        return { ok: true, value: { confirmationRequired: true } };
+      },
+      signIn: async (email, password) => {
+        const a = this.byEmail(email);
+        if (!a || a.password !== password) return { ok: false, code: 'invalid_credentials' };
+        if (!a.emailConfirmed) return { ok: false, code: 'email_not_confirmed' };
+        return { ok: true, value: await this.issue(a.id) };
+      },
+      refresh: async refreshToken => {
+        this.calls.refresh++;
+        await new Promise(r => setTimeout(r, 20));
+        const s = this.refreshTokens.get(refreshToken);
+        if (!s || !this.activeSessions.has(s.sessionId)) return { ok: false, code: 'session_invalid' };
+        this.refreshTokens.delete(refreshToken);              // jeton de rafraîchissement à usage unique (rotation)
+        this.expiredAccess = false;
+        return { ok: true, value: await this.issue(s.userId, s.sessionId) };
+      },
+      signOut: async (_token, scope) => { this.calls.signOut.push({ scope }); if (scope !== 'others') this.activeSessions.clear(); return { ok: true, value: null }; },
+      resendConfirmation: async email => { this.calls.resend++; const a = this.byEmail(email); return a && !a.emailConfirmed ? this.mail(email) : { ok: true, value: null }; },
+      requestPasswordReset: async email => { this.calls.recover++; return this.byEmail(email) ? this.mail(email) : { ok: true, value: null }; },
+      verifyEmailLink: async (hash, type) => {
+        const link = this.linkHashes.get(hash);
+        if (!link || link.type !== type) return { ok: false, code: 'link_invalid' };
+        this.linkHashes.delete(hash);
+        if (type === 'email') this.accounts.get(link.userId)!.emailConfirmed = true;
+        return { ok: true, value: await this.issue(link.userId) };
+      },
+      updatePassword: async () => { this.calls.updatePassword++; return { ok: true, value: null }; },
+    };
+  }
+
+  store(): AccountStore {
+    return {
+      state: async (userId, sessionId) => {
+        this.calls.state++;
+        if (this.storeFails) throw new Error('base indisponible');
+        const a = this.accounts.get(userId);
+        if (!a) return null;
+        return { email: a.email, emailConfirmed: a.emailConfirmed, blocked: a.blocked, sessionActive: this.activeSessions.has(sessionId), displayName: a.displayName, status: a.status, owner: a.owner };
+      },
+      updateDisplayName: async (userId, name) => { this.accounts.get(userId)!.displayName = name; },
+    };
+  }
+}
+
+// ============================================
+// SERVEUR DE TEST
+// ============================================
+
+interface Gate { base: string; world: World; close: () => Promise<void> }
+const servers: Gate[] = [];
+
+async function startGate(mode: AuthMode, opts: { signupOpen?: boolean; stateCacheMs?: number } = {}): Promise<Gate> {
+  const world = new World();
+  const secureCookies = true;
+  const accounts = mode === 'legacy' ? undefined : createAccountService({
+    mode, backend: world.backend(), store: world.store(), verify: createTokenVerifier({ issuer: ISSUER, jwks: { keys: [publicJwk] } }),
+    secureCookies, trustProxy: false, signupOpen: !!opts.signupOpen, stateCacheMs: opts.stateCacheMs ?? 0, log: () => {},
+    sameOrigin: req => sameOriginRequest(req, { trustProxy: false }), requestOrigin: req => requestOrigin(req, { trustProxy: false }),
+  });
+  const handler = createPrivateServer({
+    mode: 'production', auth: legacy, authMode: mode, ...(accounts ? { accounts } : {}),
+    distDir: path.join(root, 'dist'), dataDir: path.join(root, 'data'), secureCookies, trustProxy: false, hsts: false, cdn: 'proxy', log: () => {},
+    api: (req, res, next) => { if ((req.url ?? '').startsWith('/api/ai/')) { res.statusCode = 200; res.end('{"ok":true}'); return; } next(); },
+  });
+  const server: Server = createServer((req, res) => { void handler(req, res); });
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+  const gate = { base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, world, close: () => new Promise<void>(r => server.close(() => r())) };
+  servers.push(gate);
+  return gate;
+}
+
+/** Bocal à cookies minimal : Set-Cookie appliqués (Max-Age=0 supprime) */
+class Jar {
+  cookies = new Map<string, string>();
+  raw: string[] = [];
+  apply(res: Response) {
+    for (const c of res.headers.getSetCookie()) {
+      this.raw.push(c);
+      const [pair] = c.split(';');
+      const eq = pair.indexOf('=');
+      const name = pair.slice(0, eq), value = pair.slice(eq + 1);
+      if (/Max-Age=0\b/.test(c)) this.cookies.delete(name); else this.cookies.set(name, value);
+    }
+  }
+  header() { return [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '); }
+}
+
+function client(gate: Gate) {
+  const jar = new Jar();
+  const req = async (p: string, init: { method?: string; body?: unknown; headers?: Record<string, string>; cookie?: string } = {}) => {
+    const res = await fetch(`${gate.base}${p}`, {
+      method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'), redirect: 'manual',
+      headers: { ...(init.body !== undefined ? { 'Content-Type': 'application/json', Origin: gate.base } : {}), Cookie: init.cookie ?? jar.header(), ...init.headers },
+      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+    });
+    jar.apply(res);
+    return res;
+  };
+  const login = (email: string, password = PASSWORD) => req('/api/account/login', { body: { email, password } });
+  /** Le temps passe : le jeton d'accès de la session courante est remplacé par un jeton expiré de la même session */
+  const expireAccess = async () => {
+    const payload = JSON.parse(Buffer.from(jar.cookies.get('__Host-tv_at')!.split('.')[1], 'base64url').toString('utf8'));
+    jar.cookies.set('__Host-tv_at', await sign(payload.sub, payload.session_id, { exp: nowS() - 120 }));
+  };
+  return { jar, req, login, expireAccess };
+}
+
+beforeAll(async () => {
+  const pair = await generateKeyPair('ES256', { extractable: true });
+  privateKey = pair.privateKey as CryptoKey;
+  publicJwk = { ...(await exportJWK(pair.publicKey)), kid: 'cle-1', alg: 'ES256' };
+  attackerKey = (await generateKeyPair('ES256')).privateKey as CryptoKey;
+  root = mkdtempSync(path.join(tmpdir(), 'tessera-gate-'));
+  for (const d of ['dist', 'data/players', 'data/forecast', 'data/lab']) mkdirSync(path.join(root, d), { recursive: true });
+  writeFileSync(path.join(root, 'dist/index.html'), '<html>APPLICATION PRIVÉE</html>');
+  writeFileSync(path.join(root, 'dist/login.html'), '<html>PAGES PUBLIQUES DE CONNEXION</html>');
+  writeFileSync(path.join(root, 'data/players/2026-27.json'), DATA);
+  writeFileSync(path.join(root, 'data/forecast.json'), DATA);
+  writeFileSync(path.join(root, 'data/lab/experiments.json'), DATA);
+  legacy = loadAuthConfig({
+    SCOUTVISION_AUTH_USER: 'proprietaire', SCOUTVISION_AUTH_PASSWORD_HASH: await hashPassword(LEGACY_PASSWORD, { N: 2 ** 14, r: 8, p: 1 }),
+    SCOUTVISION_SESSION_SECRET: Buffer.alloc(32, 7).toString('base64url'),
+  })!;
+});
+afterEach(async () => { while (servers.length) await servers.pop()!.close(); });
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+const legacyLogin = async (gate: Gate) => {
+  const res = await fetch(`${gate.base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: gate.base }, body: JSON.stringify({ username: 'proprietaire', password: LEGACY_PASSWORD }) });
+  return res.headers.getSetCookie()[0].split(';')[0];
+};
+
+// ============================================
+// MODE LEGACY (production actuelle)
+// ============================================
+
+describe('mode legacy (défaut) : comptes historiques seuls', () => {
+  it('parcours Supabase inexistants ; jetons Supabase ignorés ; /compte reste privé', async () => {
+    const gate = await startGate('legacy');
+    const c = client(gate);
+    expect((await c.req('/api/account/config')).status).toBe(404);
+    expect((await c.req('/api/account/login', { body: { email: 'a@exemple.invalid', password: PASSWORD } })).status).toBe(404);
+    expect((await c.req('/auth/confirm?token_hash=abcdefgh123&type=email')).status).toBe(404);
+    const forged = `__Host-tv_at=${await sign(randomUUID(), randomUUID())}`;
+    expect((await c.req('/data/players/2026-27.json', { cookie: forged })).status).toBe(401);
+    const page = await c.req('/compte', { cookie: forged, headers: { Accept: 'text/html' } });
+    expect(page.status).toBe(302);
+    expect(page.headers.get('location')).toMatch(/^\/login/);
+  });
+
+  it('propriétaire historique : application et ressources réservées servies', async () => {
+    const gate = await startGate('legacy');
+    const cookie = await legacyLogin(gate);
+    for (const p of ['/data/players/2026-27.json', '/data/forecast.json', '/data/lab/experiments.json']) {
+      expect((await fetch(`${gate.base}${p}`, { headers: { Cookie: cookie } })).status).toBe(200);
+    }
+  });
+});
+
+// ============================================
+// MODE SUPABASE_TEST : essais isolés
+// ============================================
+
+describe('mode supabase_test : parcours actifs, aucun accès à l\'application', () => {
+  it('inscription fermée par défaut', async () => {
+    const gate = await startGate('supabase_test');
+    const c = client(gate);
+    expect(await (await c.req('/api/account/config')).json()).toEqual({ mode: 'supabase_test', signupOpen: false, passwordMinLength: 10 });
+    const res = await c.req('/api/account/signup', { body: { email: 'nouveau@exemple.invalid', password: PASSWORD } });
+    expect(res.status).toBe(403);
+    expect(gate.world.calls.signUp).toBe(0);
+  });
+
+  it('compte Supabase connecté (même actif et propriétaire) : aucune donnée ni page de l\'application ; comptes historiques inchangés', async () => {
+    const gate = await startGate('supabase_test');
+    const owner = gate.world.add({ owner: true });
+    const c = client(gate);
+    expect((await c.login(owner.email)).status).toBe(200);
+    expect(await (await c.req('/api/account/me')).json()).toMatchObject({ authenticated: true, owner: true, appAccess: false, mode: 'supabase_test' });
+    expect((await c.req('/data/players/2026-27.json')).status).toBe(401);
+    expect((await c.req('/data/forecast.json')).status).toBe(401);
+    expect((await c.req('/api/ai/compare', { body: {} })).status).toBe(401);
+    expect((await c.req('/', { headers: { Accept: 'text/html' } })).headers.get('location')).toMatch(/^\/login/);
+    expect(await (await c.req('/api/auth/session')).json()).toEqual({ authenticated: false });
+    // Pages du compte publiques (bundle de connexion), application privée
+    expect(await (await c.req('/compte')).text()).toContain('PAGES PUBLIQUES DE CONNEXION');
+    // Comptes historiques : toujours l'autorité de l'application
+    const legacyCookie = await legacyLogin(gate);
+    expect((await fetch(`${gate.base}/data/players/2026-27.json`, { headers: { Cookie: legacyCookie } })).status).toBe(200);
+  });
+});
+
+// ============================================
+// MODE SUPABASE : autorisations
+// ============================================
+
+describe('mode supabase : autorisation côté serveur', () => {
+  it('anonyme : 302 vers /compte/connexion avec retour, 401 sur données, CDN et API', async () => {
+    const gate = await startGate('supabase');
+    const c = client(gate);
+    const nav = await c.req('/equipes?saison=2026', { headers: { Accept: 'text/html' } });
+    expect(nav.status).toBe(302);
+    expect(nav.headers.get('location')).toBe(`/compte/connexion?next=${encodeURIComponent('/equipes?saison=2026')}`);
+    expect((await c.req('/login')).headers.get('location')).toBe('/compte/connexion');
+    for (const p of ['/data/players/2026-27.json', '/cdn/images/players/x.webp']) expect((await c.req(p)).status).toBe(401);
+    expect((await c.req('/api/ai/compare', { body: {} })).status).toBe(401);
+  });
+
+  it('propriétaire historique : son cookie ne donne plus rien ; connexion par identifiant désactivée', async () => {
+    const legacyGate = await startGate('legacy');
+    const legacyCookie = await legacyLogin(legacyGate);
+    const gate = await startGate('supabase');
+    expect((await fetch(`${gate.base}/data/players/2026-27.json`, { headers: { Cookie: legacyCookie } })).status).toBe(401);
+    const res = await fetch(`${gate.base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: gate.base }, body: JSON.stringify({ username: 'proprietaire', password: LEGACY_PASSWORD }) });
+    expect(res.status).toBe(410);
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+
+  it('compte en attente (inscription) : page du compte seulement', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add({ status: 'pending' });
+    const c = client(gate);
+    expect(await (await c.login(a.email)).json()).toMatchObject({ authenticated: true, status: 'pending', appAccess: false });
+    expect((await c.req('/data/players/2026-27.json')).status).toBe(403);
+    expect((await c.req('/api/ai/compare', { body: {} })).status).toBe(403);
+    expect((await c.req('/cdn/images/players/x.webp')).status).toBe(403);
+    expect((await c.req('/', { headers: { Accept: 'text/html' } })).headers.get('location')).toBe('/compte');
+    expect(await (await c.req('/api/auth/session')).json()).toMatchObject({ authenticated: true, appAccess: false });
+  });
+
+  it.each([
+    ['adresse non confirmée', { emailConfirmed: false }],
+    ['compte suspendu', { status: 'suspended' as const }],
+  ])('%s : aucun accès aux données', async (_l, over) => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add(over);
+    const c = client(gate);
+    // Connexion par jetons émis directement (le service refuserait l'adresse non confirmée)
+    const tokens = await gate.world.issue(a.id);
+    const cookie = `__Host-tv_at=${tokens.accessToken}; __Host-tv_rt=${tokens.refreshToken}`;
+    expect((await c.req('/data/players/2026-27.json', { cookie })).status).toBe(403);
+    expect(await (await c.req('/api/account/me', { cookie })).json()).toMatchObject({ appAccess: false });
+  });
+
+  it('compte banni ou supprimé : aucune identité, cookies effacés', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add({ blocked: true });
+    const c = client(gate);
+    const tokens = await gate.world.issue(a.id);
+    const res = await c.req('/data/players/2026-27.json', { cookie: `__Host-tv_at=${tokens.accessToken}` });
+    expect(res.status).toBe(401);
+    expect(res.headers.getSetCookie().join(' ')).toMatch(/__Host-tv_at=;.*Max-Age=0/);
+  });
+
+  it('membre actif : application et données ; Pronostics, Labo paris et Laboratoire refusés ; espace de stockage propre', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add();
+    const c = client(gate);
+    await c.login(a.email);
+    expect((await c.req('/data/players/2026-27.json')).status).toBe(200);
+    expect(await (await c.req('/', { headers: { Accept: 'text/html' } })).text()).toContain('APPLICATION PRIVÉE');
+    for (const p of ['/data/forecast.json', '/data/Forecast.json', '/data/lab/experiments.json', '/data//lab/experiments.json']) expect([p, (await c.req(p)).status]).toEqual([p, 403]);
+    for (const p of ['/api/ai/betting-news', '/api/ai/betting-plan']) expect([p, (await c.req(p, { body: {} })).status]).toEqual([p, 403]);
+    expect((await c.req('/api/ai/compare', { body: {} })).status).toBe(200);
+    expect(await (await c.req('/api/auth/session')).json()).toEqual({
+      authenticated: true, user: 'Scout Fictif', role: 'member', provider: 'supabase', appAccess: true, storageNamespace: storageNamespaceFor('supabase', a.id),
+    });
+  });
+
+  it('propriétaire (table des propriétaires) : ressources réservées servies', async () => {
+    const gate = await startGate('supabase');
+    const o = gate.world.add({ owner: true });
+    const c = client(gate);
+    await c.login(o.email);
+    for (const p of ['/data/forecast.json', '/data/lab/experiments.json', '/data/players/2026-27.json']) expect((await c.req(p)).status).toBe(200);
+    expect((await c.req('/api/ai/betting-news', { body: {} })).status).toBe(200);
+    expect(await (await c.req('/api/auth/session')).json()).toMatchObject({ role: 'owner', provider: 'supabase' });
+  });
+
+  it('membre : limite IA quotidienne (comme le compte pro historique)', async () => {
+    const gate = await startGate('supabase');
+    const c = client(gate);
+    await c.login(gate.world.add().email);
+    let last = 0;
+    for (let i = 0; i < 21; i++) last = (await c.req('/api/ai/compare', { body: {} })).status;
+    expect(last).toBe(429);
+  });
+});
+
+// ============================================
+// SESSIONS : cookies, rafraîchissement, révocation
+// ============================================
+
+describe('sessions Supabase', () => {
+  it('cookies HttpOnly, Secure, SameSite=Lax, préfixe __Host-, Path=/ ; jamais de jeton dans le corps', async () => {
+    const gate = await startGate('supabase');
+    const c = client(gate);
+    const res = await c.login(gate.world.add().email);
+    const cookies = res.headers.getSetCookie();
+    expect(cookies.map(x => x.split('=')[0]).sort()).toEqual(['__Host-tv_at', '__Host-tv_rt']);
+    for (const x of cookies) expect(x).toMatch(/Path=\/; HttpOnly; SameSite=Lax; Max-Age=\d+; Secure$/);
+    const body = await res.text();
+    expect(body).not.toMatch(/eyJ|refresh|access_token/);
+  });
+
+  it('jeton d\'accès expiré : rafraîchi par le serveur, nouveaux cookies, accès maintenu', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add();
+    const c = client(gate);
+    await c.login(a.email);
+    await c.expireAccess();
+    const before = c.jar.cookies.get('__Host-tv_rt');
+    const res = await c.req('/data/players/2026-27.json');
+    expect(res.status).toBe(200);
+    expect(gate.world.calls.refresh).toBe(1);
+    expect(c.jar.cookies.get('__Host-tv_rt')).not.toBe(before);
+    expect((await c.req('/data/players/2026-27.json')).status).toBe(200);
+    expect(gate.world.calls.refresh).toBe(1);
+  });
+
+  it('requêtes simultanées (onglets) avec un jeton expiré : un seul rafraîchissement', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add();
+    const c = client(gate);
+    await c.login(a.email);
+    await c.expireAccess();
+    const cookie = c.jar.header();
+    const statuses = await Promise.all(Array.from({ length: 5 }, () => fetch(`${gate.base}/data/players/2026-27.json`, { headers: { Cookie: cookie } }).then(r => r.status)));
+    expect(statuses).toEqual([200, 200, 200, 200, 200]);
+    expect(gate.world.calls.refresh).toBe(1);
+  });
+
+  it('rafraîchissement refusé (session révoquée) : 401 et cookies effacés', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add();
+    const c = client(gate);
+    await c.login(a.email);
+    await c.expireAccess();
+    gate.world.activeSessions.clear();
+    const res = await c.req('/data/players/2026-27.json');
+    expect(res.status).toBe(401);
+    expect(c.jar.cookies.size).toBe(0);
+  });
+
+  it('session révoquée ailleurs (déconnexion partout, mot de passe changé) : refusée alors que le jeton est encore valide', async () => {
+    const gate = await startGate('supabase');
+    const c = client(gate);
+    await c.login(gate.world.add().email);
+    expect((await c.req('/data/players/2026-27.json')).status).toBe(200);
+    gate.world.activeSessions.clear();          // ligne supprimée de auth.sessions
+    expect((await c.req('/data/players/2026-27.json')).status).toBe(401);
+    expect(c.jar.cookies.size).toBe(0);
+  });
+
+  it('déconnexion : révocation au service, cookies effacés, ancien jeton refusé tout de suite (même avec cache)', async () => {
+    const gate = await startGate('supabase', { stateCacheMs: 60_000 });
+    const c = client(gate);
+    await c.login(gate.world.add().email);
+    const stolen = c.jar.header();
+    const res = await c.req('/api/auth/logout', { method: 'POST', headers: { Origin: gate.base } });
+    expect(res.status).toBe(200);
+    expect(gate.world.calls.signOut).toEqual([{ scope: 'local' }]);
+    expect(c.jar.cookies.size).toBe(0);
+    gate.world.activeSessions.add('reactivee-pour-le-test');   // même si la base répondait encore « active »
+    expect((await fetch(`${gate.base}/data/players/2026-27.json`, { headers: { Cookie: stolen } })).status).toBe(401);
+  });
+
+  it('déconnexion avec un jeton d\'accès expiré : session quand même révoquée au service (jeton de rafraîchissement inutilisable ensuite)', async () => {
+    const gate = await startGate('supabase');
+    const c = client(gate);
+    await c.login(gate.world.add().email);
+    await c.expireAccess();
+    const stolen = c.jar.header();
+    await c.req('/api/auth/logout', { method: 'POST', headers: { Origin: gate.base } });
+    expect(gate.world.calls.signOut).toEqual([{ scope: 'local' }]);
+    expect(gate.world.activeSessions.size).toBe(0);
+    expect((await fetch(`${gate.base}/data/players/2026-27.json`, { headers: { Cookie: stolen } })).status).toBe(401);
+  });
+
+  it('déconnexion de tous les appareils : portée globale transmise au service', async () => {
+    const gate = await startGate('supabase');
+    const c = client(gate);
+    await c.login(gate.world.add().email);
+    await c.req('/api/account/logout', { body: { scope: 'global' } });
+    expect(gate.world.calls.signOut).toEqual([{ scope: 'global' }]);
+  });
+
+  it.each([
+    ['jeton forgé (autre clé)', async () => `__Host-tv_at=${await sign(randomUUID(), randomUUID(), { key: attackerKey })}`],
+    ['cookie modifié', async () => `__Host-tv_at=${(await sign(randomUUID(), randomUUID())).slice(0, -4)}AAAA`],
+    ['cookie malformé', async () => '__Host-tv_at=pas-un-jeton'],
+    ['jeton valide d\'un compte inconnu', async () => `__Host-tv_at=${await sign(randomUUID(), randomUUID())}`],
+  ])('%s : 401, cookies effacés', async (_l, cookie) => {
+    const gate = await startGate('supabase');
+    const res = await fetch(`${gate.base}/data/players/2026-27.json`, { headers: { Cookie: await cookie() } });
+    expect(res.status).toBe(401);
+  });
+
+  it('base indisponible : accès refusé (jamais accordé par défaut), cookies conservés', async () => {
+    const gate = await startGate('supabase');
+    const c = client(gate);
+    await c.login(gate.world.add().email);
+    gate.world.storeFails = true;
+    const res = await c.req('/data/players/2026-27.json');
+    expect(res.status).toBe(401);
+    expect(res.headers.getSetCookie()).toEqual([]);
+    gate.world.storeFails = false;
+    expect((await c.req('/data/players/2026-27.json')).status).toBe(200);
+  });
+});
+
+// ============================================
+// PARCOURS : inscription, confirmation, récupération
+// ============================================
+
+describe('parcours des comptes', () => {
+  it('inscription ouverte : 202 identique pour une adresse nouvelle ou existante (pas d\'énumération) ; compte en attente', async () => {
+    const gate = await startGate('supabase', { signupOpen: true });
+    const c = client(gate);
+    const existing = gate.world.add();
+    const a = await c.req('/api/account/signup', { body: { email: 'nouveau@exemple.invalid', password: PASSWORD, displayName: 'Nouveau' } });
+    const b = await c.req('/api/account/signup', { body: { email: existing.email, password: PASSWORD } });
+    expect([a.status, b.status]).toEqual([202, 202]);
+    expect(await a.json()).toEqual(await b.json());
+    expect(gate.world.byEmail('nouveau@exemple.invalid')?.status).toBe('pending');
+  });
+
+  it.each([
+    [{ email: 'pas-une-adresse', password: PASSWORD }, /Adresse e-mail invalide/],
+    [{ email: 'a@exemple.invalid', password: 'court1' }, /trop court/],
+    [{ email: 'a@exemple.invalid', password: 'seulementdeslettres' }, /trop simple/],
+    [{ email: 'scoutfictif@exemple.invalid', password: 'scoutfictif-2026' }, /ne doit pas contenir votre adresse/],
+  ])('inscription : validation (%#)', async (body, message) => {
+    const gate = await startGate('supabase', { signupOpen: true });
+    const res = await client(gate).req('/api/account/signup', { body });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(message);
+  });
+
+  it('inscription : limite par adresse IP', async () => {
+    const gate = await startGate('supabase', { signupOpen: true });
+    const c = client(gate);
+    const statuses: number[] = [];
+    for (let i = 0; i < 6; i++) statuses.push((await c.req('/api/account/signup', { body: { email: `n${i}@exemple.invalid`, password: PASSWORD } })).status);
+    expect(statuses).toEqual([202, 202, 202, 202, 202, 429]);
+  });
+
+  it('connexion : les réussites ne comptent pas dans la limite par e-mail (plusieurs appareils)', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add();
+    const statuses: number[] = [];
+    for (let i = 0; i < 8; i++) statuses.push((await client(gate).login(a.email)).status);
+    expect(statuses.every(x => x === 200)).toBe(true);
+  });
+
+  it('connexion : identifiants faux = message unique ; adresse non confirmée signalée ; limite par adresse', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add();
+    const u = gate.world.add({ emailConfirmed: false });
+    const c = client(gate);
+    const wrong = await c.login(a.email, 'mauvais-mot-2-passe');
+    const unknown = await c.login('inconnu@exemple.invalid');
+    expect([wrong.status, unknown.status]).toEqual([401, 401]);
+    expect((await wrong.json()).error).toBe((await unknown.json()).error);
+    expect((await c.login(u.email)).status).toBe(403);
+    let last = 0;
+    for (let i = 0; i < 6; i++) last = (await c.login(a.email, 'mauvais')).status;
+    expect(last).toBe(429);
+  });
+
+  it('renvoi du lien et récupération : 202 identique que l\'adresse existe ou non', async () => {
+    const gate = await startGate('supabase');
+    const c = client(gate);
+    const a = gate.world.add();
+    const r1 = await c.req('/api/account/recover', { body: { email: a.email } });
+    const r2 = await c.req('/api/account/recover', { body: { email: 'inconnu@exemple.invalid' } });
+    const r3 = await c.req('/api/account/resend', { body: { email: 'inconnu@exemple.invalid' } });
+    expect([r1.status, r2.status, r3.status]).toEqual([202, 202, 202]);
+    expect(await r1.json()).toEqual(await r2.json());
+  });
+
+  it('délai d\'envoi par adresse de Supabase (429 amont) : réponse identique à une adresse inconnue (pas d\'énumération)', async () => {
+    const gate = await startGate('supabase', { signupOpen: true });
+    const c = client(gate);
+    const known = gate.world.add();
+    const pending = gate.world.add({ emailConfirmed: false, status: 'pending' });
+    gate.world.mail(pending.email);    // e-mail de confirmation déjà envoyé à l'inscription
+    // 5 demandes : sous la limite propre à Tessera (5 par heure et par adresse IP), seul le délai amont joue
+    const responses: Record<string, { status: number; body: unknown }> = {};
+    for (const [label, path, email] of [
+      ['récupération connue', '/api/account/recover', known.email], ['récupération connue (dans le délai)', '/api/account/recover', known.email],
+      ['récupération inconnue', '/api/account/recover', 'inconnu@exemple.invalid'],
+      ['renvoi en attente (dans le délai)', '/api/account/resend', pending.email],
+      ['renvoi inconnu', '/api/account/resend', 'autre-inconnu@exemple.invalid'],
+    ] as const) {
+      const res = await c.req(path, { body: { email } });
+      responses[label] = { status: res.status, body: await res.json() };
+    }
+    const signupAgain = await c.req('/api/account/signup', { body: { email: pending.email, password: PASSWORD } });
+    const signupNew = await c.req('/api/account/signup', { body: { email: 'tout-nouveau@exemple.invalid', password: PASSWORD } });
+    expect(new Set(Object.values(responses).map(r => JSON.stringify(r))).size).toBe(1);
+    expect(responses['récupération connue (dans le délai)'].status).toBe(202);
+    expect([signupAgain.status, signupNew.status]).toEqual([202, 202]);
+    expect(await signupAgain.json()).toEqual(await signupNew.json());
+  });
+
+  it('lien de confirmation : session posée, adresse confirmée, redirection fixe (paramètre « next » ignoré)', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add({ emailConfirmed: false, status: 'pending' });
+    gate.world.linkHashes.set('hash-confirmation-fictif', { userId: a.id, type: 'email' });
+    const c = client(gate);
+    const res = await c.req('/auth/confirm?token_hash=hash-confirmation-fictif&type=email&next=https://evil.example/');
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/compte?confirme=1');
+    expect(c.jar.cookies.has('__Host-tv_at')).toBe(true);
+    expect(gate.world.accounts.get(a.id)!.emailConfirmed).toBe(true);
+    // Lien à usage unique
+    const again = await client(gate).req('/auth/confirm?token_hash=hash-confirmation-fictif&type=email');
+    expect(again.headers.get('location')).toBe('/compte/connexion?lien=invalide');
+  });
+
+  it.each([
+    '/auth/confirm?token_hash=inconnu-fictif-123&type=email',
+    '/auth/confirm?token_hash=hash-fictif-1234&type=magiclink',
+    '/auth/confirm?token_hash=%3Cscript%3E&type=email',
+    '/auth/confirm',
+  ])('lien invalide ou expiré : redirection vers la connexion avec message (%s)', async url => {
+    const gate = await startGate('supabase');
+    const res = await client(gate).req(url);
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/compte/connexion?lien=invalide');
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+
+  it('récupération : lien → session → nouveau mot de passe → autres sessions révoquées', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add();
+    gate.world.linkHashes.set('hash-recuperation-fictif', { userId: a.id, type: 'recovery' });
+    const c = client(gate);
+    const res = await c.req('/auth/confirm?token_hash=hash-recuperation-fictif&type=recovery');
+    expect(res.headers.get('location')).toBe('/compte/nouveau-mot-de-passe');
+    expect((await c.req('/api/account/password', { body: { password: 'court' } })).status).toBe(400);
+    expect((await c.req('/api/account/password', { body: { password: 'Nouveau-mot2passe-fictif' } })).status).toBe(200);
+    expect(gate.world.calls.updatePassword).toBe(1);
+    expect(gate.world.calls.signOut).toEqual([{ scope: 'others' }]);
+  });
+
+  it('nouveau mot de passe sans session : 401', async () => {
+    const gate = await startGate('supabase');
+    expect((await client(gate).req('/api/account/password', { body: { password: 'Nouveau-mot2passe-fictif' } })).status).toBe(401);
+  });
+
+  it('profil : nom affiché nettoyé et enregistré ; identité jamais lue dans la requête', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add();
+    const other = gate.world.add({ displayName: 'Autre Fictif' });
+    const c = client(gate);
+    await c.login(a.email);
+    const res = await c.req('/api/account/profile', { body: { displayName: '  Nouveau\u0000 Nom  ', userId: other.id, owner: true } });
+    expect(res.status).toBe(200);
+    expect(gate.world.accounts.get(a.id)!.displayName).toBe('Nouveau Nom');
+    expect(gate.world.accounts.get(other.id)!.displayName).toBe('Autre Fictif');
+    expect(gate.world.accounts.get(a.id)!.owner).toBe(false);
+  });
+});
+
+// ============================================
+// CSRF, MODE CHOISI PAR LE SERVEUR, RETOUR ARRIÈRE
+// ============================================
+
+describe('protections transverses', () => {
+  it.each([
+    { Origin: 'https://evil.example' },
+    { 'Sec-Fetch-Site': 'cross-site', Origin: 'https://evil.example' },
+    {},
+  ])('écriture d\'une autre origine refusée (%#)', async headers => {
+    const gate = await startGate('supabase', { signupOpen: true });
+    const a = gate.world.add();
+    for (const p of ['/api/account/login', '/api/account/signup', '/api/account/recover', '/api/account/logout']) {
+      const res = await fetch(`${gate.base}${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ email: a.email, password: PASSWORD }) });
+      expect([p, res.status]).toEqual([p, 403]);
+    }
+    expect(gate.world.calls.signUp).toBe(0);
+  });
+
+  it('le mode ne se choisit jamais par la requête (paramètre, en-tête, cookie)', async () => {
+    const gate = await startGate('legacy');
+    const res = await fetch(`${gate.base}/api/account/config?mode=supabase`, { headers: { 'X-Tessera-Auth-Mode': 'supabase', Cookie: 'TESSERA_AUTH_MODE=supabase' } });
+    expect(res.status).toBe(404);
+  });
+
+  it('retour arrière supabase → legacy : comptes historiques de nouveau seuls, cookies Supabase sans effet', async () => {
+    const sb = await startGate('supabase');
+    const c = client(sb);
+    await c.login(sb.world.add({ owner: true }).email);
+    const supabaseCookies = c.jar.header();
+    expect((await fetch(`${sb.base}/data/forecast.json`, { headers: { Cookie: supabaseCookies } })).status).toBe(200);
+    const back = await startGate('legacy');
+    expect((await fetch(`${back.base}/data/forecast.json`, { headers: { Cookie: supabaseCookies } })).status).toBe(401);
+    const legacyCookie = await legacyLogin(back);
+    expect((await fetch(`${back.base}/data/forecast.json`, { headers: { Cookie: legacyCookie } })).status).toBe(200);
+  });
+});

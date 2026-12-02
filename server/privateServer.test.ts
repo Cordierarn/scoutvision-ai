@@ -1,3 +1,4 @@
+import { storageNamespaceFor } from './account/service';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer, request, Server } from 'node:http';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -134,7 +135,8 @@ describe('connexion', () => {
 describe('session', () => {
   it('session valide, absente, expirée', async () => {
     const c = await cookie();
-    expect(await (await get('/api/auth/session', { Cookie: c })).json()).toEqual({ authenticated: true, user: 'proprietaire', role: 'owner' });
+    // Propriétaire historique : espace de stockage local d'origine ('') conservé
+    expect(await (await get('/api/auth/session', { Cookie: c })).json()).toEqual({ authenticated: true, user: 'proprietaire', role: 'owner', provider: 'legacy', appAccess: true, storageNamespace: '' });
     expect(await (await get('/api/auth/session')).json()).toEqual({ authenticated: false });
     const expired = createSessionToken(auth, Date.now() - 8 * 24 * 3600 * 1000).token;
     expect(await (await get('/api/auth/session', { Cookie: `__Host-sv_session=${expired}` })).json()).toEqual({ authenticated: false });
@@ -361,7 +363,7 @@ describe('mode local ouvert', () => {
   it('sans authentification configurée, la session est signalée ouverte (dev / preview uniquement)', async () => {
     server.close();
     await start({ auth: null, mode: 'preview' });
-    expect(await (await get('/api/auth/session')).json()).toEqual({ authenticated: true, user: null, open: true });
+    expect(await (await get('/api/auth/session')).json()).toEqual({ authenticated: true, user: null, open: true, storageNamespace: '' });
     server.close();
     await start();
   });
@@ -450,7 +452,9 @@ describe('compte pro', () => {
     expect(owner.body.role).toBe('owner');
     expect(owner.header).toContain(`Max-Age=${7 * 24 * 3600}`);
     const session = await (await fetch(`${proBase}/api/auth/session`, { headers: { Cookie: pro.cookie } })).json();
-    expect(session).toEqual({ authenticated: true, user: PRO, role: 'pro' });
+    // Compte pro : espace de stockage local séparé, dérivé de l'identifiant sans le révéler
+    expect(session).toEqual({ authenticated: true, user: PRO, role: 'pro', provider: 'legacy', appAccess: true, storageNamespace: storageNamespaceFor('legacy', PRO) });
+    expect(session.storageNamespace).not.toContain(PRO);
   });
 
   it('pro : 403 sur toute ressource de Pronostics, quelle que soit la forme du chemin, jamais le contenu', async () => {
@@ -473,11 +477,15 @@ describe('compte pro', () => {
     expect(aiCalls['/api/ai/betting-plan'] ?? 0).toBe(0);
   });
 
-  it('pro : le reste de l\'application reste servi (application, joueurs, Laboratoire)', async () => {
+  it('pro : le reste de l\'application reste servi (application, joueurs) ; Laboratoire réservé au propriétaire', async () => {
     const { cookie } = await signIn(PRO, PRO_PASSWORD);
     expect((await raw('/', cookie)).body).toContain('APPLICATION PRIVÉE');
     expect((await raw('/data/players/2026-27.json', cookie)).status).toBe(200);
-    expect((await raw('/data/lab/experiments.json', cookie)).status).toBe(200);
+    // Décision produit (Phase 3) : le Laboratoire, comme Pronostics, est réservé au propriétaire
+    expect((await raw('/data/lab/experiments.json', cookie)).status).toBe(403);
+    expect((await raw('/data/LAB/experiments.json', cookie)).status).toBe(403);
+    const { cookie: owner } = await signIn('proprietaire', PASSWORD);
+    expect((await raw('/data/lab/experiments.json', owner)).status).toBe(200);
   });
 
   it('propriétaire : 200 sur Pronostics et l\'assistant ; sans session : 401 inchangé', async () => {
