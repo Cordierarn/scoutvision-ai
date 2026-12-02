@@ -111,3 +111,43 @@ describe('suivi des erreurs (SENTRY_DSN)', () => {
     expect(c.warnings.join(' ')).toMatch(/région UE/);
   });
 });
+
+describe('mode d\'authentification (TESSERA_AUTH_MODE)', () => {
+  const DB = 'postgres://postgres@127.0.0.1:5432/tessera';
+  const SB = { SUPABASE_URL: 'https://projet-fictif.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_cle_fictive' };
+
+  it('défaut : legacy, sans Supabase ni base exigée', () => {
+    const c = loadSaasConfig({});
+    expect(c.auth).toEqual({ mode: 'legacy', supabase: null });
+    expect(c.databaseRequired).toBe(false);
+  });
+
+  it('mode Supabase : configuration complète, base exigée, inscription fermée par défaut', () => {
+    const c = loadSaasConfig({ TESSERA_AUTH_MODE: 'supabase_test', DATABASE_URL: DB, ...SB });
+    expect(c.databaseRequired).toBe(true);
+    expect(c.auth.supabase).toEqual({
+      authUrl: 'https://projet-fictif.supabase.co/auth/v1', publishableKey: 'sb_publishable_cle_fictive',
+      jwksUrl: 'https://projet-fictif.supabase.co/auth/v1/.well-known/jwks.json', issuer: 'https://projet-fictif.supabase.co/auth/v1', signupOpen: false,
+    });
+    expect(loadSaasConfig({ TESSERA_AUTH_MODE: 'supabase', DATABASE_URL: DB, TESSERA_SIGNUP: 'open', ...SB }).auth.supabase?.signupOpen).toBe(true);
+    expect(loadSaasConfig({ TESSERA_AUTH_MODE: 'supabase', DATABASE_URL: DB, TESSERA_SIGNUP: 'oui', ...SB }).auth.supabase?.signupOpen).toBe(false);
+  });
+
+  it.each([
+    [{ TESSERA_AUTH_MODE: 'admin' }, /TESSERA_AUTH_MODE invalide/],
+    [{ TESSERA_AUTH_MODE: 'supabase', DATABASE_URL: DB }, /SUPABASE_URL/],
+    [{ TESSERA_AUTH_MODE: 'supabase', ...SB }, /DATABASE_URL est absente/],
+    [{ TESSERA_AUTH_MODE: 'supabase', DATABASE_URL: DB, SUPABASE_URL: SB.SUPABASE_URL }, /SUPABASE_PUBLISHABLE_KEY/],
+    [{ TESSERA_AUTH_MODE: 'supabase', DATABASE_URL: DB, ...SB, SUPABASE_URL: 'http://projet.supabase.co' }, /https/],
+    [{ TESSERA_AUTH_MODE: 'supabase', DATABASE_URL: DB, ...SB, SUPABASE_PUBLISHABLE_KEY: 'sb_secret_valeur_fictive' }, /clé secrète/],
+    [{ TESSERA_AUTH_MODE: 'supabase', DATABASE_URL: DB, ...SB, SUPABASE_JWT_SECRET: 'court' }, /SUPABASE_JWT_SECRET/],
+  ])('configuration refusée au démarrage, sans la valeur (%#)', (env, message) => {
+    expect(() => loadSaasConfig(env as Record<string, string>)).toThrow(message);
+    try { loadSaasConfig(env as Record<string, string>); } catch (e) { expect((e as Error).message).not.toMatch(/sb_secret_valeur_fictive|sb_publishable_cle_fictive/); }
+  });
+
+  it('service local (essais) : SUPABASE_AUTH_URL en http://127.0.0.1 accepté', () => {
+    const c = loadSaasConfig({ TESSERA_AUTH_MODE: 'supabase_test', DATABASE_URL: DB, SUPABASE_AUTH_URL: 'http://127.0.0.1:9999', SUPABASE_PUBLISHABLE_KEY: 'x' });
+    expect(c.auth.supabase).toMatchObject({ authUrl: 'http://127.0.0.1:9999', issuer: 'http://127.0.0.1:9999', jwksUrl: 'http://127.0.0.1:9999/.well-known/jwks.json' });
+  });
+});
