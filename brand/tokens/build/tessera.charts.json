@@ -1,0 +1,197 @@
+{
+  "$comment": "Généré par brand/scripts/build.ts depuis tokens/tessera.tokens.json. Ne pas modifier à la main. Thème commun des graphiques (application, rapports, modèles). Le cuivre (selection) ne code jamais une performance.",
+  "tiers": [
+    [
+      0,
+      10
+    ],
+    [
+      11,
+      30
+    ],
+    [
+      31,
+      69
+    ],
+    [
+      70,
+      89
+    ],
+    [
+      90,
+      100
+    ]
+  ],
+  "themes": {
+    "dark": {
+      "background": "#1B1E21",
+      "grid": "#33383D",
+      "axis": "#474D53",
+      "text": "#BDB8AE",
+      "textStrong": "#F0EDE6",
+      "textMuted": "#958F86",
+      "percentile": [
+        "#F39DB2",
+        "#A64F47",
+        "#7A7D7F",
+        "#3A7BB2",
+        "#84B4D9"
+      ],
+      "missing": {
+        "fill": "none",
+        "stroke": "#6F757B",
+        "dash": [
+          4,
+          3
+        ],
+        "label": "N/D"
+      },
+      "series": [
+        "#7DB8E8",
+        "#C3A6F0",
+        "#E3CF78",
+        "#6FC6A4"
+      ],
+      "seriesMarks": [
+        "circle",
+        "square",
+        "triangle",
+        "diamond"
+      ],
+      "context": "#5A6066",
+      "sequential": [
+        "#1D2935",
+        "#22394F",
+        "#2A4C6B",
+        "#376389",
+        "#4C7FA9",
+        "#6E9FC8",
+        "#A2C6E6"
+      ],
+      "intervalAlpha": 0.22,
+      "selection": "#C58A64",
+      "positive": "#5CB88E",
+      "negative": "#E5736B",
+      "neutral": "#A3A9AE"
+    },
+    "light": {
+      "background": "#FFFFFF",
+      "grid": "#D9D3C8",
+      "axis": "#B9B2A6",
+      "text": "#45494D",
+      "textStrong": "#121416",
+      "textMuted": "#62666A",
+      "percentile": [
+        "#8D1337",
+        "#CE6A5C",
+        "#87898B",
+        "#427FAC",
+        "#096495"
+      ],
+      "missing": {
+        "fill": "none",
+        "stroke": "#878075",
+        "dash": [
+          4,
+          3
+        ],
+        "label": "N/D"
+      },
+      "series": [
+        "#2C6AA3",
+        "#7A55B5",
+        "#9C8400",
+        "#2F8A64"
+      ],
+      "seriesMarks": [
+        "circle",
+        "square",
+        "triangle",
+        "diamond"
+      ],
+      "context": "#A3A8AD",
+      "sequential": [
+        "#EEF3F8",
+        "#D3E1EE",
+        "#AFC8DF",
+        "#82A8CB",
+        "#5584B2",
+        "#2F6497",
+        "#1A426B"
+      ],
+      "intervalAlpha": 0.18,
+      "selection": "#9A5730",
+      "positive": "#1F7049",
+      "negative": "#AC3C35",
+      "neutral": "#5F656B"
+    },
+    "paper": {
+      "background": "#FAF8F3",
+      "grid": "#D3CCBF",
+      "axis": "#B3AB9D",
+      "text": "#3F4347",
+      "textStrong": "#121416",
+      "textMuted": "#5C5F60",
+      "percentile": [
+        "#8D1337",
+        "#CE6A5C",
+        "#87898B",
+        "#427FAC",
+        "#096495"
+      ],
+      "missing": {
+        "fill": "none",
+        "stroke": "#857E72",
+        "dash": [
+          4,
+          3
+        ],
+        "label": "N/D"
+      },
+      "series": [
+        "#2C6AA3",
+        "#7A55B5",
+        "#9C8400",
+        "#2F8A64"
+      ],
+      "seriesMarks": [
+        "circle",
+        "square",
+        "triangle",
+        "diamond"
+      ],
+      "context": "#A3A8AD",
+      "sequential": [
+        "#EEF3F8",
+        "#D3E1EE",
+        "#AFC8DF",
+        "#82A8CB",
+        "#5584B2",
+        "#2F6497",
+        "#1A426B"
+      ],
+      "intervalAlpha": 0.18,
+      "selection": "#9A5730",
+      "positive": "#1F7049",
+      "negative": "#AC3C35",
+      "neutral": "#5F656B"
+    }
+  },
+  "fonts": {
+    "sans": [
+      "IBM Plex Sans",
+      "Segoe UI",
+      "Helvetica Neue",
+      "Arial",
+      "sans-serif"
+    ],
+    "mono": [
+      "IBM Plex Mono",
+      "SFMono-Regular",
+      "Menlo",
+      "Consolas",
+      "monospace"
+    ],
+    "numeric": "font-variant-numeric: tabular-nums"
+  }
+}
