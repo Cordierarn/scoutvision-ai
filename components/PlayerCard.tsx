@@ -1,13 +1,13 @@
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { PlayerData, ShotEvent, extractSeason, getPlayerSeason, getPlayerSeasonId, getSeasonShortLabel, getSeasonLabel, getPlayerSeasonTag } from '../types';
+import { PlayerData, ShotEvent, extractSeason, getPlayerSeason, getPlayerSeasonId, getSeasonShortLabel, getSeasonLabel } from '../types';
 import { useShots } from '../hooks/useShots';
 import { useAsyncData } from '../hooks/useAsyncData';
 import PlayerHeatmap from './PlayerHeatmap';
-import { metricLabel, positionName, styleLabel, footLabel } from '../utils/labels';
+import { metricLabel, positionName } from '../utils/labels';
 import { ImpactPanel, DevelopmentPanel, buildReportInsights } from './PlayerInsights';
 import { dataLoader } from '../services/dataLoader';
-import { ArrowLeft, Sparkles, MapPin, Footprints, Ruler, FileText, Download, Settings2, X, Check, Search, Award, Crosshair, TrendingUp, TrendingDown, Minus, BarChart3, Radar as RadarIcon, ChartBarBig } from 'lucide-react';
+import { ArrowLeft, Sparkles, FileText, Download, Settings2, X, Check, Search, Award, Crosshair, TrendingUp, TrendingDown, Minus, Radar as RadarIcon, ChartBarBig, LayoutGrid, Lock } from 'lucide-react';
 import { ResponsiveContainer, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Tooltip } from 'recharts';
 import { ScoutReportError } from '../services/scoutReportService';
 import { findReportForPlayer, subscribeReports } from '../services/scoutReportStore';
@@ -18,8 +18,6 @@ import { rankPresets, ROLE_CORE_WEIGHT, MIDFIELD_PROFILE_BONUS } from '../utils/
 import { formatTotal, metricValue } from '../utils/metricFormat';
 import { getRadarMetricsForPosition, filterAvailableMetrics, getPositionCategory, getPositionCategoryLabel, getMetricKeys, isMetricKey } from '../utils/positionMetrics';
 import ReactMarkdown from 'react-markdown';
-import { getFlagUrl } from '../utils/flags';
-import { TeamLogo, CompetitionBadge, CountryFlag, PlayerAvatar } from './Media';
 import { Panel, Stat, PercentileRow, PercentileValue, PercentileLegend, LegendItem, EmptyState, Delta, PolarTick, InfoTip, LoadError, SkeletonBlock, IndexBar } from './ui';
 import { groupMetrics } from '../utils/metricCategories';
 import { isSeasonInProgress, MIN_NETWORK_MATCHES, MIN_RAPM_MINUTES, PIPELINE_PERCENTILE_HELP, RATING_HELP, roleIndexHelp } from '../utils/sampleContext';
@@ -28,8 +26,12 @@ import ShotPitch, { ShotLegend } from './ShotPitch';
 import { formatEuro } from '../utils/format';
 import ReliabilitySummary from './ReliabilitySummary';
 import { playerMetricReliability, reliabilityText } from '../utils/reliability';
-import { can, lockedMessage } from '../services/entitlements';
+import { can, currentEntitlements, lockedMessage } from '../services/entitlements';
 import { PlanLockNote } from './ui/PlanLock';
+import { PlayerHero } from './player/PlayerHero';
+import { goToSection, KeyFigure, ProfileSection, SectionNav, WatchButton } from './player/ProfileLayout';
+import { ProfileTessellation } from './player/ProfileTessellation';
+import { evolutionComparable, heroFacts } from './player/playerProfile';
 
 // Libellé d'axe du radar : « par 90 » abrégé en « /90 » comme dans les tableaux, pour tenir sur deux lignes sans être coupé
 const radarAxisLabel = (label: string) => label.replace(/ par 90$/, ' /90');
@@ -417,359 +419,374 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, onBack, allPlayers }) =
   );
 
   const hasEvolution = evolutionData !== null && playerSeasons.length >= 2;
+  // Lignes d'évolution comparables (valeur numérique dans les deux saisons) : une valeur absente n'est pas un 0
+  const evolutionRows = hasEvolution
+    ? evolutionData!.map(item => ({ ...item, comparable: evolutionComparable(playerSeasons[0], playerSeasons[1], item.metric) }))
+    : [];
+  const comparableRows = evolutionRows.filter(e => e.comparable);
+
+  // Données Transfermarkt (valeur, estimation, contrat, taille, pied) : seulement si le compte y a droit.
+  // Le serveur remet déjà valeur, estimation et contrat à null sans ce droit ; l'affichage ne protège rien.
+  const transfermarkt = can('market.values');
+  const facts = heroFacts(player, bestRoles[0], transfermarkt);
+  const seasonText = getSeasonLabel(playerSeason);
+  const competitionName = dataLoader.getCompetition(player.Competition)?.name ?? player.Competition ?? 'compétition inconnue';
+
+  const actions = (
+    <>
+      <WatchButton player={player} />
+      {!can('export.pdf') ? <PlanLockNote label="Export PDF" className="h-8 px-1" /> : (
+        <button ref={exportRef} type="button" onClick={handleExportPDF} disabled={isExporting} className="sv-btn sv-btn-secondary" data-action="export">
+          {isExporting
+            ? <span className="w-3.5 h-3.5 border-2 border-ink-4 border-t-ink rounded-full animate-spin" aria-hidden />
+            : <Download className="w-3.5 h-3.5" aria-hidden />}
+          {isExporting ? 'Export en cours…' : 'Exporter en PDF'}
+        </button>
+      )}
+      <a href="#fiche-rapport" onClick={e => { e.preventDefault(); goToSection('fiche-rapport'); }} className="sv-btn sv-btn-ghost" data-action="report">
+        <FileText className="w-3.5 h-3.5" aria-hidden /> Rapport rédigé
+      </a>
+    </>
+  );
 
   return (
-    <div className="p-4 sm:p-5 space-y-4 animate-fade-in">
-      <div className="flex items-center justify-between">
-        <button onClick={onBack} className="sv-btn sv-btn-ghost -ml-2">
-          <ArrowLeft className="w-3.5 h-3.5" /> Retour
-        </button>
-        <div className="flex items-center gap-3">
-          {exportError && <p role="alert" className="text-xs text-warn">{exportError}</p>}
-          {!can('export.pdf') ? <PlanLockNote label="Export PDF" /> : (
-            <button ref={exportRef} onClick={handleExportPDF} disabled={isExporting} className="sv-btn sv-btn-secondary">
-              {isExporting
-                ? <span className="w-3.5 h-3.5 border-2 border-ink-4 border-t-ink rounded-full animate-spin" />
-                : <Download className="w-3.5 h-3.5" />}
-              {isExporting ? 'Export en cours…' : 'Exporter en PDF'}
-            </button>
-          )}
-        </div>
-      </div>
+    <div className="sv-profile p-4 sm:p-5 space-y-5 animate-fade-in">
+      <button type="button" onClick={onBack} className="sv-btn sv-btn-ghost -ml-2">
+        <ArrowLeft className="w-3.5 h-3.5" aria-hidden /> Retour
+      </button>
 
-      <div className="space-y-4 bg-canvas">
+      {/* ===== A. Identité ===== */}
+      <PlayerHero player={player} facts={facts} actions={actions}
+        inProgress={seasonInProgress ? { matches, help: sampleHelp } : null}
+        alert={exportError ? <p role="alert" className="text-xs text-warn">{exportError}</p> : undefined} />
 
-      {/* ===== Identité et indicateurs clés ===== */}
-      <section className="sv-panel">
-        <div className="flex flex-col lg:flex-row lg:items-center gap-4 p-4">
-          <div className="flex gap-4 min-w-0 flex-1">
-            <PlayerAvatar player={player} size="xl" />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <h1 className="text-xl font-semibold text-ink tracking-tight leading-tight">{player.Player}</h1>
-                <span className="sv-tag" title="Saison">{getPlayerSeasonTag(player)}</span>
-                {seasonInProgress && (
-                  <span className="sv-tag !font-normal text-ink-2 cursor-help" tabIndex={0} data-tip={sampleHelp} data-tip-wide="" data-tip-pos="bottom" data-tip-align="start">
-                    <span className="w-1.5 h-1.5 rounded-full bg-ink-3" aria-hidden />
-                    Saison en cours · {matches} match{matches > 1 ? 's' : ''}
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-[13px] text-ink-2">
-                <span className="flex items-center gap-1.5 min-w-0"><TeamLogo src={player['Team logo']} name={player.Team} size="xs" /> <span className="min-w-0 break-words">{player.Team}</span></span>
-                <span className="text-ink-4" aria-hidden>·</span>
-                <CompetitionBadge competition={player.Competition} />
-                {player['Passport country'] && (
-                  <>
-                    <span className="text-ink-4" aria-hidden>·</span>
-                    <span className="flex items-center gap-1.5">{getFlagUrl(player['Passport country']) ? <CountryFlag code={player['Passport country']} /> : <MapPin className="w-3.5 h-3.5 text-ink-4" />} {player['Passport country']}</span>
-                  </>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
-                {player.Position
-                  ? <span className="sv-tag !border-accent/50 !text-accent !bg-accent/10" title={positionCategory}>{positionName(player.Position)}</span>
-                  : <span className="sv-tag !font-normal text-ink-3">Poste inconnu</span>}
-                {bestRoles[0] && <span className="sv-tag" title="Meilleur rôle · indice du rôle (0-100)">{bestRoles[0].name} · {bestRoles[0].index}</span>}
-                {player['Team style'] && (
-                  <span className="sv-tag" title="Style de jeu de l'équipe cette saison (ACP + k-means sur les indicateurs d'équipe)">Équipe : {styleLabel(player['Team style'])}</span>
-                )}
-                {typeof player.Height === 'number' && <span className="sv-tag !font-normal"><Ruler className="w-3 h-3 text-ink-4" /> {player.Height} cm</span>}
-                {player.Foot && <span className="sv-tag !font-normal"><Footprints className="w-3 h-3 text-ink-4" /> pied {footLabel(player.Foot)}</span>}
-              </div>
-            </div>
-          </div>
+      <SectionNav />
 
-          {/* Valeur et contrat : un écart modèle / marché est une piste, pas une alerte.
-              Sous 640 px, deux colonnes et le contrat dessous : trois colonnes laisseraient ~45 px par tuile à 320 px */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:w-[26rem] shrink-0 border border-line rounded-md">
-            <Stat className="px-2.5 sm:px-3 py-2.5" label={<MobileLabel short="Marché" full="Valeur marché" />} value={market !== undefined ? formatEuro(market) : 'N/D'}
-              wrapSub
-              sub={market !== undefined ? <><span className="block">Transfermarkt</span><span className="block">Valeur actuelle</span></> : isCurrentSeason ? 'Hors Transfermarkt' : 'Saison en cours seulement'} />
-            <Stat className="px-2.5 sm:px-3 py-2.5 border-l border-line" label={<MobileLabel short="Estimée" full="Valeur estimée" />} value={estimate !== undefined ? formatEuro(estimate) : 'N/D'}
-              wrapSub
-              sub={market && estimate ? <MobileLabel short={`${Math.round((estimate / market) * 100)} % du marché`} full={`${Math.round((estimate / market) * 100)} % de la valeur de marché`} /> : estimate !== undefined ? 'Estimation statistique' : isCurrentSeason ? 'Sans valeur de marché' : 'Saison en cours seulement'}
-              help={`Valeur estimée par le modèle statistique du pipeline : régression ridge sur le log de la valeur Transfermarkt (âge, minutes, rôle, compétition, note, percentiles du rôle, RAPM), chaque joueur étant prédit par un modèle entraîné sans lui. C'est une estimation statistique, ni un prix ni la valeur « réelle » du joueur.${valuation ? ` R² hors échantillon ${fixed(valuation.r2_cv, 2)}, erreur typique ×${fixed(valuation.median_error_factor, 2)}.` : ''} Un écart avec la valeur de marché est un élément à examiner, pas un verdict.`} />
-            <Stat className="px-2.5 sm:px-3 py-2.5 col-span-2 sm:col-span-1 border-t sm:border-t-0 sm:border-l border-line" label="Contrat" value={contract ? contract.slice(0, 7).split('-').reverse().join('/') : 'N/D'}
-              tone={contractMonths !== undefined && contractMonths <= 12 ? 'warn' : 'default'}
-              sub={contractMonths !== undefined ? (contractMonths <= 0 ? 'Échu' : `${contractMonths} mois restants`) : 'Inconnu'} />
+      {/* ===== B. Vue d'ensemble ===== */}
+      <ProfileSection id="fiche-apercu" title="Vue d'ensemble"
+        description={`Saison ${seasonText} · ${competitionName} · ${minutes.toLocaleString('fr-FR')} minutes en ${matches} match${matches > 1 ? 's' : ''}`}>
+        <div className="sv-panel overflow-hidden">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-line">
+            <KeyFigure label="Matchs" value={player['Matches played'] ?? 'N/D'} muted={player['Matches played'] === undefined} sub={`${player.Starts ?? 0} titularisations`} />
+            <KeyFigure label="Buts · xG" value={<>{formatTotal(metricValue(player, 'Goals'), 0)} <span className="text-ink-3 font-normal text-sm">· {formatTotal(metricValue(player, 'xG'), 1)}</span></>}
+              help="Buts et expected goals cumulés sur la saison sélectionnée"
+              sub={typeof player['Goals per 90'] === 'number' ? `${fixed(player['Goals per 90'] as number, 2)} but par 90` : undefined} />
+            <KeyFigure label={<MobileLabel short="PD · xA" full="Passes déc. · xA" />} value={<>{formatTotal(metricValue(player, 'Assists'), 0)} <span className="text-ink-3 font-normal text-sm">· {formatTotal(metricValue(player, 'xA'), 1)}</span></>}
+              help="Passes décisives et expected assists cumulées sur la saison sélectionnée"
+              sub={typeof player['xA per 90'] === 'number' ? `${fixed(player['xA per 90'] as number, 2)} xA par 90` : undefined} />
+            <KeyFigure label="Note" value={typeof player.Rating === 'number' ? fixed(player.Rating, 2) : 'N/D'} muted={typeof player.Rating !== 'number'}
+              help={`${RATING_HELP}\n\nPxx : ${PIPELINE_PERCENTILE_HELP}`}
+              sub={typeof player['Rating pct'] === 'number' ? <PercentileValue value={player['Rating pct'] as number} className="text-xs" /> : undefined} />
           </div>
         </div>
 
-        <div className="grid grid-cols-3 md:grid-cols-6 border-t border-line divide-x divide-line [&>*:nth-child(n+4)]:border-t [&>*:nth-child(n+4)]:border-line md:[&>*:nth-child(n+4)]:border-t-0 [&>*:nth-child(4)]:border-l-0 md:[&>*:nth-child(4)]:border-l">
-          <Stat className="px-3 sm:px-4 py-2.5" label="Âge" value={player.Age ?? 'N/D'} sub={player['Birth date'] ? String(player['Birth date']) : undefined} />
-          <Stat className="px-3 sm:px-4 py-2.5" label="Minutes" value={minutes.toLocaleString('fr-FR')}
-            sub={typeof player['Minutes share'] === 'number' ? `${Math.round(player['Minutes share'] * 100)} % des minutes de l'équipe` : undefined} />
-          <Stat className="px-3 sm:px-4 py-2.5" label="Matchs" value={player['Matches played']} sub={`${player.Starts ?? 0} titularisations`} />
-          <Stat className="px-3 sm:px-4 py-2.5" label="Buts · xG" value={<>{formatTotal(metricValue(player, 'Goals'), 0)} <span className="text-ink-3 font-normal text-sm">· {formatTotal(metricValue(player, 'xG'), 1)}</span></>}
-            help="Buts et expected goals cumulés sur la saison sélectionnée"
-            sub={typeof player['Goals per 90'] === 'number' ? `${fixed(player['Goals per 90'] as number, 2)} but par 90` : undefined} />
-          <Stat className="px-3 sm:px-4 py-2.5" label={<MobileLabel short="PD · xA" full="Passes déc. · xA" />} value={<>{formatTotal(metricValue(player, 'Assists'), 0)} <span className="text-ink-3 font-normal text-sm">· {formatTotal(metricValue(player, 'xA'), 1)}</span></>}
-            help="Passes décisives et expected assists cumulées sur la saison sélectionnée"
-            sub={typeof player['xA per 90'] === 'number' ? `${fixed(player['xA per 90'] as number, 2)} xA par 90` : undefined} />
-          <Stat className="px-3 sm:px-4 py-2.5" label="Note" value={typeof player.Rating === 'number' ? fixed(player.Rating, 2) : 'N/D'}
-            help={`${RATING_HELP}\n\nPxx : ${PIPELINE_PERCENTILE_HELP}`}
-            sub={typeof player['Rating pct'] === 'number' ? <PercentileValue value={player['Rating pct'] as number} className="text-2xs" /> : undefined} />
-        </div>
-      </section>
-
-      {/* ===== Percentiles : radar, barres, forces et faiblesses, rôles ===== */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        <Panel
-          className="xl:col-span-4 relative"
-          icon={RadarIcon}
-          title={<>Profil de performance <InfoTip text={`Percentile = (joueurs du groupe sous la valeur + moitié des égalités) / taille du groupe, calculé ici sur le groupe de comparaison choisi (valeur absente comptée 0). Ces percentiles diffèrent de ceux du pipeline affichés dans « Toutes les métriques ».\nSurvolez une métrique pour la retrouver dans les percentiles.`} /></>}
-          subtitle={`Percentiles ${COMPARISON_LABELS[comparisonMode]} · ${cohortDescription}`}
-          right={
-            <button onClick={() => setShowMetricConfig(!showMetricConfig)} className="sv-icon-btn" data-tip="Choisir les métriques" data-tip-pos="left" aria-label="Choisir les métriques" aria-expanded={showMetricConfig}>
-              <Settings2 className="w-3.5 h-3.5" />
-            </button>
-          }
-        >
-          {showMetricConfig && (
-            <div className="absolute inset-0 z-30 bg-surface rounded-lg border border-line-strong p-4 flex flex-col animate-fade-in">
-              <div className="flex items-center justify-between mb-3">
-                <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-ink">Choisir les métriques</h4>
-                <button onClick={() => setShowMetricConfig(false)} className="sv-icon-btn" aria-label="Fermer"><X className="w-4 h-4" /></button>
-              </div>
-              <div className="relative mb-2">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-4" />
-                <input type="text" placeholder="Rechercher une métrique" className="sv-input sv-input-sm pl-8" value={metricSearch} onChange={(e) => setMetricSearch(e.target.value)} />
-              </div>
-              <div className="flex-1 overflow-y-auto -mx-1 px-1 space-y-px">
-                {availableMetrics
-                  .filter(k => k.toLowerCase().includes(metricSearch.toLowerCase()) || metricLabel(k).toLowerCase().includes(metricSearch.toLowerCase()))
-                  .map(key => {
-                    const on = activeMetrics.includes(key);
-                    return (
-                      <button key={key} onClick={() => toggleMetric(key)}
-                        className={`w-full text-left px-2 h-7 rounded text-xs flex items-center justify-between ${on ? 'bg-accent/10 text-accent' : 'text-ink-3 hover:bg-raised hover:text-ink'}`}>
-                        <span className="truncate pr-2">{metricLabel(key)}</span>
-                        {on && <Check className="w-3 h-3 shrink-0" />}
-                      </button>
-                    );
-                  })}
-              </div>
-              <div className="mt-2 pt-2 border-t border-line text-2xs text-ink-4 text-center">{activeMetrics.length} / 12 métriques choisies</div>
+        {/* Valeur et contrat : un écart modèle / marché est une piste, pas une alerte */}
+        {transfermarkt ? (
+          <div className="sv-panel overflow-hidden" data-profile="market">
+            <h3 className="px-4 pt-3 pb-2 text-xs font-semibold uppercase tracking-[0.06em] text-ink">Valeur et contrat</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-px bg-line border-t border-line">
+              <KeyFigure label="Valeur marché" value={market !== undefined ? formatEuro(market) : 'N/D'} muted={market === undefined}
+                sub={market !== undefined ? 'Transfermarkt, valeur actuelle' : isCurrentSeason ? 'Hors Transfermarkt' : 'Saison en cours seulement'} />
+              <KeyFigure label="Valeur estimée" value={estimate !== undefined ? formatEuro(estimate) : 'N/D'} muted={estimate === undefined}
+                sub={market && estimate ? `${Math.round((estimate / market) * 100)} % de la valeur de marché` : estimate !== undefined ? 'Estimation statistique' : isCurrentSeason ? 'Sans valeur de marché' : 'Saison en cours seulement'}
+                help={`Valeur estimée par le modèle statistique du pipeline : régression ridge sur le log de la valeur Transfermarkt (âge, minutes, rôle, compétition, note, percentiles du rôle, RAPM), chaque joueur étant prédit par un modèle entraîné sans lui. C'est une estimation statistique, ni un prix ni la valeur « réelle » du joueur.${valuation ? ` R² hors échantillon ${fixed(valuation.r2_cv, 2)}, erreur typique ×${fixed(valuation.median_error_factor, 2)}.` : ''} Un écart avec la valeur de marché est un élément à examiner, pas un verdict.`} />
+              <KeyFigure className="col-span-2 sm:col-span-1" label="Contrat" value={contract ? contract.slice(0, 7).split('-').reverse().join('/') : 'N/D'} muted={!contract}
+                tone={contractMonths !== undefined && contractMonths <= 12 ? 'warn' : 'default'}
+                sub={contractMonths !== undefined ? (contractMonths <= 0 ? 'Échu' : `${contractMonths} mois restants`) : 'Inconnu'} />
             </div>
-          )}
+          </div>
+        ) : (
+          <p className="flex items-start gap-2 text-xs text-ink-3 leading-relaxed" data-profile="market-locked">
+            <Lock className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden />
+            {lockedMessage('Valeur marché, valeur estimée et contrat', currentEntitlements(), 'market.values')}
+          </p>
+        )}
+      </ProfileSection>
 
-          <div className="sv-seg w-full" role="group" aria-label="Groupe de comparaison">
-            {(['position', 'position_league', 'league', 'all'] as ComparisonMode[]).map(mode => (
-              <button key={mode} onClick={() => setComparisonMode(mode)} title={COMPARISON_LABELS[mode]}
-                className={`sv-seg-btn flex-1 px-1.5 sm:px-2.5 ${comparisonMode === mode ? 'sv-seg-on' : ''}`} aria-pressed={comparisonMode === mode}>
-                {COMPARISON_SHORT_LABELS[mode]}
+      {/* ===== C. Analyse statistique ===== */}
+      <ProfileSection id="fiche-analyse" title="Analyse statistique"
+        description="Rang percentile dans le groupe de comparaison choisi, modèles d'impact du pipeline, tirs et zones d'action de la saison.">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+          <Panel
+            className="xl:col-span-5 relative"
+            icon={RadarIcon}
+            title={<>Profil de performance <InfoTip text={`Percentile = (joueurs du groupe sous la valeur + moitié des égalités) / taille du groupe, calculé ici sur le groupe de comparaison choisi (valeur absente comptée 0). Ces percentiles diffèrent de ceux du pipeline affichés dans « Toutes les métriques ».\nSurvolez une métrique pour la retrouver dans les percentiles.`} /></>}
+            subtitle={`Percentiles ${COMPARISON_LABELS[comparisonMode]} · ${cohortDescription} · saison ${seasonText}`}
+            right={
+              <button type="button" onClick={() => setShowMetricConfig(!showMetricConfig)} className="sv-icon-btn" data-tip="Choisir les métriques" data-tip-pos="left" aria-label="Choisir les métriques" aria-expanded={showMetricConfig}>
+                <Settings2 className="w-3.5 h-3.5" aria-hidden />
               </button>
-            ))}
-          </div>
-
-          {/* Un radar n'a de sens qu'à partir de trois axes */}
-          {radarData.length < 3 ? (
-            <EmptyState icon={Settings2} title="Pas assez de métriques pour un radar" className="!py-16">
-              {radarData.length === 0 ? 'Aucune métrique disponible pour ce joueur.' : 'Les percentiles disponibles sont listés dans le panneau Percentiles ; ajoutez des métriques avec le bouton de réglage.'}
-            </EmptyState>
-          ) : (
-          <div className="h-[300px] -mx-4 sm:-mx-2 mt-1">
-            <ResponsiveContainer width="100%" height="100%" onResize={w => setRadarWidth(Math.round(w))}>
-              <RadarChart cx="50%" cy="50%" outerRadius={radarCompact ? '48%' : radarNarrow ? '52%' : '66%'} data={radarData} margin={{ top: 18, right: 30, bottom: 18, left: 30 }}
-                onMouseMove={(state: { activeTooltipIndex?: number | string | null }) => {
-                  // Hors du disque (libellés) : pas d'axe actif, la mise en évidence vient du libellé survolé
-                  const i = state?.activeTooltipIndex;
-                  if (i !== undefined && i !== null) setFocusMetric(radarData[Number(i)]?.fullSubject ?? null);
-                }}
-                onMouseLeave={() => setFocusMetric(null)}>
-                <PolarGrid {...polarGridProps} />
-                <PolarAngleAxis dataKey="subject" tick={(tickProps: object) => {
-                  const props = tickProps as React.ComponentProps<typeof PolarTick>;
-                  return <PolarTick {...props} format={radarAxisLabel} {...(radarCompact ? { maxChars: 11, maxLines: radarData.length >= 9 ? 2 : 3 } : {})} active={!!focusMetric && radarData.find(d => d.fullSubject === focusMetric)?.subject === props.payload?.value} onHover={focusBySubject} />;
-                }} />
-                <PolarRadiusAxis angle={90} domain={[0, 100]} tickCount={5} tick={false} axisLine={false} />
-                <Radar name="Médiane du groupe" dataKey="median" stroke={CONTEXT} strokeDasharray="3 3" strokeWidth={1} fill="none" isAnimationActive={false} />
-                <Radar name={player.Player} dataKey="A" stroke={REFERENCE} strokeWidth={2} fill={REFERENCE} fillOpacity={0.14}
-                  dot={(props: { cx?: number; cy?: number; index?: number }) => {
-                    const on = props.index !== undefined && radarData[props.index]?.fullSubject === focusMetric;
-                    return <circle key={`dot-${props.index}`} cx={props.cx} cy={props.cy} r={on ? 4.5 : 2.5} fill={REFERENCE} stroke={on ? INK.surface : 'none'} strokeWidth={on ? 2 : 0} />;
-                  }}
-                  activeDot={{ r: 4, fill: REFERENCE, stroke: INK.surface, strokeWidth: 2 }} isAnimationActive={false} />
-                <Tooltip
-                  cursor={false}
-                  content={({ payload }) => {
-                    const d = payload?.[0]?.payload as (typeof chartData)[number] | undefined;
-                    if (!d) return null;
-                    return (
-                      <div className="sv-tooltip">
-                        <div className="text-ink-3 mb-0.5">{d.subject}</div>
-                        <div className="flex items-center gap-2"><PercentileValue value={d.A} /><span className="text-ink-2">valeur {formatRaw(d.rawValue)}</span></div>
-                        <div className="text-2xs text-ink-4">rang {d.rank} sur {d.cohortSize}</div>
-                      </div>
-                    );
-                  }}
-                />
-              </RadarChart>
-            </ResponsiveContainer>
-          </div>
-          )}
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex gap-3">
-              <LegendItem color={REFERENCE} shape="line">{player.Player.split(' ').pop()}</LegendItem>
-              <LegendItem color={CONTEXT} shape="line">Médiane du groupe</LegendItem>
-            </div>
-            <span className="text-2xs text-ink-3" title="Moyenne des percentiles des métriques du radar">
-              Moyenne <PercentileValue value={averagePercentile} className="text-2xs" />
-            </span>
-          </div>
-        </Panel>
-
-        <Panel className="xl:col-span-5" title="Percentiles" icon={ChartBarBig} subtitle="Valeur brute et rang percentile dans le groupe de comparaison"
-          right={<span className="text-2xs text-ink-4 num">{cohort.length.toLocaleString('fr-FR')} joueurs</span>}>
-          <div className="space-y-0.5 -mx-1.5">
-            {chartData.map(d => (
-              <PercentileRow key={d.fullSubject} label={d.subject} value={formatRaw(d.rawValue)} percentile={d.A}
-                className="px-1.5 outline-none" active={focusMetric === d.fullSubject} {...focusEvents(d.fullSubject)}
-                title={(() => {
-                  const rel = playerMetricReliability(reliabilityModel, d.fullSubject, playerMinutes, player.Position, typeof d.rawValue === 'number' ? d.rawValue : undefined);
-                  return `${metricLabel(d.fullSubject)} : ${formatRaw(d.rawValue)}, rang ${d.rank} sur ${d.cohortSize}${rel ? `\n${reliabilityText(rel)}` : ''}`;
-                })()} />
-            ))}
-          </div>
-          <PercentileLegend className="mt-3 pt-3 border-t border-line" />
-          <ReliabilitySummary className="mt-3 pt-3 border-t border-line" model={reliabilityModel} minutes={playerMinutes} role={player.Position}
-            metrics={chartData.map(d => ({ key: d.fullSubject, label: d.subject, value: typeof d.rawValue === 'number' ? d.rawValue : undefined }))} />
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3 mt-3 pt-3 border-t border-line">
-            {[{ title: 'Forces', icon: <TrendingUp className="w-3 h-3 text-pos" />, items: strengths, none: 'Aucune métrique au 70e percentile ou plus.' },
-              { title: 'Faiblesses', icon: <TrendingDown className="w-3 h-3 text-neg" />, items: weaknesses, none: 'Aucune métrique au 30e percentile ou moins.' }].map(block => (
-              <div key={block.title}>
-                <div className="sv-label flex items-center gap-1.5 mb-1.5">
-                  {block.icon} {block.title}
-                  {block.title === 'Forces' && (
-                    <InfoTip text={`Tirées des percentiles ci-dessus (métriques du radar, groupe de comparaison actuel : ${cohortDescription}).\nForce : percentile ≥ 70. Faiblesse : percentile ≤ 30. Quatre au plus chacune, de la plus marquée à la moins marquée.\nElles changent avec le groupe de comparaison et les métriques choisies.`} />
-                  )}
+            }
+          >
+            {showMetricConfig && (
+              <div className="absolute inset-0 z-30 bg-surface rounded-lg border border-line-strong p-4 flex flex-col animate-fade-in">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-ink">Choisir les métriques</h4>
+                  <button type="button" onClick={() => setShowMetricConfig(false)} className="sv-icon-btn" aria-label="Fermer"><X className="w-4 h-4" aria-hidden /></button>
                 </div>
-                {block.items.length > 0 ? block.items.map(m => (
-                  <div key={m.fullSubject} className={`flex items-center justify-between gap-2 h-6 -mx-1.5 px-1.5 rounded-sm text-xs outline-none ${focusMetric === m.fullSubject ? 'bg-raised' : ''}`} {...focusEvents(m.fullSubject)}>
-                    <span className={`truncate ${focusMetric === m.fullSubject ? 'text-accent' : 'text-ink-2'}`}>{m.subject}</span>
-                    <PercentileValue value={m.A} className="text-xs shrink-0" />
+                <div className="relative mb-2">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-4" aria-hidden />
+                  <input type="text" placeholder="Rechercher une métrique" aria-label="Rechercher une métrique du radar" className="sv-input sv-input-sm pl-8" value={metricSearch} onChange={(e) => setMetricSearch(e.target.value)} />
+                </div>
+                <div className="flex-1 overflow-y-auto -mx-1 px-1 space-y-px">
+                  {availableMetrics
+                    .filter(k => k.toLowerCase().includes(metricSearch.toLowerCase()) || metricLabel(k).toLowerCase().includes(metricSearch.toLowerCase()))
+                    .map(key => {
+                      const on = activeMetrics.includes(key);
+                      return (
+                        <button key={key} type="button" onClick={() => toggleMetric(key)} aria-pressed={on}
+                          className={`w-full text-left px-2 h-7 rounded text-xs flex items-center justify-between ${on ? 'bg-accent/10 text-accent' : 'text-ink-3 hover:bg-raised hover:text-ink'}`}>
+                          <span className="truncate pr-2">{metricLabel(key)}</span>
+                          {on && <Check className="w-3 h-3 shrink-0" aria-hidden />}
+                        </button>
+                      );
+                    })}
+                </div>
+                <div className="mt-2 pt-2 border-t border-line text-xs text-ink-3 text-center">{activeMetrics.length} / 12 métriques choisies</div>
+              </div>
+            )}
+
+            <div className="sv-seg w-full" role="group" aria-label="Groupe de comparaison">
+              {(['position', 'position_league', 'league', 'all'] as ComparisonMode[]).map(mode => (
+                <button key={mode} type="button" onClick={() => setComparisonMode(mode)} title={COMPARISON_LABELS[mode]}
+                  className={`sv-seg-btn flex-1 px-1.5 sm:px-2.5 ${comparisonMode === mode ? 'sv-seg-on' : ''}`} aria-pressed={comparisonMode === mode}>
+                  {COMPARISON_SHORT_LABELS[mode]}
+                </button>
+              ))}
+            </div>
+
+            {/* Un radar n'a de sens qu'à partir de trois axes */}
+            {radarData.length < 3 ? (
+              <EmptyState icon={Settings2} title="Pas assez de métriques pour un radar" className="!py-16">
+                {radarData.length === 0 ? 'Aucune métrique disponible pour ce joueur.' : 'Les percentiles disponibles sont listés dans le panneau Percentiles ; ajoutez des métriques avec le bouton de réglage.'}
+              </EmptyState>
+            ) : (
+            <div className="h-[300px] -mx-4 sm:-mx-2 mt-1" role="img" aria-label={`Radar des percentiles ${COMPARISON_LABELS[comparisonMode]} : ${chartData.map(d => `${d.subject} P${d.A}`).join(', ')}. Détail dans le tableau Percentiles.`}>
+              <ResponsiveContainer width="100%" height="100%" onResize={w => setRadarWidth(Math.round(w))}>
+                <RadarChart cx="50%" cy="50%" outerRadius={radarCompact ? '48%' : radarNarrow ? '52%' : '66%'} data={radarData} margin={{ top: 18, right: 30, bottom: 18, left: 30 }}
+                  onMouseMove={(state: { activeTooltipIndex?: number | string | null }) => {
+                    // Hors du disque (libellés) : pas d'axe actif, la mise en évidence vient du libellé survolé
+                    const i = state?.activeTooltipIndex;
+                    if (i !== undefined && i !== null) setFocusMetric(radarData[Number(i)]?.fullSubject ?? null);
+                  }}
+                  onMouseLeave={() => setFocusMetric(null)}>
+                  <PolarGrid {...polarGridProps} />
+                  <PolarAngleAxis dataKey="subject" tick={(tickProps: object) => {
+                    const props = tickProps as React.ComponentProps<typeof PolarTick>;
+                    return <PolarTick {...props} format={radarAxisLabel} {...(radarCompact ? { maxChars: 11, maxLines: radarData.length >= 9 ? 2 : 3 } : {})} active={!!focusMetric && radarData.find(d => d.fullSubject === focusMetric)?.subject === props.payload?.value} onHover={focusBySubject} />;
+                  }} />
+                  <PolarRadiusAxis angle={90} domain={[0, 100]} tickCount={5} tick={false} axisLine={false} />
+                  <Radar name="Médiane du groupe" dataKey="median" stroke={CONTEXT} strokeDasharray="3 3" strokeWidth={1} fill="none" isAnimationActive={false} />
+                  <Radar name={player.Player} dataKey="A" stroke={REFERENCE} strokeWidth={2} fill={REFERENCE} fillOpacity={0.14}
+                    dot={(props: { cx?: number; cy?: number; index?: number }) => {
+                      const on = props.index !== undefined && radarData[props.index]?.fullSubject === focusMetric;
+                      return <circle key={`dot-${props.index}`} cx={props.cx} cy={props.cy} r={on ? 4.5 : 2.5} fill={REFERENCE} stroke={on ? INK.surface : 'none'} strokeWidth={on ? 2 : 0} />;
+                    }}
+                    activeDot={{ r: 4, fill: REFERENCE, stroke: INK.surface, strokeWidth: 2 }} isAnimationActive={false} />
+                  <Tooltip
+                    cursor={false}
+                    content={({ payload }) => {
+                      const d = payload?.[0]?.payload as (typeof chartData)[number] | undefined;
+                      if (!d) return null;
+                      return (
+                        <div className="sv-tooltip">
+                          <div className="text-ink-3 mb-0.5">{d.subject}</div>
+                          <div className="flex items-center gap-2"><PercentileValue value={d.A} /><span className="text-ink-2">valeur {formatRaw(d.rawValue)}</span></div>
+                          <div className="text-xs text-ink-3">rang {d.rank} sur {d.cohortSize}</div>
+                        </div>
+                      );
+                    }}
+                  />
+                </RadarChart>
+              </ResponsiveContainer>
+            </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <div className="flex gap-3">
+                <LegendItem color={REFERENCE} shape="line">{player.Player.split(' ').pop()}</LegendItem>
+                <LegendItem color={CONTEXT} shape="line">Médiane du groupe</LegendItem>
+              </div>
+              <span className="text-xs text-ink-3" title="Moyenne des percentiles des métriques du radar">
+                Moyenne <PercentileValue value={averagePercentile} className="text-xs" />
+              </span>
+            </div>
+          </Panel>
+
+          <Panel className="xl:col-span-7" title="Percentiles" icon={ChartBarBig} subtitle="Valeur brute et rang percentile dans le groupe de comparaison"
+            right={<span className="text-xs text-ink-3 num">{cohort.length.toLocaleString('fr-FR')} joueurs</span>}>
+            <div className="space-y-0.5 -mx-1.5">
+              {chartData.map(d => (
+                <PercentileRow key={d.fullSubject} label={d.subject} value={formatRaw(d.rawValue)} percentile={d.A}
+                  className="px-1.5 outline-none" active={focusMetric === d.fullSubject} {...focusEvents(d.fullSubject)}
+                  title={(() => {
+                    const rel = playerMetricReliability(reliabilityModel, d.fullSubject, playerMinutes, player.Position, typeof d.rawValue === 'number' ? d.rawValue : undefined);
+                    return `${metricLabel(d.fullSubject)} : ${formatRaw(d.rawValue)}, rang ${d.rank} sur ${d.cohortSize}${rel ? `\n${reliabilityText(rel)}` : ''}`;
+                  })()} />
+              ))}
+            </div>
+            <PercentileLegend className="mt-3 pt-3 border-t border-line" />
+            <ReliabilitySummary className="mt-3 pt-3 border-t border-line" model={reliabilityModel} minutes={playerMinutes} role={player.Position}
+              metrics={chartData.map(d => ({ key: d.fullSubject, label: d.subject, value: typeof d.rawValue === 'number' ? d.rawValue : undefined }))} />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3 mt-3 pt-3 border-t border-line">
+              {[{ title: 'Forces', icon: <TrendingUp className="w-3 h-3 text-pos" aria-hidden />, items: strengths, none: 'Aucune métrique au 70e percentile ou plus.' },
+                { title: 'Faiblesses', icon: <TrendingDown className="w-3 h-3 text-neg" aria-hidden />, items: weaknesses, none: 'Aucune métrique au 30e percentile ou moins.' }].map(block => (
+                <div key={block.title}>
+                  <h3 className="flex items-center gap-1.5 mb-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-ink-3">
+                    {block.icon} {block.title}
+                    {block.title === 'Forces' && (
+                      <InfoTip text={`Tirées des percentiles ci-dessus (métriques du radar, groupe de comparaison actuel : ${cohortDescription}).\nForce : percentile ≥ 70. Faiblesse : percentile ≤ 30. Quatre au plus chacune, de la plus marquée à la moins marquée.\nElles changent avec le groupe de comparaison et les métriques choisies.`} />
+                    )}
+                  </h3>
+                  {block.items.length > 0 ? block.items.map(m => (
+                    <div key={m.fullSubject} className={`flex items-center justify-between gap-2 h-6 -mx-1.5 px-1.5 rounded-sm text-xs outline-none ${focusMetric === m.fullSubject ? 'bg-raised' : ''}`} {...focusEvents(m.fullSubject)}>
+                      <span className={`truncate ${focusMetric === m.fullSubject ? 'text-ink font-medium' : 'text-ink-2'}`}>{m.subject}</span>
+                      <PercentileValue value={m.A} className="text-xs shrink-0" />
+                    </div>
+                  )) : <p className="text-xs text-ink-3">{block.none}</p>}
+                </div>
+              ))}
+            </div>
+          </Panel>
+        </div>
+
+        <ImpactPanel player={player} valuation={transfermarkt} />
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Panel className="h-full" title="Carte des tirs de la saison" icon={Crosshair}>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
+              <Stat label="Tirs" value={shotsReady ? shotStats.total : '–'} />
+              <Stat label="Buts" value={shotsReady ? shotStats.goals : '–'} />
+              <Stat label="xG" value={shotsReady ? fixed(shotStats.xG, 2) : '–'} />
+              <Stat label="Buts − xG" value={shotsReady ? <Delta value={shotStats.goals - shotStats.xG} digits={2} /> : '–'} />
+            </div>
+            <ShotPitch shots={playerShots} loading={shotsRequest.status === 'loading'}
+              error={shotsRequest.status === 'error' ? shotsRequest.error : null} onRetry={shotsRequest.retry}
+              emptyText={player.Competition ? 'Aucune donnée disponible : aucun tir de ce joueur dans les données de la compétition.' : 'Aucune donnée disponible : compétition inconnue.'} />
+            <div className="mt-2"><ShotLegend /></div>
+          </Panel>
+
+          <PlayerHeatmap player={player} />
+        </div>
+      </ProfileSection>
+
+      {/* ===== D. Profil tactique ===== */}
+      <ProfileSection id="fiche-tactique" title="Profil tactique"
+        description="Rôles du poste classés par leur indice ; la tessellation montre de quoi l'indice du rôle est fait.">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+          <Panel className="xl:col-span-4" title={<>Meilleurs rôles <InfoTip text={roleIndexHelp(ROLE_CORE_WEIGHT, MIDFIELD_PROFILE_BONUS)} /></>} icon={Award}
+            subtitle="Indice du rôle (0-100) parmi les rôles du poste : composite pondéré des percentiles, même calcul que le Chasseur de pépites.">
+            <ol className="space-y-2">
+              {bestRoles.map((role, idx) => (
+                <li key={role.name}>
+                  <div className="flex items-center justify-between gap-2 text-sm mb-1">
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className="w-3 text-ink-3 num text-xs" aria-hidden>{idx + 1}</span>
+                      <span className={`truncate ${idx === 0 ? 'text-ink font-medium' : 'text-ink-2'}`}>{role.name}</span>
+                    </span>
+                    <span className="num font-semibold text-ink"><span className="sr-only">indice </span>{role.index}</span>
                   </div>
-                )) : <p className="text-xs text-ink-4">{block.none}</p>}
+                  <IndexBar value={role.index} className="ml-5" />
+                </li>
+              ))}
+            </ol>
+            {bestRoles.length === 0 && <p className="text-xs text-ink-3">Aucun rôle évaluable pour ce poste.</p>}
+          </Panel>
+
+          <Panel className="xl:col-span-8" title="Tessellation du profil" icon={LayoutGrid}
+            subtitle="Une tuile par métrique de l'indice : largeur selon son poids dans le rôle, couleur selon le palier du percentile.">
+            <ProfileTessellation player={player} roles={bestRoles} seasonLabel={seasonText} />
+          </Panel>
+        </div>
+      </ProfileSection>
+
+      {/* ===== E. Développement et historique ===== */}
+      <ProfileSection id="fiche-historique" title="Développement et historique"
+        description={seasonInProgress
+          ? `Saison ${seasonText} en cours : la comparaison porte sur un échantillon partiel.`
+          : 'Comparaison avec la saison précédente du même joueur et projection statistique à un an.'}>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Panel title="Évolution sur un an" icon={TrendingUp}
+            subtitle={hasEvolution
+              ? `${getSeasonLabel(extractSeason(playerSeasons[1].League))} → ${getSeasonLabel(extractSeason(playerSeasons[0].League))}${seasonInProgress ? ' (en cours)' : ''}, métriques du radar`
+              : undefined}
+            right={hasEvolution
+              ? <span className="text-xs text-ink-3">En progrès <span className="text-ink font-semibold num">{comparableRows.filter(e => e.trend === 'up').length}/{comparableRows.length}</span></span>
+              : undefined}>
+            {hasEvolution ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <caption className="sr-only">Métriques du radar, saison précédente et saison affichée, avec l'écart</caption>
+                  <thead>
+                    <tr className="text-left text-ink-3">
+                      <th scope="col" className="font-semibold pb-1.5">Métrique</th>
+                      <th scope="col" className="font-semibold pb-1.5 text-right">{getSeasonShortLabel(extractSeason(playerSeasons[1].League))}</th>
+                      <th scope="col" className="font-semibold pb-1.5 text-right">{getSeasonShortLabel(extractSeason(playerSeasons[0].League))}</th>
+                      <th scope="col" className="font-semibold pb-1.5 text-right">Écart</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {evolutionRows.map(item => (
+                      <tr key={item.metric} className="border-t border-line/70 h-7">
+                        <th scope="row" className="font-normal text-left text-ink-2 truncate max-w-[10rem]" title={item.metric}>{item.shortMetric}</th>
+                        <td className="text-right text-ink-3 num">{typeof playerSeasons[1][item.metric] === 'number' ? formatRaw(Number(item.previous.toFixed(2))) : 'N/D'}</td>
+                        <td className="text-right text-ink num font-medium">{typeof playerSeasons[0][item.metric] === 'number' ? formatRaw(Number(item.current.toFixed(2))) : 'N/D'}</td>
+                        <td className="text-right w-20">
+                          {item.comparable ? (
+                            <span className="inline-flex items-center gap-1 justify-end">
+                              {item.trend === 'up' ? <TrendingUp className="w-3 h-3 text-pos" aria-label="hausse" /> : item.trend === 'down' ? <TrendingDown className="w-3 h-3 text-neg" aria-label="baisse" /> : <Minus className="w-3 h-3 text-ink-4" aria-label="stable" />}
+                              {/* Écart relatif peu parlant depuis une valeur nulle ou minuscule : écart absolu */}
+                              {Math.abs(item.previous) < 0.05 || Math.abs(item.percentChange) > 300
+                                ? <Delta value={item.diff} digits={2} className="whitespace-nowrap" />
+                                : <Delta value={item.percentChange} suffix=" %" className="whitespace-nowrap" />}
+                            </span>
+                          ) : <span className="text-ink-3" title="Valeur absente dans l'une des deux saisons : pas d'écart calculable">–</span>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {comparableRows.length < evolutionRows.length && (
+                  <p className="mt-2 text-xs text-ink-3">N/D : valeur absente de l'une des deux saisons, sans écart ni tendance.</p>
+                )}
               </div>
-            ))}
-          </div>
-        </Panel>
-
-        <Panel className="xl:col-span-3" title={<>Meilleurs rôles <InfoTip text={roleIndexHelp(ROLE_CORE_WEIGHT, MIDFIELD_PROFILE_BONUS)} /></>} icon={Award}
-          subtitle="Indice du rôle (0-100) parmi les rôles du poste : composite pondéré des percentiles, même calcul que le Chasseur de pépites.">
-          <div className="space-y-2">
-            {bestRoles.map((role, idx) => (
-              <div key={role.name}>
-                <div className="flex items-center justify-between gap-2 text-xs mb-1">
-                  <span className="flex items-center gap-2 min-w-0">
-                    <span className="w-3 text-ink-4 num">{idx + 1}</span>
-                    <span className={`truncate ${idx === 0 ? 'text-ink font-medium' : 'text-ink-2'}`}>{role.name}</span>
-                  </span>
-                  <span className="num font-semibold text-ink">{role.index}</span>
-                </div>
-                <IndexBar value={role.index} className="ml-5" />
+            ) : previousRequest.status === 'loading' ? (
+              <div role="status" aria-label="Chargement de la saison précédente" className="space-y-1.5">
+                <SkeletonBlock className="h-4 w-2/3" />
+                {Array.from({ length: Math.min(8, Math.max(activeMetrics.length, 4)) }, (_, i) => <SkeletonBlock key={i} className="h-5" />)}
               </div>
-            ))}
-            {bestRoles.length === 0 && <p className="text-xs text-ink-4">Aucun rôle évaluable pour ce poste.</p>}
-          </div>
-        </Panel>
-      </div>
+            ) : previousRequest.status === 'error' ? (
+              <LoadError message="La saison précédente n'a pas pu être chargée." onRetry={previousRequest.retry} />
+            ) : (
+              <p className="text-xs text-ink-3 leading-relaxed">
+                Aucune donnée disponible : {previousSeasonId
+                  ? `${player.Player} n'apparaît pas dans la saison ${getSeasonLabel(previousSeasonId)} (seuls les joueurs ayant joué au moins 40 % des minutes de leur équipe y figurent).`
+                  : 'pas de saison précédente dans les données.'}
+              </p>
+            )}
+          </Panel>
 
-      {/* ===== Impact, finition, réseau, valeur ===== */}
-      <ImpactPanel player={player} />
+          <DevelopmentPanel player={player} metrics={developmentMetrics} />
+        </div>
+      </ProfileSection>
 
-      {/* ===== Projection, tirs, zones d'action ===== */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-12 gap-4">
-        <div className="xl:col-span-5"><DevelopmentPanel player={player} metrics={developmentMetrics} /></div>
-
-        <Panel className="xl:col-span-4 h-full" title="Carte des tirs de la saison" icon={Crosshair}>
-          <div className="grid grid-cols-4 gap-3 mb-3">
-            <Stat label="Tirs" value={shotsReady ? shotStats.total : '–'} />
-            <Stat label="Buts" value={shotsReady ? shotStats.goals : '–'} />
-            <Stat label="xG" value={shotsReady ? fixed(shotStats.xG, 2) : '–'} />
-            <Stat label="Buts − xG" value={shotsReady ? <Delta value={shotStats.goals - shotStats.xG} digits={2} /> : '–'} />
-          </div>
-          <ShotPitch shots={playerShots} loading={shotsRequest.status === 'loading'}
-            error={shotsRequest.status === 'error' ? shotsRequest.error : null} onRetry={shotsRequest.retry}
-            emptyText={player.Competition ? 'Aucune donnée disponible : aucun tir de ce joueur dans les données de la compétition.' : 'Aucune donnée disponible : compétition inconnue.'} />
-          <div className="mt-2"><ShotLegend /></div>
-        </Panel>
-
-        <div className="xl:col-span-3 lg:col-span-2"><PlayerHeatmap player={player} /></div>
-      </div>
-
-      {/* ===== Évolution et rapport ===== */}
-      <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">
-        <Panel className="xl:col-span-2" title="Évolution sur un an" icon={TrendingUp}
-          subtitle={hasEvolution
-            ? `${getSeasonLabel(extractSeason(playerSeasons[1].League))} → ${getSeasonLabel(extractSeason(playerSeasons[0].League))}, métriques du radar`
-            : undefined}
-          right={hasEvolution
-            ? <span className="text-2xs text-ink-3">En progrès <span className="text-ink font-semibold num">{evolutionData!.filter(e => e.trend === 'up').length}/{evolutionData!.length}</span></span>
-            : undefined}>
-          {hasEvolution ? (
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="sv-label text-left">
-                  <th className="font-semibold pb-1.5">Métrique</th>
-                  <th className="font-semibold pb-1.5 text-right">{getSeasonShortLabel(extractSeason(playerSeasons[1].League))}</th>
-                  <th className="font-semibold pb-1.5 text-right">{getSeasonShortLabel(extractSeason(playerSeasons[0].League))}</th>
-                  <th className="font-semibold pb-1.5 text-right">Écart</th>
-                </tr>
-              </thead>
-              <tbody>
-                {evolutionData!.map(item => (
-                  <tr key={item.metric} className="border-t border-line/70 h-7">
-                    <td className="text-ink-2 truncate max-w-[10rem]" title={item.metric}>{item.shortMetric}</td>
-                    <td className="text-right text-ink-3 num">{formatRaw(Number(item.previous.toFixed(2)))}</td>
-                    <td className="text-right text-ink num font-medium">{formatRaw(Number(item.current.toFixed(2)))}</td>
-                    <td className="text-right w-20">
-                      <span className="inline-flex items-center gap-1 justify-end">
-                        {item.trend === 'up' ? <TrendingUp className="w-3 h-3 text-pos" /> : item.trend === 'down' ? <TrendingDown className="w-3 h-3 text-neg" /> : <Minus className="w-3 h-3 text-ink-4" />}
-                        {/* Écart relatif peu parlant depuis une valeur nulle ou minuscule : écart absolu */}
-                        {Math.abs(item.previous) < 0.05 || Math.abs(item.percentChange) > 300
-                          ? <Delta value={item.diff} digits={2} className="whitespace-nowrap" />
-                          : <Delta value={item.percentChange} suffix=" %" className="whitespace-nowrap" />}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : previousRequest.status === 'loading' ? (
-            <div role="status" aria-label="Chargement de la saison précédente" className="space-y-1.5">
-              <SkeletonBlock className="h-4 w-2/3" />
-              {Array.from({ length: Math.min(8, Math.max(activeMetrics.length, 4)) }, (_, i) => <SkeletonBlock key={i} className="h-5" />)}
-            </div>
-          ) : previousRequest.status === 'error' ? (
-            <LoadError message="La saison précédente n'a pas pu être chargée." onRetry={previousRequest.retry} />
-          ) : (
-            <p className="text-xs text-ink-3 leading-relaxed">
-              Aucune donnée disponible : {previousSeasonId
-                ? `${player.Player} n'apparaît pas dans la saison ${getSeasonLabel(previousSeasonId)} (seuls les joueurs ayant joué au moins 40 % des minutes de leur équipe y figurent).`
-                : 'pas de saison précédente dans les données.'}
-            </p>
-          )}
-        </Panel>
-
-        {/* Rapport IA : fonctionnalité secondaire, en appui des statistiques ScoutVision */}
-        <Panel className="xl:col-span-3 flex flex-col" bodyClassName="flex-1 min-h-0 flex flex-col" title="Rapport rédigé" icon={FileText}
-          subtitle="Synthèse textuelle générée par IA à partir des statistiques de cette fiche. À relire : elle ne remplace pas l'analyse."
+      {/* ===== F. Rapport (action existante : synthèse rédigée par le serveur) ===== */}
+      <ProfileSection id="fiche-rapport" title="Rapport"
+        description="Synthèse textuelle générée par IA à partir des statistiques de cette fiche. À relire : elle ne remplace pas l'analyse.">
+        <Panel className="flex flex-col" bodyClassName="flex-1 min-h-0 flex flex-col" title="Rapport rédigé" icon={FileText}
           right={(
-            <button ref={generateRef} onClick={handleGenerateReport} disabled={loadingReport} className="sv-btn sv-btn-secondary sv-btn-sm">
-              {loadingReport ? <span className="w-3 h-3 border-2 border-ink-4 border-t-ink rounded-full animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+            <button ref={generateRef} type="button" onClick={handleGenerateReport} disabled={loadingReport} className="sv-btn sv-btn-secondary sv-btn-sm" data-action="generate">
+              {loadingReport ? <span className="w-3 h-3 border-2 border-ink-4 border-t-ink rounded-full animate-spin" aria-hidden /> : <Sparkles className="w-3.5 h-3.5" aria-hidden />}
               {loadingReport ? 'Rédaction…' : report ? 'Nouvelle version' : 'Générer'}
             </button>
           )}>
           {report ? (
-            <div className="flex-1 min-h-0 max-h-[520px] overflow-y-auto pr-1 text-[13px]">
+            <div className="flex-1 min-h-0 max-h-[560px] overflow-y-auto pr-1 text-sm max-w-[80ch]">
               <ReactMarkdown
                 components={{
-                  h1: ({node, ...props}) => <h1 className="text-base font-semibold text-ink mb-3" {...props} />,
-                  h2: ({node, ...props}) => <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-accent mt-5 mb-2" {...props} />,
-                  h3: ({node, ...props}) => <div className="sv-label mt-4 mb-2 pb-1 border-b border-line" {...props} />,
+                  h1: ({node, ...props}) => <h3 className="text-base font-semibold text-ink mb-3" {...props} />,
+                  h2: ({node, ...props}) => <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-ink mt-5 mb-2" {...props} />,
+                  h3: ({node, ...props}) => <div className="mt-4 mb-2 pb-1 border-b border-line text-xs font-semibold uppercase tracking-[0.06em] text-ink-3" {...props} />,
                   strong: ({node, ...props}) => <strong className="text-ink font-semibold" {...props} />,
                   ul: ({node, ...props}) => <ul className="space-y-1.5 my-2 pl-4 list-disc marker:text-ink-4" {...props} />,
                   li: ({node, ...props}) => <li className="text-ink-2 leading-relaxed" {...props} />,
@@ -779,7 +796,7 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, onBack, allPlayers }) =
                 {report}
               </ReactMarkdown>
               {reportError && <p role="alert" className="mt-3 text-xs text-warn">{reportError}</p>}
-              <div className="mt-4 pt-3 border-t border-line flex flex-wrap items-center justify-between gap-2 text-2xs text-ink-4">
+              <div className="mt-4 pt-3 border-t border-line flex flex-wrap items-center justify-between gap-2 text-xs text-ink-3">
                 <span>
                   Généré par {summary?.model ?? 'IA'} · {new Date(summary?.generatedAt ?? Date.now()).toLocaleDateString('fr-FR')} · prompt {summary?.promptVersion ?? 'inconnu'}
                   · enregistré dans le dossier de scouting
@@ -802,52 +819,51 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, onBack, allPlayers }) =
             <LoadError message={reportError} onRetry={handleGenerateReport} />
           ) : (
             <div className="flex-1 flex items-center justify-center rounded-md border border-dashed border-line px-4 py-6">
-              <p className="text-xs text-ink-4 text-center max-w-md leading-relaxed">
+              <p className="text-xs text-ink-3 text-center max-w-md leading-relaxed">
                 Aucun rapport généré. Contenu : rôle tactique, forces et faiblesses, projection, à partir des percentiles, du RAPM et des courbes d'âge.
               </p>
             </div>
           )}
         </Panel>
-      </div>
+      </ProfileSection>
 
       {/* ===== Toutes les métriques, par catégorie ===== */}
-      <Panel title={<>Toutes les métriques <InfoTip text={`Valeurs de la saison. Pxx : ${PIPELINE_PERCENTILE_HELP}\nTotaux de saison et indicateurs de modèle sans percentile quand le pipeline n'en fournit pas.`} /></>} icon={BarChart3}
-        subtitle="Valeurs de la saison, regroupées par famille ; percentile du rôle quand le pipeline le fournit."
-        right={
-          <div className="hidden sm:flex items-center gap-2">
-            <span className="text-2xs text-ink-4 num">{shownMetricCount}/{allMetricKeys.length}</span>
-            <div className="w-56">{metricSearchInput}</div>
+      <ProfileSection id="fiche-metriques" title="Toutes les métriques"
+        description={<>Valeurs de la saison, regroupées par famille ; percentile du rôle quand le pipeline le fournit. <InfoTip text={`Valeurs de la saison. Pxx : ${PIPELINE_PERCENTILE_HELP}\nTotaux de saison et indicateurs de modèle sans percentile quand le pipeline n'en fournit pas.`} /></>}
+        aside={
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <span className="text-xs text-ink-3 num shrink-0">{shownMetricCount}/{allMetricKeys.length}</span>
+            <div className="flex-1 sm:w-56">{metricSearchInput}</div>
           </div>
         }>
-        <div className="sm:hidden mb-3">{metricSearchInput}</div>
-        {metricGroups.length > 0 ? (
-          <div className="columns-1 md:columns-2 xl:columns-3 2xl:columns-4 gap-x-6">
-            {metricGroups.map(({ category, keys }) => (
-              <div key={category.id} className="break-inside-avoid mb-4">
-                <div className="sv-label flex items-center justify-between pb-1 border-b border-line-strong">
-                  <span>{category.label}</span>
-                  <span className="num text-ink-4 font-normal">{keys.length}</span>
+        <div className="sv-panel p-4">
+          {metricGroups.length > 0 ? (
+            <div className="columns-1 md:columns-2 xl:columns-3 2xl:columns-4 gap-x-6">
+              {metricGroups.map(({ category, keys }) => (
+                <div key={category.id} className="break-inside-avoid mb-4">
+                  <h3 className="flex items-center justify-between pb-1 border-b border-line-strong text-xs font-semibold uppercase tracking-[0.06em] text-ink-3">
+                    <span>{category.label}</span>
+                    <span className="num font-normal">{keys.length}</span>
+                  </h3>
+                  {keys.map(key => {
+                    const value = player[key];
+                    const pct = player[`${key} pct`];
+                    return (
+                      <div key={key} className="flex items-center gap-2 h-7 border-b border-line/60 text-xs min-w-0">
+                        <span className="flex-1 text-ink-2 truncate" title={metricLabel(key)}>{metricLabel(key)}</span>
+                        <span className="text-ink num font-medium">{typeof value === 'number' ? value.toLocaleString('fr-FR', { maximumFractionDigits: 2 }) : value}</span>
+                        <span className="w-11 text-right">{typeof pct === 'number' ? <PercentileValue value={pct} className="text-xs" /> : null}</span>
+                      </div>
+                    );
+                  })}
                 </div>
-                {keys.map(key => {
-                  const value = player[key];
-                  const pct = player[`${key} pct`];
-                  return (
-                    <div key={key} className="flex items-center gap-2 h-7 border-b border-line/60 text-xs min-w-0">
-                      <span className="flex-1 text-ink-3 truncate" title={metricLabel(key)}>{metricLabel(key)}</span>
-                      <span className="text-ink num font-medium">{typeof value === 'number' ? value.toLocaleString('fr-FR', { maximumFractionDigits: 2 }) : value}</span>
-                      <span className="w-10 text-right">{typeof pct === 'number' ? <PercentileValue value={pct} className="text-2xs" /> : null}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-xs text-ink-3 py-2">Aucune métrique ne correspond à « {metricQuery} ».</p>
-        )}
-      </Panel>
-
-      </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-ink-3 py-2">Aucune métrique ne correspond à « {metricQuery} ».</p>
+          )}
+        </div>
+      </ProfileSection>
     </div>
   );
 };

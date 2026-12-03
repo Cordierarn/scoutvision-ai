@@ -301,6 +301,74 @@ kept. The table renders 100 rows, then 100 more at each scroll step; virtualizat
 replace the native table layout (sticky header and sticky column) by absolutely positioned rows for a case, deep
 scrolling, that search and filters make rare.
 
+## Player profile
+
+The player card (`components/PlayerCard.tsx`, parts in `components/player/`) was redesigned for presentation only in
+phase 5C.3B. Every calculation it showed before is computed by the same code: cohort percentiles of the radar and
+the percentile bars, role indices (`rankPresets`), the one-year evolution, shot totals, impact models, projections.
+Values compared before and after on nine real players (positions, missing photo or logo, small sample): identical
+metric rows, percentile rows, role indices, projections, shot totals and impact texts.
+
+| Section | Content |
+|---|---|
+| Identity (hero) | Name (Newsreader, the page `h1`), photo or initials, club and logo or neutral crest, competition, nationality, season, "season in progress" with its sample note, team style; facts: position, main role and its index, age, minutes, and height and foot only for accounts with Transfermarkt rights; actions: watchlist, PDF export (or its plan note), link to the report |
+| Section bar | Sticky links to the sections below the hero; the visible section carries `aria-current="location"` and a copper underline (selection). A link scrolls only the content area, by an explicit offset, then focuses the section heading; instant when reduced motion is requested |
+| Overview | Matches, goals · xG, assists · xA, rating with its pipeline percentile; value, estimate and contract only with `market.values`, otherwise one sentence from `lockedMessage` |
+| Statistical analysis | Radar and percentile bars (comparison group chosen by the user, unchanged), impact models, shot map, action zones |
+| Tactical profile | Best roles (unchanged list) and the profile tessellation |
+| Development and history | One-year evolution (previous season of the same player only) and the one-year projection |
+| Report | Existing AI summary (generation, versions); headings in neutral ink |
+| All metrics | Every value of the season by family, with the pipeline percentile |
+
+- **Copper**: selection, focus, primary action, the active section. The position is a neutral fact; no tile, bar or
+  text is coloured copper because of a value.
+- **Text**: nothing below 12 px. Shared components drawn inside the card (`.sv-label`, `.sv-tag`, legends, the
+  shot map and heatmap) keep their size on other pages; the card scope (`.sv-profile` in `styles/index.css`) raises
+  them to 12 px. Recharts tick labels (SVG) and media fallbacks (competition and flag codes) keep their size.
+- **Transfermarkt fields**: market value, estimated value, contract, height and foot come from Transfermarkt
+  (`scripts/prepare_data.py`). Without `market.values` they are not drawn at all, and the "Value and performance"
+  impact card says the function is unavailable. The server already nulls value, estimate and contract for such
+  accounts; it does not yet withhold height and foot, so hiding them is display comfort, not protection.
+- **Missing values**: `N/D` in facts and tiles. In the one-year evolution, a metric missing from either season now
+  shows `N/D` without a delta and is left out of the "improving" count; the calculation still counts it as 0, but
+  that 0 is no longer displayed (542 player-seasons of 2026/27 showed such a false 0).
+- **Not added**: compare and find-similar actions. Both pages keep their selection in module memory and the shell
+  clears the selected player on navigation, so preselecting a player would change three frozen files.
+
+### Profile tessellation
+
+Built from data that already exists, so it does not replace any chart (the best-roles list stays next to it):
+
+- tiles are the terms of the role index (`roleIndexBreakdown` in `utils/rolePresets.ts`); the index shown is the
+  same as `roleIndex`;
+- rows are the families of "All metrics" (`utils/metricCategories.ts`), on 8 grid rows in proportion to the sum of
+  the family's weights; tile width is the metric's weight from `utils/rolePresets.json`, on 12 columns, with the
+  largest-remainder rule (`components/player/profileTessellation.ts`, same rule as `brand/scripts/viz.ts`);
+- the tier is that of the percentile counted in the index: the pipeline percentile, or 100 minus it for a negative
+  weight ("less is better"), in which case both numbers are written;
+- a missing percentile is a dashed `line-control` outline with `N/D`, never filled, never 0, and is ignored by the
+  index as before;
+- fills are the tier token at 20-30 % opacity with a full-colour band, and text stays in neutral ink: the tier
+  colours cannot carry text at 4.5:1 in both themes (measured: no text pair below 4.5:1 on the card);
+- the caption states role, index, population (same role and same competition level) and season; selecting a tile
+  (mouse or keyboard, `aria-pressed`) draws the copper outline and writes its detail in a polite live region;
+- below 640 px, and on demand above, a table grouped by family (metric, weight share, percentile) replaces the grid,
+  which would leave about 22 px per column on a phone.
+
+### Research (phase 5C.3B)
+
+Read for patterns only; nothing was copied and no dependency was added.
+
+| Repository (licence) | Useful | Not taken |
+|---|---|---|
+| [shadcn-ui/ui](https://github.com/shadcn-ui/ui) (MIT) | `chart.tsx` turns on Recharts' `accessibilityLayer`; `toggle-group.tsx` and `tabs.tsx` state contracts (pressed state, one group label) | Radix wrappers and the CSS-variable chart config: Tessera already has its tokens and segmented controls |
+| [recharts/recharts](https://github.com/recharts/recharts) (MIT) | Since 3.x, `accessibilityLayer` is on by default for polar and cartesian charts (keyboard focus on the chart); the installed 3.5 has it. The radar also gets a text name listing every axis and percentile, the table beside it being the full alternative | Upgrading for its own sake |
+| [TanStack/table](https://github.com/TanStack/table) (MIT) | Nothing new for the card: its tables are small and static | Replacing the evolution or metric tables |
+| [ydj515/ui-pattern-atlas](https://github.com/ydj515/ui-pattern-atlas) (MIT) | Guidance that a value must never rely on colour or position alone, and that numbers use tabular figures | Anchoring and pricing patterns (not relevant to a profile) |
+| [raycanvas-ai/paneloui](https://github.com/raycanvas-ai/paneloui) (MIT) | Profile page layout: identity block with the primary actions grouped on the right, a details card as a list of facts | Cover image, follow or hire actions, carousels |
+| [ML-KULeuven/socceraction](https://github.com/ML-KULeuven/socceraction) (MIT) | Confirms the reading by action families (passing, carrying, shooting, defending, keeper) used by the tessellation rows | Models (VAEP, xT) and datasets: not imported |
+| trendshift.io | Not reachable from the build environment (proxy refusal); nothing taken | |
+
 ## Shared primitives
 
 - **`Button`** (`components/ui/Button.tsx`): variants `primary`, `secondary`, `ghost`, `danger`; sizes `md` (32 px)
