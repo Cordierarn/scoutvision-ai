@@ -62,6 +62,11 @@ jobs:
         # Expériences sur les tables match par match (archives déjà en cache) : public/data/lab
         run: python scripts/prepare_lab.py
 
+      - name: Indice de valeur sportive (TPVI)
+        # Recherche réservée au propriétaire (public/data/lab/tpvi) : un échec ne bloque pas la publication des données.
+        continue-on-error: true
+        run: python scripts/prepare_tpvi.py
+
       - name: Recherche prévision — dataset point-in-time, prévisions figées, replays de saison
         # Rien de .research n'est publié : seul l'export compact public/data/forecast/replays l'est.
         # Les cotes football-data (benchmark marché historique) sont téléchargées ici si le domaine répond.
