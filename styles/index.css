@@ -147,6 +147,9 @@
   .sv-table tbody td { @apply px-3 py-1.5 border-b border-line/70 align-middle; }
   .sv-table tbody tr { @apply transition-colors; }
   .sv-table tbody tr:hover > td { @apply bg-raised/70; }
+  /* Base joueurs : en-têtes à 12 px (minimum de la marque), sans toucher aux autres tableaux */
+  .sv-table-db thead th { @apply text-xs tracking-normal h-9; }
+  .sv-table-db tbody td { @apply py-1; }
 
   /* Infobulle (graphiques, survol) */
   .sv-tooltip { @apply bg-overlay border border-line-strong rounded-md px-2.5 py-1.5 text-xs text-ink-2; box-shadow: var(--ts-shadow-overlay); }
@@ -234,3 +237,6 @@
 @keyframes sv-drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
 .sv-drawer[open] { animation: sv-drawer-in var(--ts-duration-base) ease-out both; }
 .sv-drawer[open]::backdrop { animation: sv-fade-in var(--ts-duration-base) ease-out both; }
+.sv-sheet[open] { animation: sv-sheet-in var(--ts-duration-base) ease-out both; }
+.sv-sheet[open]::backdrop { animation: sv-fade-in var(--ts-duration-base) ease-out both; }
+@keyframes sv-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
