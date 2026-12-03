@@ -128,8 +128,45 @@ is a path, never text. `tone="auto"` follows the interface theme. Below 40 px wi
 pixel-fitted cuts (16, 24, 32); the horizontal logo never goes below 96 px wide. The component is named `Tessera` for
 assistive technology unless `decorative` is set.
 
-The component exists but is not placed in the navigation yet: the current mark and product name stay until the
-application shell is redesigned (phase 5C.2). The existing mark only takes its colours from the tokens.
+Since phase 5C.2 the logo is the brand of the application shell: horizontal logo in the expanded sidebar and the
+navigation drawer, symbol in the collapsed rail and in the header below 768 px, horizontal logo on the loading
+screen. The former two-chevron mark is removed. The sign-in and account pages keep their current mark until their
+own phase.
+
+## Application shell
+
+The shell (`components/Layout.tsx`, `components/shell/`) is the only place that draws navigation. Business pages
+render inside `<main id="contenu">` and never draw their own global navigation.
+
+| Width | Navigation | Header |
+|---|---|---|
+| < 768 px | No sidebar. A menu button opens the navigation drawer | Menu button, symbol (from 360 px), page title, season |
+| 768 – 1 023 px | 64 px icon rail; the menu button opens the drawer, which carries the labels | Menu button, breadcrumb, season, plan |
+| ≥ 1 024 px | 240 px sidebar, collapsible to the 64 px rail | Breadcrumb, season, plan |
+
+- **Architecture** (`components/shell/navigation.ts`): one list of groups (Joueurs, Équipes, Rapports, Modèles) and
+  entries, each an existing view. It feeds the sidebar, the drawer and the breadcrumb. Entries reserved to the owner
+  are removed by `viewAllowed`; a group left empty is not rendered. This is display comfort only: the server refuses
+  the resources itself.
+- **Active entry**: `aria-current="page"`, raised background, primary ink, a 2 px copper indicator and a copper icon.
+  Copper here means selection, never performance. A child view (player card) keeps its parent entry active and adds
+  a back step to the breadcrumb.
+- **Collapsed rail**: a per-account preference kept through `userStorage()` (`scoutvision.shell.sidebar`). Labels stay
+  in the accessible name; they show on hover (native tooltip) and next to the rail on keyboard focus.
+- **Drawer** (`components/shell/NavDrawer.tsx`): a native `<dialog>` opened with `showModal()`. The browser keeps
+  focus inside, makes the page behind inert and closes on Escape; the shell returns focus to the menu button, closes
+  on a click on the backdrop, after a navigation, and when the window reaches 1 024 px. Rows are 44 px high. Sidebar and drawer scroll as a whole under a sticky brand row, so on a short or zoomed screen the account block never crowds out the entries. Its
+  content is rendered only while open, so the page holds a single main navigation.
+- **Header**: 48 px. Breadcrumb (group, entry, child view; only the current page below 640 px), the season selector,
+  and the plan of a customer account as a link to the account page. The owner is not a plan and shows none. There is
+  no global search, so no search control is shown.
+- **Account block**: name, role or plan read from the server session (`accountStatus`), link to `/compte` for a
+  Supabase account, sign-out. Absent in open local mode. Pending and suspended accounts never reach the shell (the
+  session gate sends them to the account pages).
+- **Landmarks**: skip link to the content, `<aside>` with the labelled main navigation, `<header>` with the labelled
+  breadcrumb, one `<main>`.
+- **Text**: no shell label is below 12 px. **Motion**: colour transitions of 120 ms and a 180 ms drawer slide, both
+  removed under `prefers-reduced-motion`.
 
 ## Shared primitives
 
@@ -189,5 +226,5 @@ not reach 4.5:1 as text.
   series keep a direct label or a legend.
 - Visible keyboard focus on every control; tables keep a visible hover and focus state on rows.
 - Known gap: the application's smallest label size (`text-2xs`, 10 px) predates the identity and is below the 12 px
-  minimum of `brand/DESIGN.md`. It is unchanged in phase 5C.1 (changing it moves every page layout) and is to be
-  handled page by page.
+  minimum of `brand/DESIGN.md`. The application shell no longer uses it (phase 5C.2); business pages still do and
+  are to be handled page by page.
