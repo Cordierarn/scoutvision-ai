@@ -210,6 +210,8 @@ Never prefix any of these with `VITE_`: the build refuses it. All are read by th
 | `TESSERA_ENV` | no | `production` by default on Heroku; `staging` on a staging app |
 | `SENTRY_DSN` | semi | optional error monitoring (Sentry, EU region); never sent to the browser |
 | `TESSERA_AUTH_MODE` | no | `legacy` (default), `supabase_test`, `supabase`; with `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `TESSERA_PUBLIC_ORIGIN`, `TESSERA_SIGNUP`: see [authentication](authentication.md#heroku-config-vars) |
+| `TESSERA_ENTITLEMENTS` | no | `off` (default: behaviour unchanged) or `enforce` (plans, data scope and AI quotas for Supabase customer accounts; needs `TESSERA_AUTH_MODE=supabase` and the database): see [entitlements](entitlements.md#rollout) |
+| `TESSERA_AI_GLOBAL_DAILY_CAP` | no | daily ceiling of customer AI calls when entitlements are enforced (default 500, `0` switches customer AI off) |
 
 `NODE_ENV=production` and `PORT` are set by Heroku; the Node version comes from `engines.node`.
 
