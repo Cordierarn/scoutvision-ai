@@ -51,6 +51,10 @@ export function createFixtureData(): string {
   write(path.join(root, 'forecast.json'), { matches: [{ id: 'match-fictif' }] });
   write(path.join(root, 'forecast', 'market_benchmark.json'), { reference: 'fictive' });
   write(path.join(root, 'lab', 'experiments.json'), { experiments: ['fictive'] });
+  // Indice de valeur sportive (TPVI) : sous lab/, donc réservé au propriétaire
+  write(path.join(root, 'lab', 'tpvi', 'index.json'), { model: 'tpvi-fictif', seasons: [{ id: LATEST, file: `${LATEST}.json` }] });
+  write(path.join(root, 'lab', 'tpvi', `${LATEST}.json`), { players: { columns: ['player_id', 'index'], rows: [['joueur-fictif', 61.5]] } });
+  write(path.join(root, 'lab', 'tpvi', 'validation.json'), { model: 'tpvi-fictif' });
   // Fichier que le pipeline pourrait ajouter un jour : fermé aux clients tant qu'il n'est pas déclaré
   write(path.join(root, 'nouveau', 'jeu.json'), { secret: 'non déclaré' });
   return root;

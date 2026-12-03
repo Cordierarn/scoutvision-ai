@@ -87,7 +87,11 @@ const rowsOf = async (r: Promise<Response>) => ((await (await r).json()) as { ro
 const competitionsIn = (rows: unknown[][], column = 3) => [...new Set(rows.map(r => String(r[column])))].sort();
 
 const AI_PATHS = ['/api/scout-report', '/api/ai/compare', '/api/ai/hunter', '/api/ai/opposition'];
-const OWNER_PATHS = ['/data/forecast.json', '/data/forecast/market_benchmark.json', '/data/lab/experiments.json'];
+// L'indice de valeur sportive (TPVI) est écrit sous /data/lab : réservé au propriétaire, dans aucune offre
+const OWNER_PATHS = [
+  '/data/forecast.json', '/data/forecast/market_benchmark.json', '/data/lab/experiments.json',
+  '/data/lab/tpvi/index.json', `/data/lab/tpvi/${LATEST}.json`, '/data/lab/tpvi/validation.json',
+];
 const CUSTOMER_DATA = [
   '/data/index.json', `/data/players/${LATEST}.json`, `/data/teams/${LATEST}.json`, `/data/small_samples/${LATEST}.json`,
   `/data/shots/${LATEST}/ENG.json`, `/data/heatmaps/${LATEST}/ENG.json`, `/data/lineups/${LATEST}/ENG.json`, `/data/networks/${LATEST}/ENG.json`,
