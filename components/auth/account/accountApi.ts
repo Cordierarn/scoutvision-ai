@@ -41,7 +41,7 @@ export const accountApi = {
   logout: (scope: 'local' | 'global' = 'local') => call('POST', '/api/account/logout', { scope }),
   resend: (email: string) => call('POST', '/api/account/resend', { email }),
   recover: (email: string) => call('POST', '/api/account/recover', { email }),
-  password: (password: string) => call('POST', '/api/account/password', { password }),
+  password: (password: string) => call<{ otherSessionsRevoked?: boolean }>('POST', '/api/account/password', { password }),
   profile: (displayName: string) => call<AccountMe>('POST', '/api/account/profile', { displayName }),
 };
 

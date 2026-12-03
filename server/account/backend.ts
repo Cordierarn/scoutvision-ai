@@ -19,7 +19,9 @@ export interface AuthTokens { accessToken: string; refreshToken: string; expires
 
 export type AuthErrorCode =
   | 'invalid_credentials' | 'email_not_confirmed' | 'weak_password' | 'same_password' | 'rate_limited'
-  | 'link_invalid' | 'link_expired' | 'session_invalid' | 'signup_disabled' | 'user_banned' | 'unavailable' | 'unknown';
+  | 'link_invalid' | 'link_expired' | 'session_invalid' | 'signup_disabled' | 'user_banned' | 'unavailable' | 'unknown'
+  /** Produit par Tessera (jamais par le service) : changement de mot de passe hors d'une session ouverte par un lien d'e-mail */
+  | 'recovery_required';
 
 export type AuthResult<T> = { ok: true; value: T } | { ok: false; code: AuthErrorCode };
 export type AuthFailure = { ok: false; code: AuthErrorCode };

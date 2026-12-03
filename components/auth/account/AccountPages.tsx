@@ -220,7 +220,7 @@ export const AccountResetPassword: React.FC = () => {
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<null | { othersRevoked: boolean }>(null);
   const min = config?.passwordMinLength ?? 10;
   useEffect(() => { void accountApi.me().then(r => setMe(r.ok ? r.data : { authenticated: false })); }, []);
 
@@ -232,7 +232,7 @@ export const AccountResetPassword: React.FC = () => {
     setBusy(true); setError(null);
     const r = await accountApi.password(password);
     setBusy(false);
-    if (r.ok) { setPassword(''); setConfirm(''); setDone(true); return; }
+    if (r.ok) { setPassword(''); setConfirm(''); setDone({ othersRevoked: r.data.otherSessionsRevoked !== false }); return; }
     setError(errorOf(r, 'Mot de passe non modifié.'));
   };
 
@@ -242,7 +242,10 @@ export const AccountResetPassword: React.FC = () => {
         : !me.authenticated ? (
           <Notice kind="error">Lien expiré ou déjà utilisé. <Link href="/compte/mot-de-passe-oublie">Demander un nouveau lien</Link></Notice>
         ) : done ? (
-          <Notice kind="success">Mot de passe modifié. Les autres sessions ont été déconnectées. <Link href="/compte">Continuer</Link></Notice>
+          <Notice kind="success">
+            Mot de passe modifié. {done.othersRevoked ? 'Les autres sessions ont été déconnectées.' : 'La déconnexion des autres appareils n\'a pas pu être confirmée : utilisez « Se déconnecter de tous les appareils » depuis votre compte.'}{' '}
+            <Link href="/compte">Continuer</Link>
+          </Notice>
         ) : (
           <form onSubmit={submit} noValidate aria-busy={busy} className="space-y-4">
             <p className="text-[13px] text-ink-3">Compte : {me.email}</p>
