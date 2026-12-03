@@ -1,0 +1,89 @@
+{
+  "$comment": "Généré par brand/scripts/build.ts depuis tokens/tessera.tokens.json. Ne pas modifier à la main. Correspondance prévue pour la phase 5C : mêmes noms de classes que tailwind.config.js, valeurs Tessera. Non branché.",
+  "colors": {
+    "canvas": "rgb(var(--ts-color-bg-canvas-rgb) / <alpha-value>)",
+    "surface": "rgb(var(--ts-color-bg-surface-rgb) / <alpha-value>)",
+    "raised": "rgb(var(--ts-color-bg-raised-rgb) / <alpha-value>)",
+    "overlay": "rgb(var(--ts-color-bg-overlay-rgb) / <alpha-value>)",
+    "line": {
+      "DEFAULT": "rgb(var(--ts-color-border-subtle-rgb) / <alpha-value>)",
+      "strong": "rgb(var(--ts-color-border-strong-rgb) / <alpha-value>)",
+      "control": "rgb(var(--ts-color-border-control-rgb) / <alpha-value>)"
+    },
+    "ink": {
+      "2": "rgb(var(--ts-color-text-secondary-rgb) / <alpha-value>)",
+      "3": "rgb(var(--ts-color-text-tertiary-rgb) / <alpha-value>)",
+      "4": "rgb(var(--ts-color-text-disabled-rgb) / <alpha-value>)",
+      "DEFAULT": "rgb(var(--ts-color-text-primary-rgb) / <alpha-value>)"
+    },
+    "accent": {
+      "DEFAULT": "rgb(var(--ts-color-accent-rgb) / <alpha-value>)",
+      "strong": "rgb(var(--ts-color-accent-hover-rgb) / <alpha-value>)",
+      "deep": "rgb(var(--ts-color-accent-pressed-rgb) / <alpha-value>)",
+      "ink": "rgb(var(--ts-color-on-accent-rgb) / <alpha-value>)"
+    },
+    "pos": "rgb(var(--ts-color-positive-rgb) / <alpha-value>)",
+    "neg": "rgb(var(--ts-color-negative-rgb) / <alpha-value>)",
+    "warn": "rgb(var(--ts-color-warning-rgb) / <alpha-value>)",
+    "info": "rgb(var(--ts-color-info-rgb) / <alpha-value>)",
+    "pct": {
+      "1": "rgb(var(--ts-data-pct-1-rgb) / <alpha-value>)",
+      "2": "rgb(var(--ts-data-pct-2-rgb) / <alpha-value>)",
+      "3": "rgb(var(--ts-data-pct-3-rgb) / <alpha-value>)",
+      "4": "rgb(var(--ts-data-pct-4-rgb) / <alpha-value>)",
+      "5": "rgb(var(--ts-data-pct-5-rgb) / <alpha-value>)",
+      "missing": "rgb(var(--ts-data-missing-rgb) / <alpha-value>)"
+    },
+    "series": {
+      "1": "rgb(var(--ts-data-series-1-rgb) / <alpha-value>)",
+      "2": "rgb(var(--ts-data-series-2-rgb) / <alpha-value>)",
+      "3": "rgb(var(--ts-data-series-3-rgb) / <alpha-value>)",
+      "4": "rgb(var(--ts-data-series-4-rgb) / <alpha-value>)"
+    }
+  },
+  "fontFamily": {
+    "sans": [
+      "IBM Plex Sans",
+      "Segoe UI",
+      "Helvetica Neue",
+      "Arial",
+      "sans-serif"
+    ],
+    "serif": [
+      "Newsreader",
+      "Georgia",
+      "Times New Roman",
+      "serif"
+    ],
+    "mono": [
+      "IBM Plex Mono",
+      "SFMono-Regular",
+      "Menlo",
+      "Consolas",
+      "monospace"
+    ]
+  },
+  "borderRadius": {
+    "none": "0px",
+    "xs": "2px",
+    "sm": "3px",
+    "md": "4px",
+    "lg": "6px",
+    "pill": "999px"
+  },
+  "screens": {
+    "xs": "320px",
+    "sm": "480px",
+    "md": "768px",
+    "lg": "1024px",
+    "xl": "1280px",
+    "2xl": "1600px"
+  },
+  "transitionDuration": {
+    "instant": "0ms",
+    "fast": "120ms",
+    "base": "180ms",
+    "slow": "240ms",
+    "emphasis": "320ms"
+  }
+}
