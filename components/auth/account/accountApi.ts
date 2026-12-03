@@ -55,6 +55,11 @@ export const accountApi = {
   recover: (email: string) => call('POST', '/api/account/recover', { email }),
   password: (password: string) => call<{ otherSessionsRevoked?: boolean }>('POST', '/api/account/password', { password }),
   profile: (displayName: string) => call<AccountMe>('POST', '/api/account/profile', { displayName }),
+  // Facturation : aucune de ces demandes ne porte de prix, d'offre ou d'identifiant ; le serveur ne lit que la session
+  billingStatus: () => call('GET', '/api/billing/status'),
+  billingSync: () => call('POST', '/api/billing/sync'),
+  billingCheckout: () => call<{ url?: string }>('POST', '/api/billing/checkout'),
+  billingPortal: () => call<{ url?: string }>('POST', '/api/billing/portal'),
 };
 
 /** Message d'erreur affichable d'une réponse */
