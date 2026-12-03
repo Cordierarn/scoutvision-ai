@@ -1,8 +1,9 @@
 # Plans, entitlements and usage quotas
 
 Phase 4A of the SaaS transformation: what an account may do is decided **on the server**, from a
-versioned catalog, and AI usage is counted in the SaaS database. No payment is involved: plans are
-assigned by the administration tool, and a future billing phase only has to write the same table.
+versioned catalog, and AI usage is counted in the SaaS database. Plans are assigned by the
+administration tool and, when billing is on (Phase 4B, Stripe test mode only), by a synchronized
+Stripe subscription: see [billing](billing.md).
 
 Nothing here opens the product: registration stays closed, and the rules below apply only once
 `TESSERA_ENTITLEMENTS=enforce` is set (see [Rollout](#rollout)).
@@ -11,7 +12,9 @@ Nothing here opens the product: registration stays closed, and the rules below a
 
 ```
 identity (session gate)          →  owner? → full rights, no database read, no quota
-                                 ↘  customer → tessera.plan_assignments → catalog (plans.ts) → Entitlements
+                                 ↘  customer → tessera.plan_assignments ┐
+                                               (+ billing, if on)        ├→ best valid assignment → catalog (plans.ts) → Entitlements
+                                               tessera.billing_subscriptions → policy ┘
 Entitlements  →  /data/*   dataset gate: allow, filter, withhold fields, or 403
               →  /api/*    AI calls: feature check, then one unit reserved in tessera.usage_counters
               →  /api/auth/session   public summary for the interface (never an input)
@@ -43,12 +46,15 @@ Rules of the engine:
   plan (`free`). If the database cannot be read, a customer request to `/data` or to an AI endpoint
   gets `503` with `Retry-After`, never a default access.
 - **No price in the code.** A plan is an identifier, a label and rights.
-- Changing a rule bumps `ENTITLEMENTS_VERSION` and updates this page.
+- Changing a rule bumps `ENTITLEMENTS_VERSION` and updates this page. Version 3 (Phase 4B): a plan can
+  also come from a synchronized subscription ([billing](billing.md#subscription-status-policy-billing_policy_version--1));
+  the effective assignment is the best valid one between the administration tool and billing. The
+  plans' contents are unchanged. No subscription opens an owner feature or lifts a data-rights hold.
 
 Adding a plan (Scout, Club) is one entry in `PLANS`; a data scope can already express "the last N
 seasons" and "these competitions". Organisations and seats are not modelled.
 
-## Feature matrix (catalog version 2)
+## Feature matrix (catalog version 3)
 
 Enforcement says where the rule is real:
 
@@ -197,8 +203,8 @@ policy (server-only access), see [database](database.md#schema).
 | `tessera.usage_counters` | `(user_id, feature, period) → used` |
 | `tessera.usage_totals` | `(feature, period) → used`, all customers together |
 
-Plan names are not a database enum: adding a plan is a code change, not a migration. There is no
-billing table: nothing is created before the phase that needs it.
+Plan names are not a database enum: adding a plan is a code change, not a migration. Billing has its
+own tables (migration `0005`, [billing](billing.md#database)); it never writes `plan_assignments`.
 
 ## Administration
 
@@ -290,19 +296,13 @@ Supabase Auth server, PostgreSQL and a stand-in AI provider. Two details of the 
   answers `429` before a Pro account reaches its daily limit in one burst; the call it refuses is not
   counted.
 
-## Billing later (not implemented)
+## Billing
 
-```
-Stripe subscription state → verified webhook → tessera.plan_assignments (source 'billing', valid_until = period end)
-                                             → entitlement resolution → server authorization
-```
-
-The entitlement service never calls a payment provider: Stripe would be one more writer of
-`plan_assignments`, exactly like the administration tool. Points settled for that phase by the review
-of open-saas, paykit, autumn-js and stripe-node: webhook signature on the raw body, an idempotency
-table for event ids, state re-read from the provider rather than trusted from the event payload,
-access only for `active` / `trialing`, and `valid_until` as the safety net when a webhook is lost.
-No dependency was added and no code was copied.
+Implemented in Phase 4B, off by default and test mode only: [billing](billing.md). The entitlement
+service still never calls a payment provider: it reads the synchronized subscription rows through
+`billingAwareUsageStore`, and the status policy turns them into an assignment with an end date.
+Instead of writing `plan_assignments` (as planned in Phase 4A), billing keeps its own rows, so a
+manual assignment and a subscription never overwrite each other.
 
 ## Tests
 

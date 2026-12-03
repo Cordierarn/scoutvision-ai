@@ -37,6 +37,7 @@ import { ACCOUNT_API_PREFIX, ACCOUNT_LOGIN_PAGE, ACCOUNT_PAGES_PREFIX, CONFIRM_P
 import { AI_ENDPOINT_FEATURES, FEATURES, PLANS, allows, upgradeTarget, type Entitlements } from './entitlements/plans';
 import type { AiReservation, EntitlementService } from './entitlements/service';
 import type { DenyReason, GeneratedFile } from './entitlements/datasets';
+import { BILLING_API_PREFIX, BILLING_WEBHOOK_PATH, type BillingService } from './billing/service';
 
 export { clientIp };
 
@@ -89,6 +90,11 @@ export interface PrivateServerOptions {
    * Absent : aucune restriction par offre (comportement historique, limite IA en mémoire).
    */
   entitlements?: EntitlementService;
+  /**
+   * Facturation (TESSERA_BILLING=test) : souscription, portail et webhook Stripe, comptes Supabase en mode supabase
+   * seulement. Absente : aucune route de facturation (404), aucun appel à Stripe.
+   */
+  billing?: Pick<BillingService, 'handle' | 'handleWebhook'>;
   /** Disponibilité (/readyz) ; par défaut : données installées, base SaaS non configurée */
   readiness?: () => ReadinessReport;
   /** Erreur inattendue du serveur (500), transmise au suivi des erreurs ; ne doit jamais lever */
@@ -172,6 +178,8 @@ export interface GateIdentity {
   appAccess: boolean;
   /** Espace de stockage local du navigateur ('' : propriétaire historique, données existantes) */
   storageNamespace: string;
+  /** Adresse e-mail vérifiée (comptes Supabase) ; jamais remise par /api/auth/session */
+  email?: string;
 }
 
 /** Chemin brut ramené à sa forme canonique (décodé, « . » et « .. » résolus, barres doubles fusionnées) ; null s'il est illisible */
@@ -407,6 +415,8 @@ export function createPrivateServer(opts: PrivateServerOptions) {
   const supabaseGate = authMode === 'supabase';
   /** Offres appliquées : comptes Supabase seulement (les comptes historiques gardent leurs règles) */
   const entitlements = supabaseGate ? opts.entitlements : undefined;
+  /** Facturation : comptes Supabase seulement */
+  const billing = supabaseGate ? opts.billing : undefined;
   const subjectOf = (i: GateIdentity) => ({ userId: i.id, owner: i.role === 'owner' });
   const DENIAL: Record<DenyReason, (e: Entitlements, label: string) => string> = {
     feature: (e, label) => `« ${label} » n'est pas inclus dans l'offre ${e.label}.`,
@@ -442,7 +452,7 @@ export function createPrivateServer(opts: PrivateServerOptions) {
       const a = await opts.accounts!.identify(req, res);
       return a ? {
         provider: 'supabase', id: a.userId, name: a.displayName || a.email, role: a.owner ? 'owner' : 'member',
-        appAccess: a.appAccess, storageNamespace: storageNamespaceFor('supabase', a.userId),
+        appAccess: a.appAccess, storageNamespace: storageNamespaceFor('supabase', a.userId), email: a.email,
       } : null;
     }
     const s = session(req);
@@ -594,6 +604,8 @@ export function createPrivateServer(opts: PrivateServerOptions) {
       return sendJson(res, report.status === 'ready' ? 200 : 503, report);
     }
     if (p.startsWith('/api/auth/')) return authRoute(req, res, p);
+    // Webhook Stripe : ni session ni contrôle d'origine (appel de serveur à serveur), authentifié par sa signature
+    if (p === BILLING_WEBHOOK_PATH) return billing ? billing.handleWebhook(req, res) : sendJson(res, 404, { error: 'Introuvable.' });
 
     // Comptes Supabase (essais ou mode supabase) : API, lien des e-mails et pages publiques du compte
     const accountApi = p.startsWith(ACCOUNT_API_PREFIX) || p === CONFIRM_PATH;
@@ -637,7 +649,9 @@ export function createPrivateServer(opts: PrivateServerOptions) {
     }
 
     // Compte sans accès à l'application (en attente, adresse non confirmée, suspendu) : page du compte seulement
-    if (who && !who.appAccess) {
+    // Exception : un compte sans accès garde la consultation et la gestion de son abonnement (il doit pouvoir résilier)
+    const billingSelfService = !!billing && (p === `${BILLING_API_PREFIX}status` || p === `${BILLING_API_PREFIX}portal`);
+    if (who && !who.appAccess && !billingSelfService) {
       if (isApi || isData || isCdn) return sendJson(res, 403, { error: 'Compte sans accès à l\'application.', account: ACCOUNT_PAGES_PREFIX });
       if (isNavigation(req, p)) return redirect(res, ACCOUNT_PAGES_PREFIX);
       return sendText(res, 403, 'Compte sans accès à l\'application.');
@@ -652,6 +666,13 @@ export function createPrivateServer(opts: PrivateServerOptions) {
 
     if (isApi) {
       if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOriginRequest(req, opts)) return sendJson(res, 403, { error: 'Origine de la requête refusée.' });
+      if (p.startsWith(BILLING_API_PREFIX)) {
+        // Compte de la session vérifiée seulement : rien de ce qui identifie le payeur ne vient de la requête
+        // Facturation désactivée : l'état dit seulement « désactivée » (la page du compte le lit à chaque affichage) ; aucune autre route
+        if (!billing && p === `${BILLING_API_PREFIX}status` && (req.method === 'GET' || req.method === 'HEAD')) return sendJson(res, 200, { enabled: false });
+        if (!billing || !who || who.provider !== 'supabase') return sendJson(res, 404, { error: 'Introuvable.' });
+        return billing.handle(req, res, p, { userId: who.id, owner: who.role === 'owner', email: who.email ?? '', appAccess: who.appAccess, plan: rights?.plan ?? null });
+      }
       const aiCall = req.method === 'POST' && isAiCall(p);
       let reservation: Extract<AiReservation, { ok: true }> | null = null;
       if (rights && who && aiCall) {

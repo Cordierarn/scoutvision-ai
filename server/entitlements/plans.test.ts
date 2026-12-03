@@ -13,7 +13,7 @@ const pro = resolve(false, { plan: 'pro', validUntil: null });
 
 describe('catalogue des offres', () => {
   it('version, offres Free et Pro, offre par défaut', () => {
-    expect(ENTITLEMENTS_VERSION).toBe(2);
+    expect(ENTITLEMENTS_VERSION).toBe(3);
     expect(Object.keys(PLANS)).toEqual(['free', 'pro']);
     expect(DEFAULT_PLAN).toBe('free');
     expect(PLANS.pro.rank).toBeGreaterThan(PLANS.free.rank);

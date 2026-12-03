@@ -10,8 +10,9 @@
  * - `reserveAi` : réserve un appel IA avant de joindre le fournisseur, sur le jour et le mois du compte et sur
  *   le plafond quotidien de l'ensemble des clients ; `settle(false)` rend l'appel s'il n'a pas abouti.
  * - `summary` : ce que le navigateur peut savoir (offre, fonctions, quotas restants).
- * La facturation, quand elle existera, n'écrira que dans tessera.plan_assignments : ce service ne joint
- * jamais un prestataire de paiement.
+ * - `invalidate` : oublie l'attribution gardée d'un compte (après une synchronisation de la facturation).
+ * Ce service ne joint jamais un prestataire de paiement : la facturation (server/billing) ne fait que compléter
+ * l'attribution lue par le magasin d'usage, à partir de l'état synchronisé des abonnements.
  */
 
 import { createDatasetGate, type DatasetGate } from './datasets';
@@ -129,7 +130,10 @@ export function createEntitlementService(opts: EntitlementServiceOptions) {
 
   const summary = async (subject: EntitlementSubject, e: Entitlements): Promise<PublicEntitlements> => publicSummary(e, await quotaStatus(subject, e));
 
-  return { resolve, reserveAi, summary, datasets };
+  /** Attribution gardée d'un compte oubliée : la prochaine requête relit la base */
+  const invalidate = (userId: string) => { assignments.delete(userId); };
+
+  return { resolve, reserveAi, summary, datasets, invalidate };
 }
 
 export type EntitlementService = ReturnType<typeof createEntitlementService>;
