@@ -2,6 +2,17 @@ import { PlayerData, getPlayerSeasonId } from '../types';
 import { userStorage } from './userStorage';
 
 const WATCHLIST_KEY = 'scoutvision_watchlist';
+/** Événement émis à chaque écriture de la liste de suivi dans cet onglet (le compteur de la navigation l'écoute) */
+export const WATCHLIST_EVENT = 'tessera:watchlist';
+
+function notifyWatchlist(): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') window.dispatchEvent(new Event(WATCHLIST_EVENT));
+}
+
+function saveWatchlist(watchlist: WatchlistPlayer[]): void {
+  userStorage()?.setItem(WATCHLIST_KEY, JSON.stringify(watchlist));
+  notifyWatchlist();
+}
 
 export interface WatchlistPlayer {
   player: PlayerData;
@@ -38,7 +49,7 @@ export function addToWatchlist(player: PlayerData, notes: string = '', tags: str
     tags
   });
   
-  userStorage()?.setItem(WATCHLIST_KEY, JSON.stringify(watchlist));
+  saveWatchlist(watchlist);
   return true;
 }
 
@@ -51,7 +62,7 @@ export function removeFromWatchlist(player: PlayerData): boolean {
     return false; // Not found
   }
   
-  userStorage()?.setItem(WATCHLIST_KEY, JSON.stringify(filtered));
+  saveWatchlist(filtered);
   return true;
 }
 
@@ -63,10 +74,11 @@ export function updateWatchlistNotes(player: PlayerData, notes: string): boolean
   if (index === -1) return false;
   
   watchlist[index].notes = notes;
-  userStorage()?.setItem(WATCHLIST_KEY, JSON.stringify(watchlist));
+  saveWatchlist(watchlist);
   return true;
 }
 
 export function clearWatchlist(): void {
   userStorage()?.removeItem?.(WATCHLIST_KEY);
+  notifyWatchlist();
 }
