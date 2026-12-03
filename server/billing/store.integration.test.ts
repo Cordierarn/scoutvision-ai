@@ -313,6 +313,25 @@ describe.skipIf(!ADMIN_URL)('facturation sur un vrai Postgres', () => {
     });
   });
 
+  describe('rapprochement des statuts d\'attente (phase 4C)', () => {
+    it('past_due, incomplete, unpaid, paused lus il y a plus d\'une heure : à relire ; actifs et terminés : non', async () => {
+      const store = postgresBillingStore(db.sql);
+      const rows: Record<string, BillingCustomer> = {};
+      for (const status of ['past_due', 'incomplete', 'unpaid', 'paused', 'active', 'canceled']) {
+        const c = await addCustomer();
+        rows[status] = c;
+        await store.applySync({ customer: c, syncedAt: T0 - 2 * 3600_000, subscriptions: [stored(c, { status, currentPeriodEnd: T0 + 10 * DAY, syncedAt: T0 - 2 * 3600_000 })] });
+      }
+      const fresh = await addCustomer();
+      await store.applySync({ customer: fresh, syncedAt: T0 - 60_000, subscriptions: [stored(fresh, { status: 'past_due', currentPeriodEnd: T0 + 10 * DAY })] });
+      const stale = new Set((await store.staleCustomers(T0, false, 1000)).map(c => c.userId));
+      for (const status of ['past_due', 'incomplete', 'unpaid', 'paused']) expect(stale.has(rows[status].userId), status).toBe(true);
+      expect(stale.has(rows.active.userId)).toBe(false);
+      expect(stale.has(rows.canceled.userId)).toBe(false);
+      expect(stale.has(fresh.userId)).toBe(false);
+    });
+  });
+
   describe('droits déduits de la facturation', () => {
     it('Free → Pro après un abonnement vérifié, Pro → Free après la résiliation ; persistant après redémarrage', async () => {
       const { userId, sub, s } = await subscribed();

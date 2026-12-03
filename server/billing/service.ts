@@ -202,7 +202,8 @@ export function createBillingService(opts: BillingServiceOptions) {
   async function status(subject: BillingSubject): Promise<Outcome<PublicBillingStatus>> {
     try {
       const t = now();
-      const customer = subject.owner ? null : await store.customerOf(subject.userId, livemode);
+      // Propriétaire : ne souscrit jamais, mais un abonnement pris avant de le devenir reste visible et résiliable
+      const customer = await store.customerOf(subject.userId, livemode);
       let subs = customer ? await store.subscriptionsOf(subject.userId, livemode) : [];
       // État échu (événement manqué) : relu chez Stripe, au plus une fois par minute et par compte ; un échec ne bloque pas l'affichage
       if (customer && subs.some(s => isStale(s, t)) && t - (lastRefresh.get(subject.userId) ?? 0) > 60_000) {
@@ -219,7 +220,7 @@ export function createBillingService(opts: BillingServiceOptions) {
         value: {
           enabled: true, mode: 'test', available,
           subscription: sub ? describe(sub, t) : null,
-          canCheckout: available && !open && subject.plan !== 'pro',
+          canCheckout: available && !open && subject.plan !== 'pro' && !subject.owner,
           canManage: !!customer,
           offer: { plan: 'pro', label: PLANS.pro.label, price: p ? { amount: p.unitAmount!, currency: p.currency, interval: p.interval!, intervalCount: p.intervalCount ?? 1 } : null },
         },
@@ -284,7 +285,7 @@ export function createBillingService(opts: BillingServiceOptions) {
   async function refresh(subject: BillingSubject): Promise<Outcome<PublicBillingStatus>> {
     if (!limits.sync(subject.userId)) return { ok: false, status: 429, code: 'rate_limited', error: MESSAGES.rate };
     try {
-      const customer = subject.owner ? null : await store.customerOf(subject.userId, livemode);
+      const customer = await store.customerOf(subject.userId, livemode);
       if (customer) await syncCustomer(customer);
     } catch (error) { return failure(error, 'synchronisation'); }
     return status(subject);
