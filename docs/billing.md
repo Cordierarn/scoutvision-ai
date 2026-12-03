@@ -33,7 +33,9 @@ verified Tessera session (Supabase account)
   (`combineAssignments`): a manual Pro is never removed by a cancellation, an expired manual row never
   hides a subscription.
 - **The owner never needs a subscription.** The owner override is resolved before any billing read,
-  cannot subscribe (`403 owner_exempt`), and no subscription can grant owner features.
+  cannot subscribe (`403 owner_exempt`), and no subscription can grant owner features. An account that
+  subscribed before being made owner still sees that subscription on `/compte` and can cancel it in the
+  portal.
 
 | Module | Role |
 |---|---|
@@ -136,9 +138,15 @@ so the periodic reconciliation also matters there.
 ## Reconciliation
 
 - On return from Checkout (`/compte?paiement=succes`): the page calls `sync` up to five times.
-- On the account page, when a stored period has expired (once a minute per account).
-- Every hour in the web process (first run two minutes after start): customers whose stored
-  non-terminal subscription has passed its period end.
+- On the account page, when a stored state is stale (once a minute per account).
+- Every hour in the web process (first run two minutes after start): customers with a stale
+  subscription.
+
+A subscription is **stale** (`isStale`) when it is not terminal and either its period has ended, or it
+is waiting for the customer (`past_due`, `incomplete`, `unpaid`, `paused`) and was last read more than
+an hour ago. The second case catches a recovery whose event was lost (card updated in the portal,
+3-D Secure completed, invoice paid, subscription resumed): without it the customer would stay Free
+until the period end. Re-reading never grants anything by itself; only the state read can.
 - On demand: `node dist-server/admin.js billing-reconcile <stale|all>`.
 
 ## Security
@@ -214,6 +222,34 @@ Not done by this phase: activation is a separate, explicit decision.
 8. Rollback at any time: `TESSERA_BILLING=off`. Synchronized rows stay; access derived from them stops
    immediately (billing rows are not read when billing is off).
 
+## Commercial readiness (not live)
+
+Live billing is **not ready** and is not enabled by any setting of this version (`live` is refused).
+The items below need business, accounting or legal decisions; nothing was configured. Facts were
+collected on 2026-12-03 from search results limited to official domains (the pages themselves could
+not be opened from the development environment): re-read each source before deciding.
+**UNVERIFIED** marks points without an official confirmation.
+
+| Topic | What the sources say | Decision needed |
+|---|---|---|
+| VAT rate | French standard rate 20 % (CGI art. 278, [BOFiP](https://bofip.impots.gouv.fr/bofip/1376-PGP.html/identifiant=BOI-TVA-LIQ-20-20140919)); the CGI is being recodified from 2027-01-01 (ordonnance 2025-1247, article mapping UNVERIFIED) | Article references used on invoices from 2027 |
+| B2B in the EU | Reverse charge, invoice mention « Autoliquidation » (CGI ann. II art. 242 nonies A); VIES confirms a number on the day of the check only ([EC](https://taxation-customs.ec.europa.eu/vies-vat-information-exchange-system_en)). Stripe applies reverse charge on a well-formed tax ID whatever the government check returns ([Stripe](https://docs.stripe.com/tax/invoicing/tax-ids)) | VAT-number validation and evidence policy |
+| B2C in the EU | €10,000 yearly EU-wide threshold for cross-border B2C electronic services; above it, VAT of the customer's state, declarable through the OSS ([impots.gouv](https://www.impots.gouv.fr/professionnel/suis-je-concerne-0), [EC OSS](https://vat-one-stop-shop.ec.europa.eu/one-stop-shop_en)) | Sell to consumers or B2B only; OSS registration |
+| Price display | Prices shown to consumers in euros, all taxes included ([economie.gouv](https://www.economie.gouv.fr/entreprises/gerer-son-entreprise-au-quotidien/gerer-un-commerce/professionnels-quelles-sont-vos-obligations-en-matiere-daffichage-des-prix)). Stripe prices are tax-exclusive unless `tax_behavior=inclusive` ([Stripe](https://docs.stripe.com/tax/calculating)) | Is €49 HT (B2B) or TTC (B2C)? The test price has no tax behaviour decided |
+| Stripe Tax | Checkout needs `automatic_tax[enabled]`, optional `tax_id_collection`, `customer_update[address]=auto`; tax is only collected where a registration is declared ([Stripe](https://docs.stripe.com/tax/checkout/automatic-tax-default), [registering](https://docs.stripe.com/tax/registering.md)). Pricing: 0.5 % per transaction where registered, or a monthly plan ([Stripe](https://stripe.com/tax/pricing); EUR amounts UNVERIFIED) | Approve the cost, or handle VAT manually. **Code change required** (Checkout parameters) once decided: not done |
+| Invoices | Mandatory mentions include seller and customer identity, VAT numbers, continuous numbering, « Autoliquidation » where relevant ([Légifrance](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000050811276)); new mentions with the e-invoicing reform: customer SIREN, operation category, option for VAT on debits ([impots.gouv FAQ](https://www.impots.gouv.fr/sites/default/files/media/1_metier/2_professionnel/EV/2_gestion/290_facturation_electronique/faq---fe_je-decouvre-la-facturation-electronique.pdf)). Stripe numbers invoices sequentially per account ([Stripe](https://docs.stripe.com/invoicing/customize)); whether its invoices carry every French mention is UNVERIFIED | Accountant review of a Stripe test invoice |
+| E-invoicing reform | Reception of e-invoices mandatory for all businesses since 2026-09-01; issuance and e-reporting from 2026-09-01 (large, mid-size) or 2027-09-01 (SMEs, micro) ([impots.gouv guide](https://www.impots.gouv.fr/sites/default/files/media/1_metier/2_professionnel/EV/2_gestion/290_facturation_electronique/guide_pratique_facturation_electronique.pdf)). Whether Stripe can issue through an approved platform is UNVERIFIED | Company size category, approved platform (plateforme agréée) |
+| Withdrawal (B2C) | 14 days (Code de la consommation L221-18); exception for a service fully performed or digital content only with prior express consent and acknowledged waiver (L221-28, L221-13); online withdrawal function required since 2026-06-19 (Directive (EU) 2023/2673, [EUR-Lex](https://eur-lex.europa.eu/legal-content/FR/TXT/HTML/?uri=OJ:L_202302673)) | Withdrawal handling in the CGV and the Checkout flow |
+| Termination (B2C) | Free online termination function, labelled « résilier votre contrat » (L215-1-1, [Légifrance](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000046190107)). Whether the Stripe portal alone satisfies it is UNVERIFIED | Legal review of the cancel path |
+| Mediator (B2C) | A consumer mediator is mandatory, shown on the site and in the CGV (L612-1, L616-1, [economie.gouv](https://www.economie.gouv.fr/mediation-conso/vous-etes-un-professionnel/vos-principales-obligations-0)) | Choose and contract a mediator |
+| Refunds and disputes | Refunds from the Dashboard or API, partial allowed ([Stripe](https://docs.stripe.com/refunds)); dispute fee charged even when accepted ([Stripe](https://docs.stripe.com/disputes/how-disputes-work)); amount for France UNVERIFIED. A refund does not change Tessera access by itself: access follows the subscription state | Refund and dispute policy; whether a refund should also cancel |
+| Stripe live activation | Business, representative and bank verification; public site with business name, offer, contact, refund, dispute and cancellation policies; statement descriptor 5 to 22 characters ([Stripe](https://docs.stripe.com/get-started/account/checklist), [site requirements](https://support.stripe.com/questions/business-website-for-account-activation-faq)) | Legal notices, CGV/CGU, descriptor, then a separate authorisation for live mode |
+
+Not covered by this version and required before any live launch: tax collection in Checkout, billing
+address and tax ID collection, legal pages, live-mode code path (deliberately absent), the dispute
+webhook handling decision (`charge.dispute.*` is not a handled event: access follows the subscription
+state only).
+
 ## Limits
 
 - One paid plan (Pro). Scout and Club are not implemented; quantity, seats, coupons, taxes and
@@ -230,9 +266,9 @@ Not done by this phase: activation is a separate, explicit decision.
 
 | File | Covers |
 |---|---|
-| `server/billing/policy.test.ts` | the eight statuses, graces, scheduled cancellation, unknown status or price, combination with manual assignments |
-| `server/billing/service.test.ts` | lifecycle with the real SDK against a fake Stripe: first subscription, payment, incomplete, renewal, failed payment, recovery, cancellation, immediate cancel, expiry without webhook, pause, trial, duplicate / out-of-order / replayed / missing / forged / live events, Stripe and database outages, idempotent retries, portal ownership, redirects |
-| `server/billing/gate.test.ts` | the real HTTP gate: billing off, webhook without session or origin, CSRF, body limits, request tampering, pending accounts, Pro never opening owner-only paths, no secret in any answer or log |
-| `server/billing/store.integration.test.ts` | PostgreSQL: privileges, constraints and isolation, concurrent event claims, transactional rollback, last-read-wins across pools, reconciliation queries, deletion guard, admin commands |
+| `server/billing/policy.test.ts` | the eight statuses, graces, scheduled cancellation, unknown status or price, combination with manual assignments, pending states re-read after an hour |
+| `server/billing/service.test.ts` | lifecycle with the real SDK against a fake Stripe: first subscription, payment, incomplete, renewal, failed payment, recovery, cancellation, immediate cancel, expiry without webhook, pause, trial, duplicate / out-of-order / replayed / missing / forged / live events, Stripe and database outages, idempotent retries, portal ownership, redirects; reconciliation of a recovery whose event was lost, reactivation, resubscription after expiry, delayed webhook, concurrent subscription changes, forged event content, foreign subscriptions filtered, owner with an earlier subscription |
+| `server/billing/gate.test.ts` | the real HTTP gate: billing off, webhook without session or origin, CSRF, body limits, request tampering, pending accounts, Pro never opening owner-only paths, no secret in any answer or log; AI quotas across a downgrade and a resubscription (counters kept), monthly limit, concurrent reservations, global daily cap, past-due grace expiry, suspended subscriber, billing switched off with synced rows |
+| `server/billing/store.integration.test.ts` | PostgreSQL: privileges, constraints and isolation, concurrent event claims, transactional rollback, last-read-wins across pools, reconciliation queries (expired periods and pending statuses), deletion guard, admin commands |
 | `components/auth/account/billingView.test.ts` | the account page's reading and wording of every state, price format, redirect checks |
 | `server/config.test.ts` | the switch: default off, live refused, incomplete settings, never blocking startup |
