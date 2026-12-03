@@ -115,6 +115,9 @@ describe('suivi des erreurs (SENTRY_DSN)', () => {
 describe('mode d\'authentification (TESSERA_AUTH_MODE)', () => {
   const DB = 'postgres://postgres@127.0.0.1:5432/tessera';
   const SB = { SUPABASE_URL: 'https://projet-fictif.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_cle_fictive' };
+  /** Ancienne clé d'API fictive (JWT non signé pour l'essai) portant un rôle */
+  const LEGACY_KEY = (role: string) => [{ alg: 'HS256', typ: 'JWT' }, { iss: 'supabase', ref: 'projetfictif', role, iat: 1, exp: 2 }, 'signature-fictive']
+    .map(part => Buffer.from(typeof part === 'string' ? part : JSON.stringify(part)).toString('base64url')).join('.');
 
   it('défaut : legacy, sans Supabase ni base exigée', () => {
     const c = loadSaasConfig({});
@@ -140,10 +143,17 @@ describe('mode d\'authentification (TESSERA_AUTH_MODE)', () => {
     [{ TESSERA_AUTH_MODE: 'supabase', DATABASE_URL: DB, SUPABASE_URL: SB.SUPABASE_URL }, /SUPABASE_PUBLISHABLE_KEY/],
     [{ TESSERA_AUTH_MODE: 'supabase', DATABASE_URL: DB, ...SB, SUPABASE_URL: 'http://projet.supabase.co' }, /https/],
     [{ TESSERA_AUTH_MODE: 'supabase', DATABASE_URL: DB, ...SB, SUPABASE_PUBLISHABLE_KEY: 'sb_secret_valeur_fictive' }, /clé secrète/],
+    // Ancienne clé d'API au format JWT : le rôle service_role n'est lisible qu'une fois la charge utile décodée
+    [{ TESSERA_AUTH_MODE: 'supabase', DATABASE_URL: DB, ...SB, SUPABASE_PUBLISHABLE_KEY: LEGACY_KEY('service_role') }, /clé secrète/],
     [{ TESSERA_AUTH_MODE: 'supabase', DATABASE_URL: DB, ...SB, SUPABASE_JWT_SECRET: 'court' }, /SUPABASE_JWT_SECRET/],
   ])('configuration refusée au démarrage, sans la valeur (%#)', (env, message) => {
     expect(() => loadSaasConfig(env as Record<string, string>)).toThrow(message);
-    try { loadSaasConfig(env as Record<string, string>); } catch (e) { expect((e as Error).message).not.toMatch(/sb_secret_valeur_fictive|sb_publishable_cle_fictive/); }
+    try { loadSaasConfig(env as Record<string, string>); } catch (e) { expect((e as Error).message).not.toMatch(/sb_secret_valeur_fictive|sb_publishable_cle_fictive|signature-fictive|eyJ/); }
+  });
+
+  it('ancienne clé « anon » (JWT) : acceptée comme clé publiable', () => {
+    const c = loadSaasConfig({ TESSERA_AUTH_MODE: 'supabase_test', DATABASE_URL: DB, ...SB, SUPABASE_PUBLISHABLE_KEY: LEGACY_KEY('anon') });
+    expect(c.auth.supabase?.publishableKey).toBe(LEGACY_KEY('anon'));
   });
 
   it('service local (essais) : SUPABASE_AUTH_URL en http://127.0.0.1 accepté', () => {
