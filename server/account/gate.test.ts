@@ -17,7 +17,7 @@ import type { AuthBackend, AuthTokens } from './backend';
 import { createAccountService, storageNamespaceFor } from './service';
 import { createPkceFlowStore, memoryFlowTable, type PkceMaterial } from './pkceFlows';
 import type { AccountState, AccountStore } from './store';
-import { createTokenVerifier } from './tokens';
+import { TokenError, createTokenVerifier } from './tokens';
 
 const ISSUER = 'https://projet-fictif.supabase.invalid/auth/v1';
 const LEGACY_PASSWORD = 'mot-de-passe-historique-fictif';
@@ -31,7 +31,8 @@ let root: string;
 let legacy: AuthConfig;
 
 const nowS = () => Math.floor(Date.now() / 1000);
-const sign = (sub: string, sessionId: string,  opts: { exp?: number; key?: CryptoKey } = {}) => new SignJWT({ sub, session_id: sessionId, role: 'authenticated', aud: 'authenticated', iss: ISSUER, email: 'x@exemple.invalid', is_anonymous: false })
+type Amr = { method: string; timestamp: number }[];
+const sign = (sub: string, sessionId: string,  opts: { exp?: number; key?: CryptoKey; amr?: Amr; extra?: Record<string, unknown> } = {}) => new SignJWT({ sub, session_id: sessionId, role: 'authenticated', aud: 'authenticated', iss: ISSUER, email: 'x@exemple.invalid', is_anonymous: false, amr: opts.amr ?? [{ method: 'password', timestamp: nowS() }], ...opts.extra })
   .setProtectedHeader({ alg: 'ES256', kid: 'cle-1' }).setIssuedAt(nowS() - 10).setExpirationTime(opts.exp ?? nowS() + 3600).sign(opts.key ?? privateKey);
 
 // ============================================
@@ -44,6 +45,10 @@ class World {
   accounts = new Map<string, Account>();           // par id
   activeSessions = new Set<string>();
   refreshTokens = new Map<string, { userId: string; sessionId: string }>();
+  /** Méthode d'authentification de chaque session (amr), conservée par les rafraîchissements comme chez Supabase */
+  sessionAmr = new Map<string, Amr>();
+  /** Révocation des autres sessions refusée par le service (panne) */
+  signOutOthersFails = false;
   linkHashes = new Map<string, { userId: string; type: 'email' | 'recovery' }>();
   calls = { refresh: 0, signUp: 0, signOut: [] as { scope: string }[], resend: 0, recover: 0, updatePassword: 0, state: 0, exchange: 0 };
   /** Comme Supabase en flux PKCE : dernier envoi par adresse (URL de retour et vérificateur attendu) */
@@ -86,12 +91,13 @@ class World {
   }
   byEmail(email: string) { return [...this.accounts.values()].find(a => a.email === email); }
 
-  async issue(userId: string, sessionId: string = randomUUID()): Promise<AuthTokens> {
+  async issue(userId: string, sessionId: string = randomUUID(), method = 'password'): Promise<AuthTokens> {
     this.activeSessions.add(sessionId);
+    if (!this.sessionAmr.has(sessionId)) this.sessionAmr.set(sessionId, [{ method, timestamp: nowS() }]);
     const refreshToken = randomBytes(16).toString('hex');
     this.refreshTokens.set(refreshToken, { userId, sessionId });
     const exp = this.expiredAccess ? nowS() - 120 : nowS() + 3600;
-    return { accessToken: await sign(userId, sessionId, { exp }), refreshToken, expiresAt: exp };
+    return { accessToken: await sign(userId, sessionId, { exp, amr: this.sessionAmr.get(sessionId)! }), refreshToken, expiresAt: exp };
   }
 
   backend(): AuthBackend {
@@ -120,7 +126,12 @@ class World {
         this.expiredAccess = false;
         return { ok: true, value: await this.issue(s.userId, s.sessionId) };
       },
-      signOut: async (_token, scope) => { this.calls.signOut.push({ scope }); if (scope !== 'others') this.activeSessions.clear(); return { ok: true, value: null }; },
+      signOut: async (_token, scope) => {
+        this.calls.signOut.push({ scope });
+        if (scope === 'others' && this.signOutOthersFails) return { ok: false, code: 'unavailable' };
+        if (scope !== 'others') this.activeSessions.clear();
+        return { ok: true, value: null };
+      },
       resendConfirmation: async (email, redirectTo) => {
         this.calls.resend++;
         const pkce = this.pkceMail(email, redirectTo, 'signup');
@@ -142,14 +153,14 @@ class World {
         const verifier = Object.values(pkce.entries)[0]?.split('/')[0];
         if (verifier !== c.verifier) return { ok: false, code: 'link_invalid' };   // mauvais vérificateur (bad_code_verifier)
         if (c.expired) return { ok: false, code: 'link_expired' };                  // flow_state_expired
-        return { ok: true, value: await this.issue(c.userId) };
+        return { ok: true, value: await this.issue(c.userId, randomUUID(), c.kind === 'recovery' ? 'recovery' : 'email/signup') };
       },
       verifyEmailLink: async (hash, type) => {
         const link = this.linkHashes.get(hash);
         if (!link || link.type !== type) return { ok: false, code: 'link_invalid' };
         this.linkHashes.delete(hash);
         if (type === 'email') this.accounts.get(link.userId)!.emailConfirmed = true;
-        return { ok: true, value: await this.issue(link.userId) };
+        return { ok: true, value: await this.issue(link.userId, randomUUID(), 'otp') };
       },
       updatePassword: async () => { this.calls.updatePassword++; return { ok: true, value: null }; },
     };
@@ -176,11 +187,15 @@ class World {
 interface Gate { base: string; world: World; close: () => Promise<void> }
 const servers: Gate[] = [];
 
-async function startGate(mode: AuthMode, opts: { signupOpen?: boolean; stateCacheMs?: number } = {}): Promise<Gate> {
+async function startGate(mode: AuthMode, opts: { signupOpen?: boolean; stateCacheMs?: number; keysDown?: () => boolean; now?: () => number } = {}): Promise<Gate> {
   const world = new World();
   const secureCookies = true;
+  const verifyToken = createTokenVerifier({ issuer: ISSUER, jwks: { keys: [publicJwk] } });
   const accounts = mode === 'legacy' ? undefined : createAccountService({
-    mode, backend: world.backend(), store: world.store(), verify: createTokenVerifier({ issuer: ISSUER, jwks: { keys: [publicJwk] } }),
+    mode, backend: world.backend(), store: world.store(),
+    // Panne simulée des clés publiques du projet (JWKS injoignable)
+    verify: async token => { if (opts.keysDown?.()) throw new TokenError('unavailable'); return verifyToken(token); },
+    ...(opts.now ? { now: opts.now } : {}),
     flows: createPkceFlowStore(world.flowTable),
     secureCookies, trustProxy: false, signupOpen: !!opts.signupOpen, stateCacheMs: opts.stateCacheMs ?? 0, log: () => {},
     sameOrigin: req => sameOriginRequest(req, { trustProxy: false }), requestOrigin: req => requestOrigin(req, { trustProxy: false }),
@@ -228,7 +243,7 @@ function client(gate: Gate) {
   /** Le temps passe : le jeton d'accès de la session courante est remplacé par un jeton expiré de la même session */
   const expireAccess = async () => {
     const payload = JSON.parse(Buffer.from(jar.cookies.get('__Host-tv_at')!.split('.')[1], 'base64url').toString('utf8'));
-    jar.cookies.set('__Host-tv_at', await sign(payload.sub, payload.session_id, { exp: nowS() - 120 }));
+    jar.cookies.set('__Host-tv_at', await sign(payload.sub, payload.session_id, { exp: nowS() - 120, amr: payload.amr }));
   };
   return { jar, req, login, expireAccess };
 }
@@ -883,5 +898,223 @@ describe('liens par défaut de Supabase (flux PKCE, vérificateur gardé par le 
     let last = '';
     for (let i = 0; i < 31; i++) last = (await client(gate).req(`/auth/confirm?f=${'B'.repeat(43)}&code=code-forge-${i}`)).headers.get('location') ?? '';
     expect(last).toBe('/compte/connexion?lien=indisponible#');
+  });
+});
+
+// ============================================
+// AUDIT DE SÉCURITÉ AVANT BASCULE (PHASE 3.4)
+// ============================================
+
+describe('audit : identité et privilèges', () => {
+  it('aucune revendication du jeton ni métadonnée du compte ne donne de droit : seul l\'uuid lu en base compte', async () => {
+    const gate = await startGate('supabase');
+    const pending = gate.world.add({ status: 'pending' });
+    const member = gate.world.add();
+    for (const a of [pending, member]) {
+      const sessionId = randomUUID();
+      gate.world.activeSessions.add(sessionId);
+      // Jeton authentique (signé par le projet) portant des revendications de privilège fabriquées
+      const token = await sign(a.id, sessionId, { extra: {
+        email: 'proprietaire@exemple.invalid', owner: true, account_status: 'active',
+        app_metadata: { role: 'owner', owner: true, provider: 'email' }, user_metadata: { role: 'owner', owner: true, account_status: 'active', is_owner: true },
+      } });
+      const cookie = `__Host-tv_at=${token}`;
+      const me = await (await client(gate).req('/api/account/me', { cookie })).json();
+      expect(me).toMatchObject({ owner: false, status: a.status, appAccess: a.status === 'active' });
+      expect((await client(gate).req('/data/forecast.json', { cookie })).status).toBe(403);
+      expect((await client(gate).req('/data/players/2026-27.json', { cookie })).status).toBe(a.status === 'active' ? 200 : 403);
+    }
+  });
+
+  it('même adresse e-mail que le propriétaire dans le jeton, autre uuid : aucun droit', async () => {
+    const gate = await startGate('supabase');
+    const owner = gate.world.add({ owner: true });
+    const other = gate.world.add({ status: 'pending' });
+    const sessionId = randomUUID();
+    gate.world.activeSessions.add(sessionId);
+    const cookie = `__Host-tv_at=${await sign(other.id, sessionId, { extra: { email: owner.email } })}`;
+    expect(await (await client(gate).req('/api/account/me', { cookie })).json()).toMatchObject({ owner: false, appAccess: false });
+    expect((await client(gate).req('/data/forecast.json', { cookie })).status).toBe(403);
+  });
+
+  it('inscription et profil : champs de privilège envoyés par le client ignorés', async () => {
+    const gate = await startGate('supabase', { signupOpen: true });
+    const c = client(gate);
+    const res = await c.req('/api/account/signup', { body: { email: 'ambitieux@exemple.invalid', password: PASSWORD, displayName: 'Ambitieux', owner: true, role: 'owner', account_status: 'active', status: 'active', appAccess: true } });
+    expect(res.status).toBe(202);
+    const created = gate.world.byEmail('ambitieux@exemple.invalid')!;
+    expect(created).toMatchObject({ owner: false, status: 'pending', emailConfirmed: false });
+    created.emailConfirmed = true;
+    await c.login('ambitieux@exemple.invalid');
+    const profile = await c.req('/api/account/profile', { body: { displayName: 'Ambitieux', owner: true, status: 'active', account_status: 'active', role: 'owner', userId: randomUUID() } });
+    expect(await profile.json()).toMatchObject({ owner: false, status: 'pending', appAccess: false });
+    expect(gate.world.byEmail('ambitieux@exemple.invalid')).toMatchObject({ owner: false, status: 'pending' });
+    expect((await c.req('/data/players/2026-27.json')).status).toBe(403);
+  });
+});
+
+describe('audit : matrice des ressources privées par identité (accès HTTP direct)', () => {
+  const RESOURCES: { path: string; method?: 'POST'; kind: 'app' | 'data' | 'owner' | 'ai' | 'ownerAi' }[] = [
+    { path: '/', kind: 'app' },
+    { path: '/index.html', kind: 'app' },
+    { path: '/data/players/2026-27.json', kind: 'data' },
+    { path: '/api/ai/compare', method: 'POST', kind: 'ai' },
+    { path: '/data/forecast.json', kind: 'owner' },
+    { path: '/data/Forecast.json', kind: 'owner' },
+    { path: '/data//forecast.json', kind: 'owner' },
+    { path: '/data/%66orecast.json', kind: 'owner' },
+    { path: '/data/forecast.json?x=1', kind: 'owner' },
+    { path: '/data/lab/experiments.json', kind: 'owner' },
+    { path: '/data/LAB/experiments.json', kind: 'owner' },
+    { path: '/api/ai/betting-plan', method: 'POST', kind: 'ownerAi' },
+    { path: '/api/ai/betting-news', method: 'POST', kind: 'ownerAi' },
+    { path: '/api/AI/Betting-plan', method: 'POST', kind: 'ownerAi' },
+  ];
+  type Who = 'anonyme' | 'en attente' | 'non confirmé' | 'suspendu' | 'membre' | 'propriétaire' | 'session révoquée' | 'jeton forgé';
+  /** Statut attendu : jamais 200 sur une ressource hors du droit de l'identité */
+  const expected = (who: Who, kind: typeof RESOURCES[number]['kind']): number[] => {
+    if (who === 'anonyme' || who === 'session révoquée' || who === 'jeton forgé') return kind === 'app' ? [302] : [401];
+    // Propriétaire : servi ; une variante de casse n'existe simplement pas (404), elle n'est jamais un contournement
+    if (who === 'propriétaire') return [200, 404];
+    if (kind === 'owner' || kind === 'ownerAi') return [403];
+    if (who === 'membre') return [200];
+    return kind === 'app' ? [302] : [403];
+  };
+
+  it.each<Who>(['anonyme', 'en attente', 'non confirmé', 'suspendu', 'membre', 'propriétaire', 'session révoquée', 'jeton forgé'])('%s', async who => {
+    const gate = await startGate('supabase');
+    const c = client(gate);
+    const account = who === 'en attente' ? gate.world.add({ status: 'pending' })
+      : who === 'non confirmé' ? gate.world.add({ emailConfirmed: false })
+        : who === 'suspendu' ? gate.world.add({ status: 'suspended' })
+          : who === 'propriétaire' ? gate.world.add({ owner: true }) : gate.world.add();
+    let cookie: string | undefined;
+    if (who === 'jeton forgé') cookie = `__Host-tv_at=${await sign(gate.world.add({ owner: true }).id, randomUUID(), { key: attackerKey })}`;
+    else if (who !== 'anonyme') {
+      // Session réelle du service (le compte non confirmé ne peut pas se connecter : jeton émis directement)
+      const tokens = await gate.world.issue(account.id);
+      cookie = `__Host-tv_at=${tokens.accessToken}; __Host-tv_rt=${tokens.refreshToken}`;
+      if (who === 'session révoquée') gate.world.activeSessions.clear();
+    }
+    for (const r of RESOURCES) {
+      const res = await c.req(r.path, { ...(r.method ? { body: { matchIds: ['m1'] } } : {}), cookie: cookie ?? '', headers: { Accept: r.kind === 'app' ? 'text/html' : 'application/json' } });
+      const body = await res.text();
+      expect(expected(who, r.kind), `${who} ${r.method ?? 'GET'} ${r.path} → ${res.status}`).toContain(res.status);
+      if (who === 'propriétaire' && !/[A-Z]/.test(r.path)) expect(res.status, `propriétaire ${r.path}`).toBe(200);
+      if (res.status !== 200) {
+        expect(body, `${who} ${r.path} : contenu servi malgré le refus`).not.toMatch(/Attaquant Fixture|APPLICATION PRIVÉE|"ok":true/);
+        if (r.kind === 'app' && who !== 'anonyme' && who !== 'session révoquée' && who !== 'jeton forgé') expect(res.headers.get('location')).toBe('/compte');
+      }
+    }
+  });
+
+  it('chemin détourné (« .. ») : 400 pour le propriétaire, 403 pour un membre s\'il vise une ressource réservée ; jamais de contenu', async () => {
+    const gate = await startGate('supabase');
+    const member = client(gate);
+    await member.login(gate.world.add().email);
+    for (const p of ['/data/players/../forecast.json', '/data/players/%2e%2e/forecast.json', '/data/x/..%2fforecast.json', '/assets/../data/lab/experiments.json']) {
+      const res = await fetch(`${gate.base}${p}`, { headers: { Cookie: member.jar.header() }, redirect: 'manual' });
+      expect([400, 403, 404], `${p} → ${res.status}`).toContain(res.status);
+      expect(await res.text()).not.toContain('Attaquant Fixture');
+    }
+  });
+});
+
+describe('audit : changement de mot de passe', () => {
+  it('session ouverte par mot de passe : changement refusé (403), aucun appel au service ; le lien d\'e-mail reste la seule voie', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add();
+    const c = client(gate);
+    await c.login(a.email);
+    const res = await c.req('/api/account/password', { body: { password: 'Nouveau-mot2passe-fictif' } });
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe('recovery_required');
+    expect(gate.world.calls.updatePassword).toBe(0);
+    expect(gate.world.calls.signOut).toEqual([]);
+    // La session reste valide : seul le changement de mot de passe est refusé
+    expect((await c.req('/data/players/2026-27.json')).status).toBe(200);
+  });
+
+  it('session ouverte par un lien de confirmation en flux PKCE (« email/signup ») : changement refusé', async () => {
+    const gate = await startGate('supabase', { signupOpen: true });
+    const c = client(gate);
+    await c.req('/api/account/signup', { body: { email: 'nouveau@exemple.invalid', password: PASSWORD } });
+    await c.req(gate.world.clickLink('nouveau@exemple.invalid'));
+    expect((await c.req('/api/account/password', { body: { password: 'Nouveau-mot2passe-fictif' } })).status).toBe(403);
+    expect(gate.world.calls.updatePassword).toBe(0);
+  });
+
+  it('lien de récupération ouvert depuis plus de 15 minutes : changement refusé, même après un rafraîchissement du jeton', async () => {
+    let offset = 0;
+    const gate = await startGate('supabase', { now: () => Date.now() + offset });
+    const a = gate.world.add();
+    const c = client(gate);
+    await c.req('/api/account/recover', { body: { email: a.email } });
+    await c.req(gate.world.clickLink(a.email));
+    offset = 14 * 60_000;
+    expect((await c.req('/api/account/password', { body: { password: 'court' } })).status).toBe(400);
+    offset = 16 * 60_000;
+    expect((await c.req('/api/account/password', { body: { password: 'Nouveau-mot2passe-fictif' } })).status).toBe(403);
+    await c.expireAccess();
+    expect((await c.req('/api/account/password', { body: { password: 'Nouveau-mot2passe-fictif' } })).status).toBe(403);
+    expect(gate.world.calls.updatePassword).toBe(0);
+  });
+
+  it('date d\'authentification absente, nulle ou future dans le jeton : refusé', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add();
+    for (const amr of [[], [{ method: 'recovery', timestamp: 0 }], [{ method: 'recovery', timestamp: nowS() + 3600 }], [{ method: 'RECOVERY', timestamp: nowS() }]] as Amr[]) {
+      const sessionId = randomUUID();
+      gate.world.activeSessions.add(sessionId);
+      const cookie = `__Host-tv_at=${await sign(a.id, sessionId, { amr })}`;
+      expect((await client(gate).req('/api/account/password', { body: { password: 'Nouveau-mot2passe-fictif' }, cookie })).status).toBe(403);
+    }
+    expect(gate.world.calls.updatePassword).toBe(0);
+  });
+
+  it('révocation des autres sessions non confirmée par le service : second essai, puis réponse qui le dit', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add();
+    const c = client(gate);
+    await c.req('/api/account/recover', { body: { email: a.email } });
+    await c.req(gate.world.clickLink(a.email));
+    gate.world.signOutOthersFails = true;
+    const res = await c.req('/api/account/password', { body: { password: 'Nouveau-mot2passe-fictif' } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: 'password_updated', otherSessionsRevoked: false });
+    expect(gate.world.calls.signOut).toEqual([{ scope: 'others' }, { scope: 'others' }]);
+  });
+});
+
+describe('audit : panne des clés de vérification (JWKS injoignable)', () => {
+  it('accès refusé pendant la panne, cookies conservés, session intacte au retour du service', async () => {
+    let down = false;
+    const gate = await startGate('supabase', { keysDown: () => down });
+    const c = client(gate);
+    await c.login(gate.world.add().email);
+    down = true;
+    const during = await c.req('/data/players/2026-27.json');
+    expect(during.status).toBe(401);
+    expect(during.headers.getSetCookie()).toEqual([]);
+    expect(await during.text()).not.toContain('Attaquant Fixture');
+    down = false;
+    expect((await c.req('/data/players/2026-27.json')).status).toBe(200);
+  });
+
+  it('panne au moment du rafraîchissement : nouveaux cookies posés (rotation déjà faite), accès refusé, puis rétabli', async () => {
+    // Clés injoignables à partir de la deuxième vérification d'une requête (la première reconnaît le jeton expiré)
+    let verifications = -1000;
+    const gate = await startGate('supabase', { keysDown: () => verifications++ > 0 });
+    const c = client(gate);
+    await c.login(gate.world.add().email);
+    await c.expireAccess();
+    const rtBefore = c.jar.cookies.get('__Host-tv_rt');
+    verifications = 0;
+    const res = await c.req('/data/players/2026-27.json');
+    expect(res.status).toBe(401);
+    expect(c.jar.cookies.get('__Host-tv_rt')).toBeDefined();
+    expect(c.jar.cookies.get('__Host-tv_rt')).not.toBe(rtBefore);
+    verifications = -1000;
+    expect((await c.req('/data/players/2026-27.json')).status).toBe(200);
   });
 });

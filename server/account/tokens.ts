@@ -7,6 +7,9 @@
  *   `alg: none` et tout algorithme hors liste sont refusés ;
  * - émetteur (iss) = service d'authentification du projet, audience et rôle = « authenticated », expiration ;
  * - sub et session_id : uuid ; sessions anonymes refusées.
+ * Clés publiques injoignables (panne ou délai du service d'authentification) : erreur « unavailable », distincte
+ * d'un jeton invalide. L'accès est refusé dans les deux cas, mais seule une signature réellement refusée fait
+ * abandonner la session (une panne passagère ne déconnecte personne).
  * La révocation (déconnexion, mot de passe changé, compte banni) est vérifiée ensuite en base (auth.sessions).
  */
 
@@ -19,15 +22,39 @@ export interface AccessClaims {
   /** Expiration (secondes depuis l'époque) */
   exp: number;
   aal?: string;
+  /** Méthodes d'authentification de la session (amr) : « password », « recovery », « otp »… et leur date (secondes) */
+  amr: { method: string; timestamp: number }[];
 }
 
 export class TokenError extends Error {
-  constructor(public readonly reason: 'expired' | 'invalid') { super(reason === 'expired' ? 'jeton expiré' : 'jeton invalide'); this.name = 'TokenError'; }
+  constructor(public readonly reason: 'expired' | 'invalid' | 'unavailable') {
+    super(reason === 'expired' ? 'jeton expiré' : reason === 'invalid' ? 'jeton invalide' : 'clés de vérification indisponibles');
+    this.name = 'TokenError';
+  }
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ASYMMETRIC = ['ES256', 'RS256', 'EdDSA'];
 const MAX_TOKEN_LENGTH = 8192;
+
+/** Refus dus au jeton lui-même (signature, claims, format, clé inconnue) ; toute autre erreur vient de la récupération des clés */
+const TOKEN_FAULTS = [
+  errors.JWTClaimValidationFailed, errors.JWSSignatureVerificationFailed, errors.JWSInvalid, errors.JWTInvalid,
+  errors.JOSEAlgNotAllowed, errors.JOSENotSupported, errors.JWKSNoMatchingKey, errors.JWKSMultipleMatchingKeys,
+];
+
+/** amr : tableau d'objets { method, timestamp } (Supabase Auth) ou de simples chaînes */
+function amrOf(value: unknown): AccessClaims['amr'] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 20).flatMap(e => {
+    if (typeof e === 'string') return [{ method: e, timestamp: 0 }];
+    if (e && typeof e === 'object' && typeof (e as { method?: unknown }).method === 'string') {
+      const t = (e as { timestamp?: unknown }).timestamp;
+      return [{ method: (e as { method: string }).method, timestamp: typeof t === 'number' && Number.isFinite(t) ? t : 0 }];
+    }
+    return [];
+  });
+}
 
 export interface TokenVerifierOptions {
   issuer: string;
@@ -74,9 +101,11 @@ export function createTokenVerifier(options: TokenVerifierOptions): VerifyAccess
       }
     } catch (error) {
       if (error instanceof TokenError) throw error;
-      throw new TokenError(error instanceof errors.JWTExpired ? 'expired' : 'invalid');
+      if (error instanceof errors.JWTExpired) throw new TokenError('expired');
+      // Clés du projet injoignables (délai, réponse en erreur, réseau) : ni valide ni invalide
+      throw new TokenError(TOKEN_FAULTS.some(kind => error instanceof kind) ? 'invalid' : 'unavailable');
     }
-    const p = payload as JWTPayload & { role?: unknown; session_id?: unknown; email?: unknown; is_anonymous?: unknown; aal?: unknown };
+    const p = payload as JWTPayload & { role?: unknown; session_id?: unknown; email?: unknown; is_anonymous?: unknown; aal?: unknown; amr?: unknown };
     if (p.role !== 'authenticated' || p.is_anonymous === true) throw new TokenError('invalid');
     if (typeof p.sub !== 'string' || !UUID.test(p.sub)) throw new TokenError('invalid');
     if (typeof p.session_id !== 'string' || !UUID.test(p.session_id)) throw new TokenError('invalid');
@@ -86,6 +115,7 @@ export function createTokenVerifier(options: TokenVerifierOptions): VerifyAccess
       email: typeof p.email === 'string' ? p.email : '',
       exp: p.exp as number,
       ...(typeof p.aal === 'string' ? { aal: p.aal } : {}),
+      amr: amrOf(p.amr),
     };
   };
 }

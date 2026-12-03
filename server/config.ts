@@ -199,6 +199,16 @@ const isLocalUrl = (u: URL) => LOCAL_HOSTS.has(u.hostname);
  * Authentification : mode et configuration Supabase. Lève ConfigError si un mode Supabase est demandé sans
  * configuration complète et valide (jamais de démarrage à moitié configuré). Messages sans valeur.
  */
+/** Rôle porté par une ancienne clé d'API Supabase (JWT « anon » ou « service_role ») ; null pour tout autre format */
+function legacyKeyRole(key: string): string | null {
+  const parts = key.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const role = (JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as { role?: unknown }).role;
+    return typeof role === 'string' ? role : null;
+  } catch { return null; }
+}
+
 export function parseAuthSettings(env: Env): AuthSettings {
   const raw = value(env, 'TESSERA_AUTH_MODE') ?? 'legacy';
   if (!AUTH_MODES.includes(raw as AuthMode)) throw new ConfigError(`TESSERA_AUTH_MODE invalide (attendu : ${AUTH_MODES.join(', ')}).`);
@@ -220,7 +230,7 @@ export function parseAuthSettings(env: Env): AuthSettings {
     : `${parse('SUPABASE_URL', projectUrl!).origin}/auth/v1`;
   const publishableKey = value(env, 'SUPABASE_PUBLISHABLE_KEY') ?? value(env, 'SUPABASE_ANON_KEY');
   if (!publishableKey) throw new ConfigError('SUPABASE_PUBLISHABLE_KEY (ou SUPABASE_ANON_KEY) manquante.');
-  if (/^sb_secret_|service_role/i.test(publishableKey)) throw new ConfigError('SUPABASE_PUBLISHABLE_KEY contient une clé secrète : seule la clé publiable est acceptée.');
+  if (/^sb_secret_|service_role/i.test(publishableKey) || legacyKeyRole(publishableKey) === 'service_role') throw new ConfigError('SUPABASE_PUBLISHABLE_KEY contient une clé secrète : seule la clé publiable est acceptée.');
   const jwtSecret = value(env, 'SUPABASE_JWT_SECRET');
   if (jwtSecret !== undefined && jwtSecret.length < 32) throw new ConfigError('SUPABASE_JWT_SECRET trop court (32 caractères au minimum).');
   let publicOrigin: string | undefined;

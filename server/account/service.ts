@@ -22,7 +22,7 @@
  *   POST /api/account/logout    { scope?: 'local' | 'global' }
  *   POST /api/account/resend    { email }       (réponse identique que l'adresse existe ou non)
  *   POST /api/account/recover   { email }       (idem)
- *   POST /api/account/password  { password }    (session requise, après le lien de récupération)
+ *   POST /api/account/password  { password }    (session ouverte par un lien d'e-mail depuis moins de 15 minutes)
  *   POST /api/account/profile   { displayName }
  *   GET  /auth/confirm   lien des e-mails, puis redirection interne fixe :
  *        ?f=…&code=…                      modèles par défaut de Supabase (flux PKCE, vérificateur gardé par le serveur)
@@ -66,6 +66,13 @@ export const ACCOUNT_LOGIN_PAGE = '/compte/connexion';
 export const PASSWORD_MIN_LENGTH = 10;
 const PASSWORD_MAX_BYTES = 72;
 const REFRESH_COOKIE_MAX_AGE_S = 30 * 24 * 3600;
+/**
+ * Changement de mot de passe : réservé à une session ouverte par un lien reçu par e-mail (récupération en flux PKCE :
+ * « recovery » ; lien token_hash : « otp »), pendant 15 minutes. Une session ouverte par mot de passe ne suffit pas :
+ * une session détournée (poste laissé ouvert, script injecté) ne permet pas de s'approprier le compte.
+ */
+const EMAIL_LINK_METHODS = new Set(['recovery', 'otp']);
+export const PASSWORD_CHANGE_WINDOW_S = 15 * 60;
 
 // ============================================
 // COOKIES
@@ -134,13 +141,14 @@ export interface AccountServiceOptions {
 const MESSAGES: Partial<Record<AuthErrorCode, string>> = {
   rate_limited: 'Trop de demandes. Réessayez dans quelques minutes.',
   unavailable: 'Le service de connexion est indisponible pour le moment. Réessayez dans un instant.',
+  recovery_required: 'Pour changer de mot de passe, ouvrez le lien reçu par e-mail : il permet le changement pendant 15 minutes.',
   signup_disabled: 'Les inscriptions sont fermées.',
   weak_password: 'Mot de passe refusé : choisissez un mot de passe plus long et moins courant.',
   same_password: 'Le nouveau mot de passe doit être différent de l\'ancien.',
   user_banned: 'Ce compte est suspendu.',
 };
 
-const STATUS_FOR: Partial<Record<AuthErrorCode, number>> = { rate_limited: 429, unavailable: 503, signup_disabled: 403, weak_password: 400, same_password: 400, user_banned: 403 };
+const STATUS_FOR: Partial<Record<AuthErrorCode, number>> = { rate_limited: 429, unavailable: 503, signup_disabled: 403, weak_password: 400, same_password: 400, user_banned: 403, recovery_required: 403 };
 
 const hashKey = (s: string) => createHash('sha256').update(s).digest('base64url').slice(0, 22);
 
@@ -230,6 +238,8 @@ export function createAccountService(opts: AccountServiceOptions) {
       try {
         return { claims: await opts.verify(at), tokens: { accessToken: at, refreshToken: rt ?? '' } };
       } catch (error) {
+        // Clés de vérification injoignables (panne du service) : accès refusé, session conservée
+        if (error instanceof TokenError && error.reason === 'unavailable') return null;
         // Jeton modifié ou forgé : session abandonnée ; expiré : rafraîchissement
         if (!(error instanceof TokenError && error.reason === 'expired') || !rt) { clearCookies(res); return null; }
       }
@@ -241,13 +251,19 @@ export function createAccountService(opts: AccountServiceOptions) {
       return null;
     }
     let claims: AccessClaims;
-    try { claims = await opts.verify(refreshed.value.accessToken); } catch { clearCookies(res); return null; }
+    try { claims = await opts.verify(refreshed.value.accessToken); } catch (error) {
+      // Clés injoignables juste après la rotation : nouveaux cookies posés quand même (le jeton de rafraîchissement
+      // précédent n'est plus utilisable), accès refusé pour cette requête ; ils seront vérifiés à la suivante
+      if (error instanceof TokenError && error.reason === 'unavailable') appendSetCookie(res, sessionCookies(refreshed.value));
+      else clearCookies(res);
+      return null;
+    }
     appendSetCookie(res, sessionCookies(refreshed.value));
     return { claims, tokens: { accessToken: refreshed.value.accessToken, refreshToken: refreshed.value.refreshToken } };
   }
 
   /** Identité vérifiée de la requête et ses jetons ; null sans session valide. Ne lève jamais. */
-  async function resolve(req: IncomingMessage, res: ServerResponse): Promise<{ identity: AccountIdentity; tokens: { accessToken: string; refreshToken: string } } | null> {
+  async function resolve(req: IncomingMessage, res: ServerResponse): Promise<{ identity: AccountIdentity; claims: AccessClaims; tokens: { accessToken: string; refreshToken: string } } | null> {
     try {
       const verified = await verifiedClaims(req, res);
       if (!verified) return null;
@@ -265,7 +281,7 @@ export function createAccountService(opts: AccountServiceOptions) {
         clearCookies(res);
         return null;
       }
-      return { identity: toIdentity(claims, state), tokens: verified.tokens };
+      return { identity: toIdentity(claims, state), claims, tokens: verified.tokens };
     } catch {
       return null;
     }
@@ -416,16 +432,22 @@ export function createAccountService(opts: AccountServiceOptions) {
       case 'password': {
         const resolved = await resolve(req, res);
         if (!resolved) { send(res, 401, { error: 'Session expirée : redemandez un lien de réinitialisation.', code: 'session_invalid' }); return true; }
-        const { identity, tokens } = resolved;
+        const { identity, claims, tokens } = resolved;
         if (!limits.password(identity.userId)) { failure(res, 'rate_limited', ''); return true; }
+        // Preuve récente de l'accès à la boîte aux lettres exigée : une session ouverte par mot de passe ne suffit pas
+        const nowS = Math.floor(now() / 1000);
+        const viaEmailLink = claims.amr.some(a => EMAIL_LINK_METHODS.has(a.method) && a.timestamp > 0 && a.timestamp <= nowS + 60 && nowS - a.timestamp <= PASSWORD_CHANGE_WINDOW_S);
+        if (!viaEmailLink) { failure(res, 'recovery_required', ''); return true; }
         const body = await jsonBody(req, res); if (!body) return true;
         const problem = passwordProblem(body.password);
         if (problem) { send(res, 400, { error: problem }); return true; }
         const result = await opts.backend.updatePassword(tokens, String(body.password));
         if (isFailure(result)) { failure(res, result.code, 'Mot de passe non modifié.'); return true; }
-        // Mot de passe changé : toutes les autres sessions sont révoquées
-        await opts.backend.signOut(tokens.accessToken, 'others');
-        send(res, 200, { status: 'password_updated' });
+        // Mot de passe changé : toutes les autres sessions sont révoquées (second essai si le service ne confirme pas)
+        let revoked = await opts.backend.signOut(tokens.accessToken, 'others');
+        if (isFailure(revoked)) revoked = await opts.backend.signOut(tokens.accessToken, 'others');
+        if (isFailure(revoked)) log('Comptes : mot de passe changé, mais révocation des autres sessions non confirmée par le service.');
+        send(res, 200, { status: 'password_updated', otherSessionsRevoked: !isFailure(revoked) });
         return true;
       }
       case 'profile': {
@@ -463,7 +485,9 @@ export function createAccountService(opts: AccountServiceOptions) {
     const validFlow = FLOW_ID_PATTERN.test(flowId);
 
     const openSession = async (tokens: AuthTokens, kind: FlowKind | 'email') => {
-      try { await opts.verify(tokens.accessToken); } catch { return go(`${LOGIN}?lien=invalide`); }
+      try { await opts.verify(tokens.accessToken); } catch (error) {
+        return go(`${LOGIN}?lien=${error instanceof TokenError && error.reason === 'unavailable' ? 'indisponible' : 'invalide'}`);
+      }
       appendSetCookie(res, sessionCookies(tokens));
       return go(kind === 'recovery' ? `${ACCOUNT_PAGES_PREFIX}/nouveau-mot-de-passe` : `${ACCOUNT_PAGES_PREFIX}?confirme=1`);
     };

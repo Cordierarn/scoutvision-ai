@@ -131,10 +131,16 @@ if (PHASE === 'supabase') {
   const rlink = await nextLink(A, n, 'recovery');
   const rec = await click(rc, rlink);
   check('rappel : 303 vers /compte/nouveau-mot-de-passe#', rec.res.headers.get('location') === '/compte/nouveau-mot-de-passe#', rec.res.headers.get('location'));
+  const amr = JSON.parse(Buffer.from(rc.c.get('tv_at').split('.')[1], 'base64url').toString()).amr ?? [];
+  check('session de récupération : méthode « recovery » datée dans le jeton (amr)', amr.some(a => a.method === 'recovery' && a.timestamp > 0), JSON.stringify(amr.map(a => a.method)));
   r = await req(rc, '/api/account/password', { body: { password: PW2 } });
-  check('nouveau mot de passe enregistré', r.status === 200, String(r.status));
+  check('nouveau mot de passe enregistré, autres sessions révoquées', r.status === 200 && (await json(r)).otherSessionsRevoked === true, String(r.status));
   check('connexion avec l\'ancien mot de passe : refusée', (await req(new Jar(), '/api/account/login', { body: { email: A, password: PW } })).status === 401);
-  check('connexion avec le nouveau : acceptée', (await req(new Jar(), '/api/account/login', { body: { email: A, password: PW2 } })).status === 200);
+  const pwd = new Jar();
+  check('connexion avec le nouveau : acceptée', (await req(pwd, '/api/account/login', { body: { email: A, password: PW2 } })).status === 200);
+  r = await req(pwd, '/api/account/password', { body: { password: PW } });
+  check('changement de mot de passe depuis une session ouverte par mot de passe : 403 recovery_required', r.status === 403 && (await json(r)).code === 'recovery_required', String(r.status));
+  check('  l\'ancien mot de passe n\'a pas été rétabli', (await req(new Jar(), '/api/account/login', { body: { email: A, password: PW } })).status === 401);
 
   console.log('--- récupération ouverte après 5 minutes (flux expiré chez Supabase)');
   await sleep(1100);

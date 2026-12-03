@@ -69,7 +69,10 @@ Browser ── /compte/* pages (public bundle, no app code or data) ──┐
      - is the email confirmed, and is the account banned or deleted?
      - what is the profile status, and is the user the owner?
   4. **Deny by default.** If the database or Supabase Auth is unavailable, access is denied (never
-     granted) and the cookies are kept.
+     granted) and the cookies are kept. That includes the project's signing keys: when the JWKS
+     cannot be fetched, the verifier reports `unavailable` (not `invalid`), so an outage of
+     Supabase Auth denies requests without signing anyone out. Only a token whose signature or
+     claims are actually refused drops the session.
 - **CSRF**:
   - every write (`/api/account/*`, `/api/auth/*`, `/api/*` POST) must carry a same-origin `Origin`
     or `Referer`, and `Sec-Fetch-Site: cross-site` is refused;
@@ -135,7 +138,7 @@ Browser ── /compte/* pages (public bundle, no app code or data) ──┐
 | Login | `POST /api/account/login` | One message for a wrong email or password. Unconfirmed address reported (Supabase only says so after checking the password). 20 attempts per 15 min per IP; 5 failures per 15 min per address (a success resets it). |
 | Logout | `POST /api/account/logout` (`scope: local \| global`) | Session revoked at Supabase, even when the access token has expired (refreshed first), then cookies cleared. Revoked locally at once, whatever the cache. |
 | Forgot password | `POST /api/account/recover` | Same 202 for any address. Unknown addresses receive no mail. |
-| Reset password | link → `/auth/confirm` → `/compte/nouveau-mot-de-passe` → `POST /api/account/password` | Needs the session opened by the link, which must be opened **within 5 minutes** with the default templates (else `/compte/mot-de-passe-oublie?lien=expire`). Same password rules. Every **other** session is revoked afterwards. |
+| Reset password | link → `/auth/confirm` → `/compte/nouveau-mot-de-passe` → `POST /api/account/password` | Needs the session opened by the link, which must be opened **within 5 minutes** with the default templates (else `/compte/mot-de-passe-oublie?lien=expire`). The password can then be changed for **15 minutes**: the server reads the session's authentication method in the verified token (`amr`: `recovery`, or `otp` for a `token_hash` link) and refuses any other session with `403 recovery_required`. A session opened with the password cannot change it, so a hijacked or unattended session cannot take the account over. Same password rules. Every **other** session is revoked afterwards (retried once; the answer says so if Supabase did not confirm). |
 | Identity | `GET /api/account/me` | Read from the verified session only; never from the request. |
 | Profile | `POST /api/account/profile` | Display name only (cleaned, ≤ 80). Any other field in the request is ignored. |
 
@@ -243,7 +246,7 @@ Required before `supabase_test`:
 |---|---|---|
 | `TESSERA_AUTH_MODE` | no | `legacy` (default), `supabase_test`, `supabase` |
 | `SUPABASE_URL` | no | `https://<project>.supabase.co` |
-| `SUPABASE_PUBLISHABLE_KEY` | no (public key, used server-side only) | publishable (`sb_publishable_…`) or legacy anon key. A secret or `service_role` key is refused at boot |
+| `SUPABASE_PUBLISHABLE_KEY` | no (public key, used server-side only) | publishable (`sb_publishable_…`) or legacy anon key. A secret key (`sb_secret_…`) or a legacy `service_role` key (JWT, role read from its payload) is refused at boot, and by the release phase before the running release is replaced |
 | `SUPABASE_JWT_SECRET` | yes | only for projects still on HS256 |
 | `TESSERA_PUBLIC_ORIGIN` | no | `https://<tessera origin>`: email links and accepted origin |
 | `TESSERA_SIGNUP` | no | `open` to accept registrations; anything else keeps them closed |
@@ -253,24 +256,100 @@ local testing.
 
 ## Activation runbook
 
-1. **Configure** the Supabase project (above).
-2. **Switch to test mode**: set the Config Vars with `TESSERA_AUTH_MODE=supabase_test`. Production
-   keeps serving through the historical accounts.
-3. **Validate on the real project** (production URL), keeping `TESSERA_SIGNUP` closed:
-   1. Create the owner's Supabase user in the dashboard (*Authentication → Users → Add user*, auto
-      confirm), or open sign-up briefly.
-   2. Confirmation and recovery emails arrive, and their links land on `/compte` (recovery: open
-      the link within 5 minutes).
-   3. Sign in, then reload, restart the browser, use two tabs, sign out, sign out everywhere.
-   4. `heroku run node dist-server/admin.js show <email>`, then `grant-owner <uuid> --by …`.
-   5. `/api/account/me` shows `owner: true`, and the application still refuses the Supabase
-      session (test mode).
-4. **Cut over**: `TESSERA_AUTH_MODE=supabase`. The owner signs in at `/compte/connexion`, and their
-   browser data is adopted. Run `npm run verify:private -- https://<origin>` and check the owner
-   reaches Pronostics and the Laboratory.
-5. **Roll back if needed**: `TESSERA_AUTH_MODE=legacy`.
-6. **Open registrations** separately, as a product decision: `TESSERA_SIGNUP=open` and the
-   Supabase sign-up toggle. New accounts stay `pending` until activated.
+Production has been in `supabase_test` since Phase 3.2: the account flows work on the real project,
+the application still runs on the historical accounts, and no Supabase account reaches football
+data. The switch to `supabase` is one Config Var and is reversible.
+
+### Reaching `supabase_test` (a new environment, or staging)
+
+1. Configure the Supabase project (above).
+2. Set the Config Vars with `TESSERA_AUTH_MODE=supabase_test`, keeping `TESSERA_SIGNUP` closed. The
+   application keeps serving through the historical accounts.
+3. Create the owner's Supabase user in the dashboard (*Authentication → Users → Add user*, auto
+   confirm), then `heroku run node dist-server/admin.js show <email>` and
+   `grant-owner <uuid> --by …`.
+4. Validate on the real project: recovery email (link opened within 5 minutes), sign in, reload,
+   restart the browser, two tabs, sign out, sign out everywhere. `/api/account/me` shows
+   `owner: true`, and the application still refuses the Supabase session (test mode).
+
+### Preconditions for `supabase` (all must hold)
+
+1. The Supabase project is configured as described above. In the dashboard, "Allow new users to
+   sign up" is **off** and the Site URL is the exact Tessera origin.
+2. Config Vars, read with `heroku config:get <NAME>` (never printed in a ticket or a log):
+   - `TESSERA_AUTH_MODE` is `supabase_test`;
+   - `TESSERA_PUBLIC_ORIGIN` is the exact public origin (email links never follow the request's
+     `Host`);
+   - `TESSERA_SIGNUP` is unset (registrations stay closed);
+   - the historical variables (`SCOUTVISION_AUTH_USER`, `SCOUTVISION_AUTH_PASSWORD_HASH`,
+     `SCOUTVISION_SESSION_SECRET`) are still set: they are the rollback.
+3. The owner is verified in the database:
+   ```bash
+   heroku run node dist-server/admin.js show <owner uuid>
+   ```
+   The line must show the expected address, a confirmed email, status `active` and `PROPRIÉTAIRE`.
+   `tessera.owners` holds at most one row (unique index), so this line is the only owner.
+4. The owner has run, on production, after the latest deployment: sign in, password recovery (link
+   opened within 5 minutes, new password saved within 15), sign in with the new password.
+5. `npm run verify:private -- https://<origin>` passes and `/readyz` answers `ready` with
+   `database: ok`.
+
+### Cutover
+
+1. Switch the mode:
+   ```bash
+   heroku config:set TESSERA_AUTH_MODE=supabase
+   ```
+   Heroku creates a release (the release phase re-validates the configuration and the migrations)
+   and restarts the dyno: expect under a minute of restart. Historical sessions stop being read at
+   once; nothing is deleted.
+2. Check the mode and readiness (no session needed):
+   - `GET /api/account/config` → `"mode":"supabase"`, `"signupOpen":false`;
+   - `GET /readyz` → `ready`, `database: ok`.
+3. Private resources without a session:
+   ```bash
+   npm run verify:private -- https://<origin>
+   ```
+4. Owner sign-in at `/compte/connexion`, in the browser that holds the existing watchlist and
+   dossiers (they are copied once into the owner's namespace):
+   - the application opens at `/`; the account page shows *Actif* and *Propriétaire*;
+   - Player Database, Player Card, Gem Hunter, Comparison, Similar Players, Team Analysis,
+     Recruitment, Watchlist and Scouting reports open with their data; one PDF and one CSV export
+     work; one AI report answers;
+   - Pronostics, Labo paris and the Laboratory open (owner-only resources answer `200`).
+5. Standard-user restrictions. With no customer account yet, the proof is the automated matrix
+   (`gate.test.ts`) and the local rehearsal. Once a first member exists, from their session:
+   `/data/forecast.json`, `/data/lab/experiments.json` and `POST /api/ai/betting-plan` answer `403`,
+   and the navigation shows neither Pronostics nor the Laboratory.
+6. Sessions: reload, close and reopen the browser, open two tabs, sign out (data answers `401`),
+   sign in again, "sign out everywhere" from a second device.
+7. Historical login is off: `POST /api/auth/login` answers `410`, `/login` redirects to
+   `/compte/connexion`.
+
+### Roll back when
+
+- the owner cannot sign in, or is not shown as owner;
+- any private resource answers without a session, or an owner-only resource answers to a non-owner;
+- `/readyz` is not `ready`, or sessions drop repeatedly (Supabase Auth or database unreachable);
+- the application or its data does not load for the owner.
+
+### Rollback
+
+```bash
+heroku config:set TESSERA_AUTH_MODE=supabase_test
+```
+
+- The historical accounts work again after the restart (`legacy` does the same and also turns the
+  account flows off). Supabase sessions stop giving access to the application, but are not revoked.
+- Nothing is deleted: Supabase users, profiles, the owner row, pending PKCE flows and browser data
+  stay as they are, and switching back to `supabase` restores them (rehearsed locally with a live
+  session across `supabase` → `supabase_test` → `legacy` → `supabase`).
+- Run `npm run verify:private -- https://<origin>` after the rollback.
+
+### After a verified cutover
+
+Opening registrations is a separate product decision: `TESSERA_SIGNUP=open` and the Supabase sign-up
+toggle. New accounts stay `pending` until activated with the administration tool.
 
 ## Testing
 
@@ -286,6 +365,11 @@ local testing.
     - default-template links (PKCE): valid, reused, forged, foreign code, expired confirmation and
       recovery, provider error redirects, resend, `supabase_test` owner without data access,
       callback rate limit, verifier never in a response;
+    - pre-cutover audit: privilege claims forged into a genuine token, user metadata and request
+      fields never grant a right; the full resource matrix (application, data, AI, owner-only
+      data and APIs, path and case variants) for anonymous, pending, unverified, suspended,
+      member, owner, revoked and forged sessions; password change refused outside a recent
+      email-link session; signing keys unreachable (access denied, session kept);
   - `server/account/pkceFlows.test.ts`: encryption round trip, wrong key, tampering, single use,
     expiry and purge (fixed clock).
 - **Real Postgres** (`server/account/store.integration.test.ts`, run in CI on Postgres 17):
@@ -340,6 +424,12 @@ local testing.
 - The account state cache (30 s) delays a status change, a ban or a sign-out made elsewhere for
   sessions already open. Sign-outs made through Tessera apply at once.
 - Rate limits and the refresh deduplication are in memory, per dyno: one dyno today.
+- If Supabase Auth is unreachable at the moment of a sign-out, the cookies are cleared and the
+  session is refused by this dyno until its access token expires, but it is only revoked at Supabase
+  once the service answers: a copy of the refresh token would stay usable until then. The failure is
+  logged.
+- Signing in does not revoke earlier sessions of the same account (several devices are allowed);
+  "sign out everywhere" and a password change do.
 - With the default templates, a recovery link must be opened within 5 minutes, and a confirmation
   link opened later confirms the address without signing in (see [Email links](#email-links)).
 - The single-use auth code and the flow id appear in the callback URL, so in the Heroku router logs,

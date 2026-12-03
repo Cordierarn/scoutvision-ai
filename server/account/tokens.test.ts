@@ -1,5 +1,7 @@
 import { SignJWT, exportJWK, generateKeyPair, type JWK } from 'jose';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TokenError, createTokenVerifier } from './tokens';
 
 const ISSUER = 'https://projet-fictif.supabase.invalid/auth/v1';
@@ -93,7 +95,59 @@ describe('vérification des jetons d\'accès Supabase', () => {
     expect(await reason(verifier()(token))).toBe('invalid');
   });
 
+  it('clé inconnue (kid absent du jeu de clés) : « invalid », jamais « unavailable »', async () => {
+    expect(await reason(verifier()(await sign({}, { kid: 'cle-inconnue' })))).toBe('invalid');
+  });
+
+  it('méthodes d\'authentification (amr) : objets { method, timestamp } ou chaînes ; valeurs étrangères ignorées', async () => {
+    const t = Math.floor(NOW / 1000) - 30;
+    expect((await verifier()(await sign({ amr: [{ method: 'recovery', timestamp: t }, 'password', { method: 7 }, null, { method: 'otp', timestamp: 'hier' }] }))).amr)
+      .toEqual([{ method: 'recovery', timestamp: t }, { method: 'password', timestamp: 0 }, { method: 'otp', timestamp: 0 }]);
+    expect((await verifier()(await sign({ amr: 'recovery' }))).amr).toEqual([]);
+    expect((await verifier()(await sign())).amr).toEqual([]);
+  });
+
   it('aucune clé configurée : erreur de construction', () => {
     expect(() => createTokenVerifier({ issuer: ISSUER })).toThrow(/aucune clé/);
+  });
+});
+
+describe('clés publiques du projet injoignables (JWKS distant)', () => {
+  let server: Server;
+  let status = 200;
+  let base = '';
+  beforeAll(async () => {
+    server = createServer((_req, res) => {
+      res.statusCode = status;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(status === 200 ? JSON.stringify({ keys: [publicJwk] }) : '{"message":"panne"}');
+    });
+    await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => new Promise<void>(r => server.close(() => r())));
+
+  it('service en erreur (500) : « unavailable » pour un jeton pourtant valide ; rétabli : accepté', async () => {
+    const token = await sign();
+    status = 500;
+    expect(await reason(createTokenVerifier({ issuer: ISSUER, jwksUrl: `${base}/jwks.json`, now: () => NOW })(token))).toBe('unavailable');
+    status = 200;
+    expect((await createTokenVerifier({ issuer: ISSUER, jwksUrl: `${base}/jwks.json`, now: () => NOW })(token)).userId).toBe(USER);
+  });
+
+  it('service injoignable (connexion refusée) : « unavailable »', async () => {
+    const closed = createServer();
+    await new Promise<void>(r => closed.listen(0, '127.0.0.1', r));
+    const port = (closed.address() as AddressInfo).port;
+    await new Promise<void>(r => closed.close(() => r()));
+    expect(await reason(createTokenVerifier({ issuer: ISSUER, jwksUrl: `http://127.0.0.1:${port}/jwks.json`, now: () => NOW })(await sign()))).toBe('unavailable');
+  });
+
+  it('clés jointes : un jeton forgé reste « invalid » et un jeton expiré « expired »', async () => {
+    status = 200;
+    const verify = createTokenVerifier({ issuer: ISSUER, jwksUrl: `${base}/jwks.json`, now: () => NOW });
+    const now = Math.floor(NOW / 1000);
+    expect(await reason(verify(await sign({}, { key: attackerKey })))).toBe('invalid');
+    expect(await reason(verify(await sign({}, { iat: now - 7200, exp: now - 3600 })))).toBe('expired');
   });
 });

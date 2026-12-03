@@ -53,6 +53,7 @@ décision de suite après re-mesure. Re-mesure faite : Ancien moteur et Explorat
 | 2026-12-02 | Laboratoire réservé au propriétaire, comme Pronostics et le Labo paris, pour tout autre rôle (compte pro historique compris) | Décision produit : fonctions internes non commercialisées |
 | 2026-12-02 | Stockage local du navigateur séparé par compte (`services/userStorage.ts`) ; le propriétaire historique garde ses clés, copie unique pour son compte Supabase | Pas de partage de données entre comptes d'un même navigateur, sans perte de données |
 | 2026-12-03 | Phase 3.3 : liens des modèles d'e-mail par défaut de Supabase en flux PKCE, vérificateur gardé (chiffré, usage unique) par le serveur dans `tessera.auth_flows` ; flux implicite refusé (jetons dans le fragment de l'URL) ; liens `token_hash` toujours acceptés | Aucun jeton lisible par le navigateur sans modèle d'e-mail personnalisé ; limite acceptée : lien de récupération à ouvrir dans les 5 minutes |
+| 2026-12-03 | Phase 3.4 (audit avant bascule) : changement de mot de passe réservé à une session ouverte par un lien d'e-mail depuis moins de 15 minutes (`amr` du jeton vérifié) ; clés de signature injoignables = accès refusé sans déconnexion ; ancienne clé `service_role` (JWT) refusée au démarrage | Une session détournée ne permet pas de s'approprier un compte ; une panne de Supabase Auth ne déconnecte personne ; la bascule vers `supabase` reste une décision explicite (procédure : [authentication](authentication.md#activation-runbook)) |
 
 ## Idées reportées
 

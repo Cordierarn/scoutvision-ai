@@ -156,6 +156,8 @@ check('nouveau mot de passe enregistré', r.status === 200, String(r.status));
 check('ancien mot de passe refusé', (await req(new Jar(), '/api/account/login', { body: { email: A, password: PW } })).status === 401);
 const a2 = new Jar();
 check('nouveau mot de passe accepté', (await req(a2, '/api/account/login', { body: { email: A, password: PW2 } })).status === 200);
+r = await req(a2, '/api/account/password', { body: { password: PW } });
+check('changement de mot de passe depuis une session ouverte par mot de passe : 403 recovery_required', r.status === 403 && (await json(r)).code === 'recovery_required', String(r.status));
 
 console.log('--- propriétaire');
 check('grant-owner par e-mail refusé', adminFails('grant-owner', A, '--by', 'essai'));
