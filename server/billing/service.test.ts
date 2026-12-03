@@ -673,3 +673,155 @@ describe('portail client et état du compte', () => {
     expect(w.logs.join(' ')).toContain('mode_reel_refuse');
   });
 });
+
+describe('phase 4C : rapprochement, réactivation, propriété des abonnements', () => {
+  it('paiement régularisé chez Stripe, événement perdu : relu au rapprochement suivant (une heure), Pro rétabli', async () => {
+    const w = await world();
+    const sub = await subscribe(w);
+    const renewal = T0 + MONTH_MS;
+    w.clock.now = renewal + 3600_000;
+    w.stripe.update(sub.id, { status: 'past_due', periodStart: renewal, periodEnd: renewal + MONTH_MS });
+    await w.deliver(w.stripe.invoiceEvent('invoice.payment_failed', sub));
+    w.clock.now = renewal + PAST_DUE_GRACE_MS + 3600_000;
+    expect(await w.plan(w.alice)).toBe('free');
+    // Le client paie depuis le portail ; l'événement invoice.paid n'arrive jamais
+    w.stripe.update(sub.id, { status: 'active' });
+    expect(await w.service.reconcile('stale')).toEqual({ checked: 1, failed: 0 });
+    expect(w.store.subscriptionRows.get(sub.id)?.status).toBe('active');
+    expect(await w.plan(w.alice)).toBe('pro');
+    // Plus rien à relire tant que l'état est sain
+    expect(await w.service.reconcile('stale')).toEqual({ checked: 0, failed: 0 });
+  });
+
+  it('statut d\'attente relu une fois par heure au plus, pas à chaque rapprochement', async () => {
+    const w = await world();
+    const sub = await subscribe(w);
+    w.stripe.update(sub.id, { status: 'unpaid' });
+    await w.deliver(w.stripe.subscriptionEvent('customer.subscription.updated', sub));
+    w.clock.now += 30 * 60_000;
+    expect(await w.service.reconcile('stale')).toEqual({ checked: 0, failed: 0 });
+    w.clock.now += 31 * 60_000;
+    expect(await w.service.reconcile('stale')).toEqual({ checked: 1, failed: 0 });
+    expect(await w.service.reconcile('stale')).toEqual({ checked: 0, failed: 0 });
+  });
+
+  it('authentification du paiement terminée (incomplete → active), événement perdu : la page du compte relit l\'état', async () => {
+    const w = await world();
+    await w.service.checkout(w.subject());
+    const sub = w.stripe.completeCheckout(w.stripe.lastSessionId(), { status: 'incomplete' });
+    await w.deliver(w.stripe.sessionEvent('checkout.session.completed', w.stripe.sessions.get(w.stripe.lastSessionId())!));
+    expect(await w.plan(w.alice)).toBe('free');
+    w.stripe.update(sub.id, { status: 'active' });
+    w.clock.now += 2 * 3600_000;
+    const view = await w.service.status(w.subject());
+    expect(view.ok && view.value.subscription).toMatchObject({ status: 'active', access: true });
+    expect(await w.plan(w.alice)).toBe('pro');
+  });
+
+  it('résiliation programmée puis annulée par le client : plus de date de fin, Pro au-delà de l\'échéance initiale', async () => {
+    const w = await world();
+    const sub = await subscribe(w);
+    w.stripe.update(sub.id, { cancelAtPeriodEnd: true, cancelAt: T0 + MONTH_MS });
+    await w.deliver(w.stripe.subscriptionEvent('customer.subscription.updated', sub));
+    w.clock.now = T0 + 10 * DAY;
+    w.stripe.update(sub.id, { cancelAtPeriodEnd: false, cancelAt: null });
+    await w.deliver(w.stripe.subscriptionEvent('customer.subscription.updated', sub));
+    const view = await w.service.status(w.subject({ plan: 'pro' }));
+    expect(view.ok && view.value.subscription).toMatchObject({ cancelAtPeriodEnd: false, cancelAt: null, access: true });
+    w.stripe.update(sub.id, { periodStart: T0 + MONTH_MS, periodEnd: T0 + 2 * MONTH_MS });
+    w.clock.now = T0 + MONTH_MS + 60_000;
+    await w.deliver(w.stripe.invoiceEvent('invoice.paid', sub));
+    expect(await w.plan(w.alice)).toBe('pro');
+  });
+
+  it('réabonnement après expiration : nouvel abonnement, Pro de nouveau ; l\'ancien reste résilié', async () => {
+    const w = await world();
+    const first = await subscribe(w);
+    w.stripe.update(first.id, { status: 'canceled', endedAt: T0 + MONTH_MS });
+    w.clock.now = T0 + MONTH_MS + DAY;
+    await w.deliver(w.stripe.subscriptionEvent('customer.subscription.deleted', first));
+    expect(await w.plan(w.alice)).toBe('free');
+    const second = await subscribe(w);
+    expect(second.id).not.toBe(first.id);
+    expect(await w.plan(w.alice)).toBe('pro');
+    expect(w.store.subscriptionRows.get(first.id)?.status).toBe('canceled');
+    expect(w.store.customerRows).toHaveLength(1);
+  });
+
+  it('webhook livré avec plusieurs jours de retard : l\'état actuel est relu, pas celui de l\'événement', async () => {
+    const w = await world();
+    const sub = await subscribe(w);
+    const old = w.stripe.subscriptionEvent('customer.subscription.updated', sub, { created: T0 });
+    w.stripe.update(sub.id, { status: 'canceled', endedAt: T0 + DAY });
+    w.clock.now = T0 + 4 * DAY;
+    // Stripe signe chaque nouvelle tentative au moment de l'envoi
+    expect(await w.deliver(old)).toEqual({ status: 200, body: { received: true } });
+    expect(w.store.subscriptionRows.get(sub.id)?.status).toBe('canceled');
+    expect(await w.plan(w.alice)).toBe('free');
+  });
+
+  it('deux abonnements du même client modifiés en même temps : droits d\'après l\'ensemble relu', async () => {
+    const w = await world();
+    const a = await subscribe(w);
+    // Second abonnement créé côté Stripe (Dashboard, autre session) : Stripe ne l'interdit pas par défaut
+    w.stripe.subscriptions.set('sub_second000001', { ...a, id: 'sub_second000001', created: T0 + 1000 });
+    w.stripe.update(a.id, { status: 'canceled', endedAt: T0 + 1000 });
+    w.clock.now = T0 + 2000;
+    const second = w.stripe.subscriptions.get('sub_second000001')!;
+    await Promise.all([
+      w.deliver(w.stripe.subscriptionEvent('customer.subscription.deleted', a)),
+      w.deliver(w.stripe.subscriptionEvent('customer.subscription.created', second)),
+      w.deliver(w.stripe.subscriptionEvent('customer.subscription.updated', second)),
+    ]);
+    expect(w.store.subscriptionRows.get(a.id)?.status).toBe('canceled');
+    expect(w.store.subscriptionRows.get(second.id)?.status).toBe('active');
+    expect(await w.plan(w.alice)).toBe('pro');
+    w.stripe.update(second.id, { status: 'canceled', endedAt: T0 + 3000 });
+    w.clock.now = T0 + 4000;
+    await w.deliver(w.stripe.subscriptionEvent('customer.subscription.deleted', second));
+    expect(await w.plan(w.alice)).toBe('free');
+  });
+
+  it('événement forgé côté contenu (abonnement de Bob, client d\'Alice, métadonnées de Bob) : rien ne change de compte', async () => {
+    const w = await world();
+    await subscribe(w);
+    const bobSub = await subscribe(w, w.subject({ userId: w.bob, email: 'bob@exemple.invalid' }));
+    const alice = w.store.customerRows.find(c => c.userId === w.alice)!;
+    w.clock.now += 60_000;
+    const event = w.stripe.event('customer.subscription.updated', {
+      id: bobSub.id, object: 'subscription', customer: alice.stripeCustomerId, status: 'active', metadata: { tessera_user_id: w.bob },
+    });
+    // Le contenu de l'événement n'est pas appliqué : seul le client d'Alice est relu, avec ses propres abonnements
+    expect((await w.deliver(event)).status).toBe(200);
+    expect(w.store.subscriptionRows.get(bobSub.id)).toMatchObject({ userId: w.bob, stripeCustomerId: bobSub.customer, status: 'active' });
+    expect([...w.store.subscriptionRows.values()].filter(s => s.userId === w.alice).map(s => s.stripeCustomerId)).toEqual([alice.stripeCustomerId]);
+    expect(await w.plan(w.bob)).toBe('pro');
+  });
+
+  it('abonnement filtré quand Stripe le rattache à un autre client que celui lu', async () => {
+    const w = await world();
+    await subscribe(w);
+    const customer = w.store.customerRows[0];
+    const foreign = { id: 'sub_autre000001', customerId: 'cus_autre000001', status: 'active', priceId: PRICE, currentPeriodStart: T0, currentPeriodEnd: T0 + MONTH_MS,
+      cancelAtPeriodEnd: false, cancelAt: null, canceledAt: null, endedAt: null, trialEnd: null, createdAt: T0, livemode: false };
+    const gateway = createStripeGateway({ secretKey: SECRET_KEY, webhookSecret: WEBHOOK_SECRET, endpoint: w.stripe.endpoint, maxNetworkRetries: 0 }, [PRICE]);
+    const list = gateway.listSubscriptions;
+    gateway.listSubscriptions = async id => [...await list(id), foreign];
+    const service = createBillingService({ config: w.config, gateway, store: w.store, now: () => w.clock.now, log: m => w.logs.push(m) });
+    w.clock.now += 1000;
+    const stored = await service.syncCustomer(customer);
+    expect(stored.map(s => s.id)).not.toContain('sub_autre000001');
+    expect(w.store.subscriptionRows.has('sub_autre000001')).toBe(false);
+    expect(w.logs.join(' ')).toContain('autre mode ou autre client');
+  });
+
+  it('propriétaire ayant souscrit avant de le devenir : abonnement visible et résiliable, jamais de nouvelle souscription', async () => {
+    const w = await world();
+    await subscribe(w);
+    const owner = w.subject({ owner: true, plan: 'owner' });
+    const view = await w.service.status(owner);
+    expect(view.ok && view.value).toMatchObject({ available: false, canCheckout: false, canManage: true, subscription: { status: 'active' } });
+    expect((await w.service.portal(owner)).ok).toBe(true);
+    expect(await w.service.checkout(owner)).toMatchObject({ ok: false, code: 'owner_exempt' });
+  });
+});

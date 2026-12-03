@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PLANS } from '../entitlements/plans';
 import {
-  BILLING_POLICY_VERSION, PAST_DUE_GRACE_MS, STATUS_LABELS, SUBSCRIPTION_STATUSES, SYNC_LAG_GRACE_MS, accessUntil, billingAssignment, combineAssignments, isStale, isTerminal,
+  BILLING_POLICY_VERSION, PAST_DUE_GRACE_MS, PENDING_RESYNC_MS, PENDING_STATUSES, STATUS_LABELS, SUBSCRIPTION_STATUSES, SYNC_LAG_GRACE_MS, accessUntil, billingAssignment, combineAssignments, isStale, isTerminal,
   statusLabel, type SubscriptionState,
 } from './policy';
 
@@ -118,5 +118,18 @@ describe('attribution d\'offre issue de la facturation', () => {
   it('aucune attribution de facturation ne nomme autre chose qu\'une offre du catalogue', () => {
     expect(Object.keys(PLANS)).toEqual(expect.arrayContaining(['free', 'pro']));
     expect(billingAssignment([sub({ plan: 'owner' }), sub({ plan: 'club' })], NOW)).toBeNull();
+  });
+});
+
+describe('états à relire (phase 4C)', () => {
+  it('statuts d\'attente relus au bout d\'une heure, jamais les états sains ou terminés', () => {
+    for (const status of ['past_due', 'incomplete', 'unpaid', 'paused']) {
+      expect(isStale({ ...sub({ status }), syncedAt: NOW - PENDING_RESYNC_MS }, NOW), status).toBe(true);
+      expect(isStale({ ...sub({ status }), syncedAt: NOW - PENDING_RESYNC_MS + 1 }, NOW), status).toBe(false);
+    }
+    expect(isStale({ ...sub(), syncedAt: NOW - 30 * DAY }, NOW)).toBe(false);
+    expect(isStale({ ...sub({ status: 'canceled' }), syncedAt: NOW - 30 * DAY }, NOW)).toBe(false);
+    expect(isStale(sub({ status: 'past_due' }), NOW)).toBe(false);
+    expect(PENDING_STATUSES.some(isTerminal)).toBe(false);
   });
 });

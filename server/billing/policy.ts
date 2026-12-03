@@ -61,10 +61,23 @@ export function accessUntil(sub: SubscriptionState, now: number): number | null 
   return until > now ? until : null;
 }
 
-/** État non terminal dont la période est échue : le dernier événement manque sans doute, à relire chez Stripe */
-export function isStale(sub: SubscriptionState, now: number): boolean {
+/**
+ * Statuts d'attente : le client peut rétablir l'abonnement (paiement régularisé, authentification terminée,
+ * reprise) sans que l'échéance de la période change. Relus chez Stripe au plus toutes les `PENDING_RESYNC_MS`
+ * pour qu'un événement de régularisation manqué ne laisse pas un client payant sur l'offre par défaut.
+ */
+export const PENDING_STATUSES: readonly string[] = ['past_due', 'incomplete', 'unpaid', 'paused'];
+export const PENDING_RESYNC_MS = 3600_000;
+
+/**
+ * État à relire chez Stripe (rapprochement) : abonnement non terminé dont la période est échue (dernier
+ * événement sans doute manqué), ou en attente d'une action du client et lu il y a plus d'une heure.
+ * Sans effet sur les droits : seule la relecture peut les changer.
+ */
+export function isStale(sub: SubscriptionState & { syncedAt?: number }, now: number): boolean {
   if (isTerminal(sub.status) || sub.endedAt !== null) return false;
-  return sub.currentPeriodEnd !== null && sub.currentPeriodEnd <= now;
+  if (sub.currentPeriodEnd !== null && sub.currentPeriodEnd <= now) return true;
+  return PENDING_STATUSES.includes(sub.status) && sub.syncedAt !== undefined && sub.syncedAt <= now - PENDING_RESYNC_MS;
 }
 
 const rank = (plan: string) => (isPlanId(plan) ? PLANS[plan as PlanId].rank : -1);

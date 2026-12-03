@@ -13,7 +13,7 @@
  */
 
 import type { Sql } from '../db/client';
-import { isTerminal, type SubscriptionState } from './policy';
+import { PENDING_RESYNC_MS, PENDING_STATUSES, isStale, isTerminal, type SubscriptionState } from './policy';
 
 export interface BillingCustomer {
   userId: string;
@@ -62,7 +62,7 @@ export interface BillingStore {
   applySync(input: SyncInput): Promise<void>;
   recordEvent(event: WebhookEventRecord): Promise<EventClaim>;
   finishEvent(eventId: string, outcome: EventOutcome, errorCode?: string): Promise<void>;
-  /** Clients dont un abonnement non terminal a dépassé sa période (événement manqué) */
+  /** Clients dont un abonnement est à relire (`isStale` : période échue, ou attente d'une action du client) */
   staleCustomers(now: number, livemode: boolean, limit: number): Promise<BillingCustomer[]>;
   /** Tous les clients d'un mode, par page (rapprochement complet) */
   customers(livemode: boolean, limit: number, afterUserId?: string): Promise<BillingCustomer[]>;
@@ -174,7 +174,9 @@ export function postgresBillingStore(sql: Sql): BillingStore {
         select distinct c.user_id, c.stripe_customer_id, c.livemode
           from tessera.billing_subscriptions s join tessera.billing_customers c on c.stripe_customer_id = s.stripe_customer_id
          where s.livemode = ${livemode} and s.status not in ('canceled', 'incomplete_expired') and s.ended_at is null
-           and s.current_period_end is not null and s.current_period_end <= ${new Date(now)}
+           and ((s.current_period_end is not null and s.current_period_end <= ${new Date(now)})
+             or (s.status in ${sql([...PENDING_STATUSES])} and s.synced_at <= ${new Date(now - PENDING_RESYNC_MS)}))
+         order by c.user_id
          limit ${limit}`;
       return rows.map(toCustomer);
     },
@@ -279,9 +281,7 @@ export function memoryBillingStore() {
     },
     async staleCustomers(now, livemode, limit) {
       check();
-      const ids = new Set([...subscriptions.values()]
-        .filter(s => s.livemode === livemode && !isTerminal(s.status) && s.endedAt === null && s.currentPeriodEnd !== null && s.currentPeriodEnd <= now)
-        .map(s => s.stripeCustomerId));
+      const ids = new Set([...subscriptions.values()].filter(s => s.livemode === livemode && isStale(s, now)).map(s => s.stripeCustomerId));
       return customers.filter(c => ids.has(c.stripeCustomerId)).slice(0, limit);
     },
     async customers(livemode, limit, afterUserId) {

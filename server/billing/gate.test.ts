@@ -13,7 +13,7 @@ import type { BillingConfig } from '../config';
 import { createFixtureData } from '../entitlements/fixtures.testutil';
 import { DATA_RIGHTS, type DataRight } from '../entitlements/plans';
 import { createEntitlementService } from '../entitlements/service';
-import { memoryUsageStore } from '../entitlements/usage';
+import { memoryUsageStore, periodsAt } from '../entitlements/usage';
 import { AiQuota, createPrivateServer } from '../privateServer';
 import { billingAwareUsageStore } from './entitlements';
 import { MONTH_MS, startFakeStripe, type FakeStripe, type FakeSubscription } from './fakeStripe.testutil';
@@ -42,7 +42,11 @@ interface Gate {
 const gates: Gate[] = [];
 afterEach(async () => { await Promise.all(gates.splice(0).map(g => g.close())); });
 
-async function startGate(opts: { billing?: boolean; dataRights?: readonly DataRight[] } = {}): Promise<Gate> {
+/** Statut de compte imposé par un test (suspension d'un compte abonné) */
+const statusOverride = new Map<string, 'active' | 'pending' | 'suspended'>();
+afterEach(() => statusOverride.clear());
+
+async function startGate(opts: { billing?: boolean; dataRights?: readonly DataRight[]; globalAiDailyCap?: number } = {}): Promise<Gate> {
   const clock = { now: T0 };
   const usage = memoryUsageStore();
   const store = memoryBillingStore();
@@ -52,13 +56,14 @@ async function startGate(opts: { billing?: boolean; dataRights?: readonly DataRi
   const identify = async (req: IncomingMessage): Promise<AccountIdentity | null> => {
     const who = String(req.headers['x-test-user'] ?? '') as Who;
     if (!ids[who]) return null;
-    const status = who === 'pending' ? 'pending' : who === 'suspended' ? 'suspended' : 'active';
+    const status = statusOverride.get(ids[who]) ?? (who === 'pending' ? 'pending' : who === 'suspended' ? 'suspended' : 'active');
     return { provider: 'supabase', userId: ids[who], sessionId: randomUUID(), email: `${who}@exemple.invalid`, displayName: `Scout ${who}`, status, owner: who === 'owner', appAccess: status === 'active' };
   };
   const accounts = { identify, handle: async (_req: IncomingMessage, res: ServerResponse) => { res.statusCode = 404; res.end('{"error":"Introuvable."}'); return true; }, clearCookies: () => {} } as unknown as AccountService;
   // Cache des droits à sa durée réelle (30 s) : seul `invalidate`, appelé après chaque synchronisation, le rafraîchit
   const entitlements = createEntitlementService({
     store: stripe ? billingAwareUsageStore(usage, store, { livemode: false, now: () => clock.now }) : usage, dataDir, now: () => clock.now, log: () => {}, dataRights: opts.dataRights ?? DATA_RIGHTS,
+    ...(opts.globalAiDailyCap !== undefined ? { globalAiDailyCap: opts.globalAiDailyCap } : {}),
   });
   const config: BillingConfig = { mode: 'test', secretKey: SECRET_KEY, webhookSecret: WEBHOOK_SECRET, prices: { pro: PRICE }, publicOrigin: ORIGIN, testAccounts: [ids.alice, ids.bob, ids.owner, ids.pending, ids.suspended] };
   const billing = stripe ? createBillingService({
@@ -343,6 +348,113 @@ describe('droits de données non confirmés (réglage par défaut du serveur)', 
     expect(players.rows.every(r => r[market] === null)).toBe(true);
     const session = (await get(g, 'alice', '/api/auth/session')).json as { entitlements: { pending: string[] } };
     expect(session.entitlements.pending).toEqual(['recruitment.use', 'market.values']);
+  });
+});
+
+describe('quotas IA et changements de facturation', () => {
+  const aiCall = (g: Gate, who: Who) => post(g, who, '/api/scout-report', { body: JSON.stringify({ player: 'Joueur Fictif' }) });
+  const day = periodsAt(T0).day.key;
+  const month = periodsAt(T0).month.key;
+  const used = (g: Gate, who: Who, period: string) => g.usage.counters.get(`${ids[who]}|ai.requests|${period}`) ?? 0;
+
+  it('Pro par abonnement : 20 analyses par jour, puis 429 ; résiliation : Free aussitôt ; réabonnement le même jour : compteur conservé', async () => {
+    const g = await startGate();
+    expect((await aiCall(g, 'alice')).status).toBe(403);
+    const sub = await subscribe(g, 'alice');
+    const codes: number[] = [];
+    for (let i = 0; i < 21; i++) codes.push((await aiCall(g, 'alice')).status);
+    expect(codes.slice(0, 20).every(c => c === 200)).toBe(true);
+    expect(codes[20]).toBe(429);
+    expect(used(g, 'alice', day)).toBe(20);
+    expect(used(g, 'alice', month)).toBe(20);
+
+    // Résiliation immédiate : l'offre Free s'applique dès la requête suivante (cache des droits invalidé)
+    g.clock.now += 60_000;
+    g.stripe!.update(sub.id, { status: 'canceled', endedAt: g.clock.now });
+    await webhook(g, g.stripe!.subscriptionEvent('customer.subscription.deleted', sub));
+    const denied = await aiCall(g, 'alice');
+    expect(denied.status).toBe(403);
+    expect(denied.json).toMatchObject({ code: 'plan_required' });
+    expect(used(g, 'alice', day)).toBe(20);
+
+    // Nouvel abonnement le même jour : l'usage déjà compté reste compté
+    await subscribe(g, 'alice');
+    expect(await planOf(g, 'alice')).toBe('pro');
+    expect((await aiCall(g, 'alice')).status).toBe(429);
+    expect(used(g, 'alice', day)).toBe(20);
+    // Le compte voisin n'est pas touché
+    expect(used(g, 'bob', day)).toBe(0);
+  });
+
+  it('limite mensuelle de 200 tenue malgré un abonnement neuf', async () => {
+    const g = await startGate();
+    g.usage.counters.set(`${ids.alice}|ai.requests|${month}`, 199);
+    await subscribe(g, 'alice');
+    expect((await aiCall(g, 'alice')).status).toBe(200);
+    expect((await aiCall(g, 'alice')).status).toBe(429);
+    expect(used(g, 'alice', month)).toBe(200);
+  });
+
+  it('demandes simultanées d\'un abonné : exactement 20 acceptées', async () => {
+    const g = await startGate();
+    await subscribe(g, 'alice');
+    const results = await Promise.all(Array.from({ length: 40 }, () => aiCall(g, 'alice')));
+    expect(results.filter(r => r.status === 200)).toHaveLength(20);
+    expect(results.filter(r => r.status === 429)).toHaveLength(20);
+    expect(used(g, 'alice', day)).toBe(20);
+  });
+
+  it('plafond quotidien global des clients : tenu pour les abonnés', async () => {
+    const g = await startGate({ globalAiDailyCap: 3 });
+    await subscribe(g, 'alice');
+    await subscribe(g, 'bob');
+    const codes = [];
+    for (const who of ['alice', 'bob', 'alice', 'bob', 'alice'] as Who[]) codes.push((await aiCall(g, who)).status);
+    expect(codes).toEqual([200, 200, 200, 429, 429]);
+    // Le propriétaire n'est pas compté dans le plafond des clients
+    expect((await aiCall(g, 'owner')).status).toBe(200);
+  });
+
+  it('paiement de renouvellement refusé, délai écoulé : Free, IA refusée sans attendre d\'événement', async () => {
+    const g = await startGate();
+    const sub = await subscribe(g, 'alice');
+    g.clock.now = T0 + MONTH_MS + 3600_000;
+    g.stripe!.update(sub.id, { status: 'past_due', periodStart: T0 + MONTH_MS, periodEnd: T0 + 2 * MONTH_MS });
+    await webhook(g, g.stripe!.invoiceEvent('invoice.payment_failed', sub));
+    expect((await aiCall(g, 'alice')).status).toBe(200);
+    g.clock.now = T0 + MONTH_MS + 3 * 24 * 3600_000 + 60_000;
+    expect(await planOf(g, 'alice')).toBe('free');
+    expect((await aiCall(g, 'alice')).status).toBe(403);
+  });
+});
+
+describe('compte suspendu ayant un abonnement actif', () => {
+  it('l\'abonnement n\'ouvre pas l\'application ; état et portail restent joignables pour résilier', async () => {
+    const g = await startGate();
+    await subscribe(g, 'alice');
+    expect((await get(g, 'alice', OLD_SEASON)).status).toBe(200);
+    statusOverride.set(ids.alice, 'suspended');
+    expect((await get(g, 'alice', OLD_SEASON)).status).toBe(403);
+    expect((await get(g, 'alice', '/data/index.json')).status).toBe(403);
+    expect((await post(g, 'alice', '/api/scout-report', { body: '{}' })).status).toBe(403);
+    expect((await post(g, 'alice', '/api/billing/checkout')).status).toBe(403);
+    expect((await post(g, 'alice', '/api/billing/sync')).status).toBe(403);
+    expect((await get(g, 'alice', '/api/billing/status')).json).toMatchObject({ available: false, canCheckout: false, canManage: true, subscription: { status: 'active' } });
+    expect((await post(g, 'alice', '/api/billing/portal')).status).toBe(200);
+  });
+});
+
+describe('facturation désactivée avec des lignes déjà synchronisées', () => {
+  it('les abonnements enregistrés ne sont pas lus : l\'offre vient de l\'outil d\'administration seulement', async () => {
+    const g = await startGate({ billing: false });
+    g.store.customerRows.push({ userId: ids.alice, stripeCustomerId: 'cus_fictifDesactive', livemode: false });
+    g.store.subscriptionRows.set('sub_fictifDesactive', {
+      id: 'sub_fictifDesactive', userId: ids.alice, stripeCustomerId: 'cus_fictifDesactive', livemode: false, status: 'active', plan: 'pro', priceId: PRICE,
+      currentPeriodStart: T0, currentPeriodEnd: T0 + MONTH_MS, cancelAtPeriodEnd: false, cancelAt: null, canceledAt: null, endedAt: null, trialEnd: null, stripeCreatedAt: T0, syncedAt: T0,
+    });
+    expect(await planOf(g, 'alice')).toBe('free');
+    expect((await post(g, 'alice', '/api/scout-report', { body: '{}' })).status).toBe(403);
+    expect((await get(g, 'alice', '/api/billing/status')).json).toEqual({ enabled: false });
   });
 });
 

@@ -334,7 +334,7 @@ export const AccountProfile: React.FC = () => {
             ))}
           </>}
         </dl>
-        {!me.owner && <BillingSection plan={plan} onChanged={() => { void accountPlan().then(setPlan); }} />}
+        <BillingSection plan={plan} onChanged={() => { void accountPlan().then(setPlan); }} />
         {status === 'pending' && <Notice kind="info">Votre compte est créé. L'accès aux données football est ouvert après validation par l'équipe.</Notice>}
         {status === 'suspended' && <Notice kind="error">Ce compte est suspendu : l'accès à l'application est fermé.</Notice>}
         {status === 'active' && me.mode === 'supabase_test' && <Notice kind="info">Comptes en phase d'essai : l'application reste accessible par la connexion habituelle.</Notice>}
