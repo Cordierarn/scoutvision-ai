@@ -7,6 +7,8 @@
  *   node dist-server/admin.js pending <uuid>                retour « en attente »
  *   node dist-server/admin.js grant-owner <uuid> --by <nom> [--note <texte>]
  *   node dist-server/admin.js revoke-owner <uuid>
+ *   node dist-server/admin.js plan <uuid> <free|pro> --by <nom> [--until <AAAA-MM-JJ>] [--note <texte>]
+ *   node dist-server/admin.js plan-clear <uuid>             retour à l'offre par défaut
  *
  * Sur Heroku : `heroku run node dist-server/admin.js …`. Tout ce qui donne des droits se désigne par l'uuid du
  * compte Supabase Auth (lu avec `show`), jamais par un e-mail ou un nom. Un seul propriétaire au plus.
@@ -16,8 +18,13 @@
 import { loadSaasConfig } from '../config';
 import { createDatabase, describeDbError, type Sql } from '../db/client';
 import { AdminError, type AdminUser, adminFindUser, adminGrantOwner, adminRevokeOwner, adminSetStatus } from './store';
+import { type AdminPlan, adminClearPlan, adminPlanOf, adminSetPlan } from '../entitlements/admin';
 
-const USAGE = 'Usage : admin.js show <e-mail|uuid> | activate <uuid> | suspend <uuid> | pending <uuid> | grant-owner <uuid> --by <nom> [--note <texte>] | revoke-owner <uuid>';
+const USAGE = 'Usage : admin.js show <e-mail|uuid> | activate <uuid> | suspend <uuid> | pending <uuid> | grant-owner <uuid> --by <nom> [--note <texte>] | revoke-owner <uuid> | plan <uuid> <free|pro> --by <nom> [--until <AAAA-MM-JJ>] [--note <texte>] | plan-clear <uuid>';
+
+const describePlan = (p: AdminPlan) => `offre ${p.label}${p.assigned
+  ? ` (attribuée : ${p.assigned.plan}, source ${p.assigned.source}, ${p.assigned.validUntil ? `jusqu'au ${p.assigned.validUntil.slice(0, 10)}` : 'sans échéance'}, par ${p.assigned.assignedBy})`
+  : p.effective === 'owner' ? ' (hors offres)' : ' (par défaut, aucune attribution)'}  analyses IA : ${p.usage.day} aujourd'hui, ${p.usage.month} ce mois-ci`;
 
 const describe = (u: AdminUser) => `${u.id}  ${u.email}  adresse ${u.emailConfirmed ? 'confirmée' : 'NON confirmée'}  statut ${u.status ?? 'sans profil'}${u.owner ? '  PROPRIÉTAIRE' : ''}  créé ${u.createdAt.slice(0, 10)}`;
 
@@ -35,8 +42,22 @@ export async function runAdmin(sql: Sql, args: string[], log: (m: string) => voi
       case 'show': {
         const user = await adminFindUser(sql, target);
         log(user ? describe(user) : 'Compte introuvable.');
+        if (user) log(`  ${describePlan(await adminPlanOf(sql, user.id))}`);
         return user ? 0 : 1;
       }
+      case 'plan': {
+        const plan = args[2];
+        const by = option(args, '--by');
+        if (!plan || plan.startsWith('--')) { log(USAGE); return 2; }
+        if (!by) { log('--by <nom> obligatoire (qui attribue l\'offre).'); return 2; }
+        const until = option(args, '--until');
+        const note = option(args, '--note');
+        log(`Offre attribuée : ${describePlan(await adminSetPlan(sql, target, plan, { by, ...(until ? { until } : {}), ...(note ? { note } : {}) }))}`);
+        return 0;
+      }
+      case 'plan-clear':
+        log(await adminClearPlan(sql, target) ? 'Attribution retirée : offre par défaut.' : 'Ce compte n\'avait pas d\'attribution.');
+        return 0;
       case 'activate':
       case 'suspend':
       case 'pending': {
