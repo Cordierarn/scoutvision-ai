@@ -24,6 +24,7 @@ an authenticated session ([deployment](deployment.md)).
 | `public/data/forecast.json` | upcoming matches with 1-N-2 probabilities and expected xG (PitchAPI `forecast` report) |
 | `public/data/lab/` | Laboratory results, written by `scripts/prepare_lab.py` (see [laboratory.md](laboratory.md)) |
 | `public/data/lab/tpvi/` | Tessera Player Value Index, owner-only: `index.json`, one file per season, `validation.json`, written by `scripts/prepare_tpvi.py` (see [player-value-index.md](player-value-index.md)) |
+| `public/data/lab/tpvi-hybrid/` | Hybrid index research, owner-only: `research.json` (provider-rating audit, comparison of the hybrid candidates with the index, goalkeeper study, decision), aggregates only, written on demand by `scripts/prepare_tpvi_hybrid.py`; not produced by the scheduled workflow |
 
 ## Seasons
 

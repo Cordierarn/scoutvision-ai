@@ -52,7 +52,8 @@ them to that workflow, before `publish-data`) to keep these indicators current.
 `.github/workflows/update-data.yml` runs every Monday and Friday at 10:30 UTC
 (after the PitchApi-big-5 update at 08:00) and on demand (*Actions* > *Run workflow*).
 It runs `scripts/prepare_data.py`, `scripts/prepare_lab.py` and `scripts/prepare_tpvi.py` (owner-only
-player value index; a failure of this last step does not block the publication) and uploads `scoutvision-data.tar.gz` to the
+player value index; a failure of this last step does not block the publication; the hybrid research of
+`scripts/prepare_tpvi_hybrid.py` is run on demand only and is not part of the workflow) and uploads `scoutvision-data.tar.gz` to the
 **private** release `scoutvision-data` of PitchApi-big-5. Nothing is committed
 to this public repo, and no artifact or cache holds the data.
 
