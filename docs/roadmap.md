@@ -18,7 +18,7 @@
 | Pronostics : Simulateur de saison, Modèle vs marché, Méthode & fiabilité | Gelé | [forecast-research](forecast-research.md) |
 | Pronostics : Matchs à venir (suggestions), Suivi des paris, Mon test | **En cours** (Labo paris) | [betting-lab](betting-lab.md) |
 | Rapports de scouting | V1 livrée ; direction artistique du PDF en pause | [ai-reports](ai-reports.md#scouting-dossiers-local-v1) |
-| Comptes clients (Supabase Auth) | Livrés derrière `TESSERA_AUTH_MODE` ; production en `legacy` jusqu'à l'activation validée | [authentication](authentication.md) |
+| Comptes clients (Supabase Auth) | Livrés derrière `TESSERA_AUTH_MODE` ; production en `supabase_test` (validation des comptes, aucun accès aux données) ; liens des modèles d'e-mail par défaut pris en charge (PKCE côté serveur) | [authentication](authentication.md) |
 | Laboratoire | Stand-by | [laboratory](laboratory.md) |
 | Liste de suivi | Stand-by | — |
 | Identité visuelle « Tessera » | Stand-by (essai jamais fusionné, conservé dans l'historique du tag `archive/claude/pensive-bardeen-m1ytw6`, commit 0a744e4) | — |
@@ -52,6 +52,7 @@ décision de suite après re-mesure. Re-mesure faite : Ancien moteur et Explorat
 | 2026-12-02 | Inscription : compte « en attente » sans accès aux données ; activation et propriétaire par l'outil d'administration, par uuid seulement, un seul propriétaire | Une inscription n'ouvre jamais les données football ni les fonctions privées |
 | 2026-12-02 | Laboratoire réservé au propriétaire, comme Pronostics et le Labo paris, pour tout autre rôle (compte pro historique compris) | Décision produit : fonctions internes non commercialisées |
 | 2026-12-02 | Stockage local du navigateur séparé par compte (`services/userStorage.ts`) ; le propriétaire historique garde ses clés, copie unique pour son compte Supabase | Pas de partage de données entre comptes d'un même navigateur, sans perte de données |
+| 2026-12-03 | Phase 3.3 : liens des modèles d'e-mail par défaut de Supabase en flux PKCE, vérificateur gardé (chiffré, usage unique) par le serveur dans `tessera.auth_flows` ; flux implicite refusé (jetons dans le fragment de l'URL) ; liens `token_hash` toujours acceptés | Aucun jeton lisible par le navigateur sans modèle d'e-mail personnalisé ; limite acceptée : lien de récupération à ouvrir dans les 5 minutes |
 
 ## Idées reportées
 
