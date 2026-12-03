@@ -174,7 +174,7 @@ const App: React.FC = () => {
           onSelectPlayer={handleSelectPlayer}
           onNavigate={handleNavigate}
         />
-      ) : <PlanLockedView label="Recrutement" />)}
+      ) : <PlanLockedView label="Recrutement" feature="recruitment.use" />)}
 
       {view === ViewState.PROSPECTS && (
         <Prospects

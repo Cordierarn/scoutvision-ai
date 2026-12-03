@@ -417,9 +417,12 @@ export function createPrivateServer(opts: PrivateServerOptions) {
   /** Refus lié à l'offre : 403 avec un code stable, l'offre du compte et l'offre qui lèverait le refus */
   const planDenied = (res: ServerResponse, e: Entitlements, reason: DenyReason, feature: keyof typeof FEATURES | null) => {
     const target = upgradeTarget(e);
+    // Fonction retenue faute de droit de données confirmé : aucune offre ne l'ouvre, on ne propose pas de montée en gamme
+    const pending = !!feature && (e.pending as readonly string[]).includes(feature);
     return sendJson(res, 403, {
-      error: DENIAL[reason](e, feature ? FEATURES[feature].label : ''), code: reason === 'unknown_dataset' ? 'not_available' : 'plan_required',
-      ...(feature ? { feature } : {}), plan: e.plan, upgrade: target ? PLANS[target].label : null,
+      error: pending ? `« ${FEATURES[feature].label} » n'est pas disponible pour le moment.` : DENIAL[reason](e, feature ? FEATURES[feature].label : ''),
+      code: pending || reason === 'unknown_dataset' ? 'not_available' : 'plan_required',
+      ...(feature ? { feature } : {}), plan: e.plan, upgrade: !pending && target ? PLANS[target].label : null,
     });
   };
 

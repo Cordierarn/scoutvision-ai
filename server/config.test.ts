@@ -164,7 +164,7 @@ describe('mode d\'authentification (TESSERA_AUTH_MODE)', () => {
 
 describe('offres (TESSERA_ENTITLEMENTS)', () => {
   it('non appliquées par défaut ; aucune variable requise', () => {
-    expect(loadSaasConfig({}).entitlements).toEqual({ mode: 'off' });
+    expect(loadSaasConfig({}).entitlements).toEqual({ mode: 'off', dataRights: [] });
     expect(loadSaasConfig({ TESSERA_ENTITLEMENTS: 'off' }).entitlements.mode).toBe('off');
   });
   it('valeur inconnue ou plafond illisible : refus de démarrer', () => {
@@ -173,8 +173,14 @@ describe('offres (TESSERA_ENTITLEMENTS)', () => {
     for (const cap of ['-1', 'beaucoup', '1.5', '12345678']) expect(() => loadSaasConfig({ TESSERA_AI_GLOBAL_DAILY_CAP: cap }), cap).toThrow(/TESSERA_AI_GLOBAL_DAILY_CAP/);
   });
   it('plafond global lu, zéro compris', () => {
-    expect(loadSaasConfig({ TESSERA_AI_GLOBAL_DAILY_CAP: '0' }).entitlements).toEqual({ mode: 'off', globalAiDailyCap: 0 });
+    expect(loadSaasConfig({ TESSERA_AI_GLOBAL_DAILY_CAP: '0' }).entitlements).toEqual({ mode: 'off', globalAiDailyCap: 0, dataRights: [] });
     expect(loadSaasConfig({ TESSERA_AI_GLOBAL_DAILY_CAP: '250' }).entitlements.globalAiDailyCap).toBe(250);
+  });
+  it('droits de données : aucun par défaut ; une valeur inconnue refuse le démarrage (ni ouverture ni fermeture silencieuse)', () => {
+    expect(loadSaasConfig({ TESSERA_ENTITLEMENTS: 'enforce' }).entitlements.dataRights).toEqual([]);
+    expect(loadSaasConfig({ TESSERA_DATA_RIGHTS: '' }).entitlements.dataRights).toEqual([]);
+    for (const ok of ['transfermarkt', ' Transfermarkt ', 'transfermarkt,transfermarkt', 'transfermarkt,']) expect(loadSaasConfig({ TESSERA_DATA_RIGHTS: ok }).entitlements.dataRights, ok).toEqual(['transfermarkt']);
+    for (const bad of ['all', '*', 'true', '1', 'transfermarkt,pitchapi', 'transfermarkt;x']) expect(() => loadSaasConfig({ TESSERA_DATA_RIGHTS: bad }), bad).toThrow(/TESSERA_DATA_RIGHTS invalide/);
   });
   it('enforce hors du mode supabase : démarrage maintenu, avertissement (un retour arrière de l\'authentification ne bloque jamais la release)', () => {
     const config = loadSaasConfig({ TESSERA_ENTITLEMENTS: 'enforce' });

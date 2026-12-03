@@ -11,6 +11,7 @@
     "auth:secret": "node scripts/auth_secret.mjs",
     "db:migrate": "npm run build && node dist-server/migrate.js",
     "verify:private": "node scripts/verify_private.mjs",
+    "verify:entitlements": "node scripts/verify_entitlements.mjs",
     "data:pull": "bash scripts/pull_data.sh",
     "data:prepare": "python3 scripts/prepare_data.py",
     "data:lab": "python3 scripts/prepare_lab.py",

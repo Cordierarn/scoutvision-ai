@@ -80,6 +80,7 @@ const entitlements = saas.entitlements.mode === 'enforce' && saas.auth.mode === 
   ? createEntitlementService({
     store: postgresUsageStore(database.sql), dataDir,
     ...(saas.entitlements.globalAiDailyCap !== undefined ? { globalAiDailyCap: saas.entitlements.globalAiDailyCap } : {}),
+    dataRights: saas.entitlements.dataRights,
   })
   : null;
 
@@ -120,7 +121,9 @@ server.requestTimeout = 120_000;
 server.listen(port, '0.0.0.0', () => {
   console.log(`ScoutVision en écoute sur le port ${port} (cookies ${secureCookies ? 'sécurisés' : 'non sécurisés'}, proxy ${trustProxy ? 'de confiance' : 'ignoré'}, compte pro ${auth?.pro ? 'configuré' : 'absent'}).`);
   console.log(`Authentification : mode ${saas.auth.mode}${saas.auth.mode !== 'legacy' ? `, inscription ${saas.auth.supabase?.signupOpen ? 'ouverte' : 'fermée'}` : ''}${auth ? '' : ', comptes historiques absents'}.`);
-  console.log(`Offres : ${entitlements ? 'appliquées aux comptes clients (enforce)' : 'non appliquées (off)'}.`);
+  console.log(`Offres : ${entitlements
+    ? `appliquées aux comptes clients (enforce) ; droits de données confirmés : ${saas.entitlements.dataRights.join(', ') || 'aucun (valeurs de marché, contrats et Recrutement retenus pour les comptes clients)'}`
+    : 'non appliquées (off)'}.`);
   if (!env.ANTHROPIC_API_KEY && !env.GEMINI_API_KEY) console.warn('ANTHROPIC_API_KEY et GEMINI_API_KEY absentes : les fonctions IA répondront « non configuré ».');
   else console.log(`Fonctions IA : ${env.ANTHROPIC_API_KEY ? `Claude (${env.CLAUDE_MODEL || 'claude-opus-5-5'})${env.GEMINI_API_KEY ? ', Gemini en secours' : ''}` : 'Gemini'}.`);
   console.log(`Environnement ${saas.environment}${saas.release ? `, version ${saas.release.slice(0, 12)}` : ''} ; base SaaS ${database ? `configurée (pool ${saas.database.status === 'configured' ? saas.database.config.poolMax : 0}, TLS ${saas.database.status === 'configured' ? saas.database.config.ssl : '-'}${saas.databaseRequired ? ', exigée' : ', facultative'})` : saas.database.status === 'misconfigured' ? 'mal configurée (désactivée)' : 'absente'} ; suivi des erreurs ${monitor.enabled ? 'actif' : 'inactif'}.`);

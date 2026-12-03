@@ -16,7 +16,7 @@
 
 import { createDatasetGate, type DatasetGate } from './datasets';
 import {
-  DEFAULT_GLOBAL_AI_DAILY_CAP, QUOTA_LABELS, type Entitlements, type PlanAssignment, type PublicEntitlements, type QuotaStatus,
+  DEFAULT_GLOBAL_AI_DAILY_CAP, QUOTA_LABELS, type DataRight, type Entitlements, type PlanAssignment, type PublicEntitlements, type QuotaStatus,
   publicSummary, resolveEntitlements,
 } from './plans';
 import { finite, periodsAt, type ReserveInput, type UsageStore } from './usage';
@@ -39,6 +39,8 @@ export interface EntitlementServiceOptions {
   dataDir: string;
   /** Plafond quotidien des appels IA de tous les comptes clients */
   globalAiDailyCap?: number;
+  /** Droits de données confirmés (TESSERA_DATA_RIGHTS) ; absent : aucun, les fonctions concernées restent retenues */
+  dataRights?: readonly DataRight[];
   /** Durée de garde d'une attribution (ms) ; 30 s par défaut */
   cacheMs?: number;
   now?: () => number;
@@ -56,6 +58,7 @@ export function createEntitlementService(opts: EntitlementServiceOptions) {
   async function resolve(subject: EntitlementSubject): Promise<Entitlements> {
     const t = now();
     if (subject.owner) return resolveEntitlements({ owner: true, assignment: null, now: t });
+    const rights = opts.dataRights ?? [];
     const cached = assignments.get(subject.userId);
     let assignment: PlanAssignment | null;
     if (cached && t - cached.at < cacheMs) assignment = cached.value;
@@ -64,7 +67,7 @@ export function createEntitlementService(opts: EntitlementServiceOptions) {
       if (assignments.size > 5000) assignments.clear();
       assignments.set(subject.userId, { at: t, value: assignment });
     }
-    return resolveEntitlements({ owner: false, assignment, now: t });
+    return resolveEntitlements({ owner: false, assignment, now: t, rights });
   }
 
   async function reserveAi(subject: EntitlementSubject, e: Entitlements): Promise<AiReservation> {

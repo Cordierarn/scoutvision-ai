@@ -5,7 +5,7 @@
 import React from 'react';
 import { Lock } from 'lucide-react';
 import { ACCOUNT_PATH } from '../../services/authService';
-import { currentEntitlements, lockedMessage, scopeSummary } from '../../services/entitlements';
+import { type CustomerFeatureId, currentEntitlements, lockedMessage, scopeSummary } from '../../services/entitlements';
 import { EmptyState } from './index';
 
 /** À la place d'un bouton : phrase complète pour les lecteurs d'écran et en infobulle, libellé court dès `sm` */
@@ -22,12 +22,12 @@ export const PlanLockNote: React.FC<{ label: string; className?: string }> = ({ 
 };
 
 /** À la place d'une vue entière */
-export const PlanLockedView: React.FC<{ label: string }> = ({ label }) => {
+export const PlanLockedView: React.FC<{ label: string; feature?: CustomerFeatureId }> = ({ label, feature }) => {
   const e = currentEntitlements();
   const scope = scopeSummary(e);
   return (
     <div className="flex-1 flex items-center justify-center p-6">
-      <EmptyState icon={Lock} title={lockedMessage(label, e)}>
+      <EmptyState icon={Lock} title={lockedMessage(label, e, feature)}>
         {e && <p>Votre offre : {e.label}{scope ? ` (${scope})` : ''}.</p>}
         <p className="mt-2"><a className="text-accent hover:underline" href={ACCOUNT_PATH}>Voir mon compte</a></p>
       </EmptyState>

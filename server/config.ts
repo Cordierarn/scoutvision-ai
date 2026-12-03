@@ -13,6 +13,8 @@
  * - suivi des erreurs facultatif : un DSN invalide le désactive avec un avertissement, sans arrêter le serveur.
  */
 
+import { DATA_RIGHTS, isDataRight, type DataRight } from './entitlements/plans';
+
 export type TesseraEnvironment = 'production' | 'staging' | 'development' | 'test';
 const ENVIRONMENTS: TesseraEnvironment[] = ['production', 'staging', 'development', 'test'];
 
@@ -81,6 +83,10 @@ export interface AuthSettings {
  * - enforce : droits de l'offre appliqués aux comptes clients Supabase (fichiers de données, appels IA, quotas
  *   persistants). Sans effet hors du mode d'authentification `supabase`. Le propriétaire n'est jamais restreint.
  * Retour arrière : TESSERA_ENTITLEMENTS=off (aucune donnée supprimée).
+ *
+ * Droits de données (TESSERA_DATA_RIGHTS, liste séparée par des virgules ; valeur connue : transfermarkt) : sources
+ * tierces dont le propriétaire du produit a confirmé le droit de redistribution commerciale. Absent : aucune ; les
+ * fonctions qui en dépendent (valeurs de marché, contrats, Recrutement) restent retenues pour tout compte client.
  */
 export type EntitlementsMode = 'off' | 'enforce';
 const ENTITLEMENTS_MODES: EntitlementsMode[] = ['off', 'enforce'];
@@ -89,6 +95,8 @@ export interface EntitlementSettings {
   mode: EntitlementsMode;
   /** Plafond quotidien des appels IA de tous les comptes clients (TESSERA_AI_GLOBAL_DAILY_CAP) ; absent : valeur du catalogue */
   globalAiDailyCap?: number;
+  /** Droits de données confirmés (TESSERA_DATA_RIGHTS) ; vide : aucun */
+  dataRights: DataRight[];
 }
 
 export interface SaasConfig {
@@ -269,7 +277,11 @@ export function parseEntitlementSettings(env: Env): EntitlementSettings {
   if (!ENTITLEMENTS_MODES.includes(raw as EntitlementsMode)) throw new ConfigError(`TESSERA_ENTITLEMENTS invalide (attendu : ${ENTITLEMENTS_MODES.join(', ')}).`);
   const cap = value(env, 'TESSERA_AI_GLOBAL_DAILY_CAP');
   if (cap !== undefined && !/^\d{1,7}$/.test(cap)) throw new ConfigError('TESSERA_AI_GLOBAL_DAILY_CAP invalide (entier positif ou nul attendu).');
-  return { mode: raw as EntitlementsMode, ...(cap !== undefined ? { globalAiDailyCap: Number(cap) } : {}) };
+  const dataRights = [...new Set((value(env, 'TESSERA_DATA_RIGHTS') ?? '').split(',').map(r => r.trim().toLowerCase()).filter(Boolean))];
+  const unknown = dataRights.filter(r => !isDataRight(r));
+  // Une faute de frappe ne doit ni ouvrir ni fermer en silence une source de données
+  if (unknown.length > 0) throw new ConfigError(`TESSERA_DATA_RIGHTS invalide (valeurs connues : ${DATA_RIGHTS.join(', ')}).`);
+  return { mode: raw as EntitlementsMode, ...(cap !== undefined ? { globalAiDailyCap: Number(cap) } : {}), dataRights: dataRights.filter(isDataRight) };
 }
 
 /**

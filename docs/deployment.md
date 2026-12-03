@@ -212,6 +212,7 @@ Never prefix any of these with `VITE_`: the build refuses it. All are read by th
 | `TESSERA_AUTH_MODE` | no | `legacy` (default), `supabase_test`, `supabase`; with `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `TESSERA_PUBLIC_ORIGIN`, `TESSERA_SIGNUP`: see [authentication](authentication.md#heroku-config-vars) |
 | `TESSERA_ENTITLEMENTS` | no | `off` (default: behaviour unchanged) or `enforce` (plans, data scope and AI quotas for Supabase customer accounts; needs `TESSERA_AUTH_MODE=supabase` and the database): see [entitlements](entitlements.md#rollout) |
 | `TESSERA_AI_GLOBAL_DAILY_CAP` | no | daily ceiling of customer AI calls when entitlements are enforced (default 500, `0` switches customer AI off) |
+| `TESSERA_DATA_RIGHTS` | no | confirmed data rights, comma-separated (known value: `transfermarkt`); empty by default, which withholds market values, contracts and Recruitment from customer accounts when entitlements are enforced: see [entitlements](entitlements.md#data-rights). Activation is checked with `npm run verify:entitlements` ([procedure](entitlements.md#activation-procedure)) |
 
 `NODE_ENV=production` and `PORT` are set by Heroku; the Node version comes from `engines.node`.
 

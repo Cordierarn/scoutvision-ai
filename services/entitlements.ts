@@ -30,6 +30,8 @@ export interface ClientEntitlements {
   data: { seasons: number | null; competitions: string[] | null };
   quotas: ClientQuota[] | null;
   upgrade: { eligible: boolean; plan: string | null; label: string | null };
+  /** Fonctions indisponibles pour le moment, quelle que soit l'offre */
+  pending: string[];
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -55,6 +57,7 @@ export function parseEntitlements(value: unknown): ClientEntitlements | null {
     },
     quotas,
     upgrade: { eligible: upgrade.eligible === true, plan: typeof upgrade.plan === 'string' ? upgrade.plan : null, label: typeof upgrade.label === 'string' ? upgrade.label : null },
+    pending: Array.isArray(value.pending) ? value.pending.filter((f): f is string => typeof f === 'string') : [],
   };
 }
 
@@ -67,9 +70,11 @@ export const currentEntitlements = (): ClientEntitlements | null => current;
 /** La fonction est-elle proposée à ce compte ? Sans droits remis : oui (le serveur reste seul juge). */
 export const can = (feature: CustomerFeatureId, e: ClientEntitlements | null = current): boolean => (e ? e.features[feature] === true : true);
 
-/** Phrase affichée à la place d'une fonction absente de l'offre */
-export function lockedMessage(featureLabel: string, e: ClientEntitlements | null = current): string {
+/** Phrase affichée à la place d'une fonction absente de l'offre (ou indisponible pour toutes les offres : `feature`) */
+export function lockedMessage(featureLabel: string, e: ClientEntitlements | null = current, feature?: CustomerFeatureId): string {
   if (!e) return `${featureLabel} : fonction indisponible pour ce compte.`;
+  // Aucune offre ne l'ouvre pour le moment : pas de renvoi vers une offre supérieure
+  if (feature && e.pending.includes(feature)) return `${featureLabel} : fonction indisponible pour le moment.`;
   return e.upgrade.label
     ? `${featureLabel} : fonction incluse dans l'offre ${e.upgrade.label}, absente de l'offre ${e.label}.`
     : `${featureLabel} : fonction absente de l'offre ${e.label}.`;
