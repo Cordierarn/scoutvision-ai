@@ -100,7 +100,8 @@ Browser ──HTTPS──► Heroku router ──► node dist-server/production
   archive. The token is a runtime variable: it never reaches the build, the browser or the logs.
 - Without a session: a page navigation gets `302 /login?next=…`; any other private request gets
   `401` and never the content. The login page is a separate bundle (`login.html`); its files are
-  read from the build manifest and are the only public assets.
+  read from the build manifest and are the only public assets (its script and stylesheet, the theme script
+  and the font files it declares).
 - `vite dev` and `vite preview` mount the same guard and always listen on `127.0.0.1` only: a
   development server exposes sources and a module channel by nature, so another device reaches
   ScoutVision through the production server (`npm run build && npm start`), never through Vite.
@@ -179,8 +180,8 @@ single-user app. All GET endpoints are read-only.
 
 ### Security headers
 
-`Content-Security-Policy` (`default-src 'self'`, scripts from the site only, Google Fonts,
-flag images from `flagcdn.com`, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`,
+`Content-Security-Policy` (`default-src 'self'`, scripts, styles and fonts from the site only (fonts are
+self-hosted, no third-party font host), flag images from `flagcdn.com`, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: same-origin`, `Permissions-Policy` (camera, microphone, geolocation, payment,
 USB off), `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy` and
 `Cross-Origin-Resource-Policy: same-origin`, `X-Robots-Tag: noindex, nofollow`, and
