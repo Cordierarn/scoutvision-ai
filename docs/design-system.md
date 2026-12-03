@@ -168,6 +168,69 @@ render inside `<main id="contenu">` and never draw their own global navigation.
 - **Text**: no shell label is below 12 px. **Motion**: colour transitions of 120 ms and a 180 ms drawer slide, both
   removed under `prefers-reduced-motion`.
 
+## Player database
+
+The player database (`components/PlayerList.tsx`, `components/players/`, engine in `utils/playerTable.ts`) is the
+reference for analytical tables. Its engine was extracted unchanged from the frozen page: search, filters, sort
+rules, column identifiers and the stored column preference (`scoutvision_db_columns`, `{version: 2, columns}`) are
+the same, so the same inputs give the same players and the same values.
+
+| Zone | Content |
+|---|---|
+| Page context | Title, season, number of players and competitions loaded, data scope of the plan when it is limited; saved filters, column picker, CSV export (or the plan note when the plan has no export) |
+| Search and filters | Search, position (with the number of players per position), advanced filters, result count (`N sur T joueurs`), announced to screen readers after a 600 ms pause |
+| Active filters | Always visible while any filter or search is active, each removable, one "Tout effacer" |
+| Table | Sticky header and sticky identity column; horizontal scroll stays inside the table |
+| Legend | What `Pxx` compares, what a dash means, how many rows are rendered |
+
+- **Identity column**: name (14 px), then nationality; below 640 px the club follows, since the club column is
+  further along the horizontal scroll. The club column carries the competition on a second line.
+- **Numbers**: right-aligned, tabular numerals, formats unchanged. A missing value is a dash named "donnée absente"
+  for assistive technology; it is never a zero, and an observed zero stays a zero.
+- **Sorting**: the state is on the header cell (`aria-sort`); the sort icon is always visible, copper on the sorted
+  column (interaction state, not performance). Percentile tiers keep the data tokens.
+- **Keyboard**: one tab stop for the whole table body. Up, Down, Page Up, Page Down, Home and End move between rows,
+  Enter or Space opens the player card, Tab then reaches the row's two actions.
+- **Filters below 640 px**: a bottom sheet in a native `<dialog>` (focus kept inside, Escape, inert background), with
+  a button that states the number of results.
+- **Text**: nothing in the page is below 12 px. Shared media fallbacks keep their size elsewhere
+  (`fallbackClassName` on `CountryFlag`).
+
+### Open-source patterns
+
+Every pattern below was reimplemented for Tessera on the existing primitives and tokens. No source code was copied
+and no dependency was added (no Radix, cmdk, vaul, nuqs or TanStack Table).
+
+| Repository (licence) | Original file | Tessera file | Kind | Adaptation |
+|---|---|---|---|---|
+| [sadmann7/tablecn](https://github.com/sadmann7/tablecn) (MIT) | `src/registry/bases/radix/components/data-table/data-table-view-options.tsx`, `src/registry/bases/radix/components/ui/faceted.tsx` | `components/players/ColumnPicker.tsx` | Reimplemented pattern | Searchable column list where focus stays in the search field (`aria-activedescendant`), options are `role="option"` with `aria-selected`, changes are announced. Added: metric families, selected count, explained maximum, reset to defaults, locked columns |
+| sadmann7/tablecn (MIT) | `data-table-filter-menu.tsx`, `data-table-toolbar.tsx` | `components/players/ActiveFilters.tsx` | Reimplemented pattern | Active filters as a named list of removable chips, reset shown only when something is active. Search is included as a chip |
+| sadmann7/tablecn (MIT) | `data-table.tsx`, `data-table-column-header.tsx`, `data-table-faceted-filter.tsx` | `components/PlayerList.tsx` | Reimplemented pattern | `aria-sort` on the header cell, always-visible sort icon, debounced screen-reader result count, option counts in the position filter |
+| [openstatusHQ/data-table-filters](https://github.com/openstatusHQ/data-table-filters) (MIT) | `packages/registry/src/components/data-table/data-table-filter-controls-drawer.tsx`, `data-table-reset-button.tsx`, `data-table-toolbar.tsx` | `components/players/FilterSheet.tsx`, `components/PlayerList.tsx` | Reimplemented pattern | Filter controls move to a drawer on small screens; built on the native `<dialog>` instead of vaul. "Filtered of total" result wording |
+| [Atongers/ScoutLens](https://github.com/Atongers/ScoutLens) (MIT) | `frontend/src/components/StatsBreakdownTable.tsx`, `frontend/src/utils/format.ts` | `components/players/PlayerRow.tsx`, legend in `components/PlayerList.tsx` | Reimplemented pattern | A missing value has its own named mark and a legend line, distinct from an observed zero; the percentile is a number with a legend, never colour alone. Presentation only: no calculation, dataset or threshold was taken |
+| [TanStack/table](https://github.com/TanStack/table) (MIT) | Virtualization guide, row models | `utils/playerTable.ts`, `components/players/PlayerRow.tsx` | Architectural inspiration | The engine is a pure function outside React; rows are memoised. The library itself was measured and not adopted (below) |
+
+`shadcn-ui/ui` (MIT) was read for its interaction contracts only; its components wrap Radix and cmdk, which
+Tessera does not need. `talal-atiq/scout-reports` has no licence file and nothing was taken from it.
+
+### Table engine decision
+
+Measured on the largest season loaded (16 382 rows), same rules in both engines, identical output order in the
+seven scenarios compared:
+
+| Recompute (median, ms) | Tessera engine | TanStack Table core 8.21 |
+|---|---|---|
+| Default sort (minutes) | 7.9 | 35.2 |
+| Sort by name (French collation) | 30.4 | 85.2 |
+| Search | 4.9 | 13.5 |
+| Position filter | 2.4 | 7.7 |
+| Position + search + range, sorted by rating | 4.2 | 13.2 |
+
+TanStack also builds a row model once per dataset (116 ms) and adds about 15 kB gzipped. The existing engine is
+kept. The table renders 100 rows, then 100 more at each scroll step; virtualization is not introduced: it would
+replace the native table layout (sticky header and sticky column) by absolutely positioned rows for a case, deep
+scrolling, that search and filters make rare.
+
 ## Shared primitives
 
 - **`Button`** (`components/ui/Button.tsx`): variants `primary`, `secondary`, `ghost`, `danger`; sizes `md` (32 px)

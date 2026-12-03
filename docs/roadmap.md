@@ -8,7 +8,7 @@
 | Module | État | Référence |
 |---|---|---|
 | Layout / navigation | Gelé | `.claude/skills/frontend-quality/SKILL.md` |
-| Base joueurs | Gelé | idem |
+| Base joueurs | Gelé (refonte de présentation 5C.3A livrée : mêmes résultats, mêmes valeurs) | idem ; [design-system](design-system.md#player-database) |
 | Fiche joueur | Gelé | idem |
 | Chasseur de pépites | Gelé | idem, [tactical-roles](tactical-roles.md) |
 | Comparaison | Gelé | idem |
@@ -22,7 +22,7 @@
 | Laboratoire | Stand-by | [laboratory](laboratory.md) |
 | Indice de valeur sportive (TPVI) | Recherche réservée au propriétaire : `tpvi-1.0.0` livré dans le pipeline, validé avec limites, **non relié au Recrutement**, dans aucune offre ; hybride avec la note du fournisseur étudié (`tpvi-hybrid-0.1.0`) et **non retenu** | [player-value-index](player-value-index.md) |
 | Liste de suivi | Stand-by | — |
-| Identité visuelle « Tessera » | Phases 5C.1 et 5C.2 livrées : jetons, polices, thèmes sombre et clair, primitives et couche de présentation des graphiques reliés à l'application ; coque de l'application (barre latérale réductible, en-tête, tiroir de navigation des petits écrans) au nom et au logo Tessera. Pages métier, connexion et compte inchangés : phases suivantes. (Un premier essai jamais fusionné reste dans l'historique du tag `archive/claude/pensive-bardeen-m1ytw6`, commit 0a744e4.) | [design-system](design-system.md), [brand](../brand/README.md) |
+| Identité visuelle « Tessera » | Phases 5C.1, 5C.2 et 5C.3A livrées : jetons, polices, thèmes sombre et clair, primitives et couche de présentation des graphiques reliés à l'application ; coque de l'application (barre latérale réductible, en-tête, tiroir de navigation des petits écrans) au nom et au logo Tessera. Base joueurs refaite (5C.3A). Autres pages métier, connexion et compte inchangés : phases suivantes. (Un premier essai jamais fusionné reste dans l'historique du tag `archive/claude/pensive-bardeen-m1ytw6`, commit 0a744e4.) | [design-system](design-system.md), [brand](../brand/README.md) |
 | Page « Labo marché » (expériences « battre le marché », `components/lab/MarketLabPage.tsx`, `scripts/prepare_market_lab.py`) | Stand-by (jamais fusionnée, conservée à la pointe du tag `archive/claude/pensive-bardeen-m1ytw6`) | [laboratory](laboratory.md) |
 
 Le Labo paris n'a pas encore suivi la méthode complète (audit, fermeture, gel) : c'est la prochaine étape
@@ -83,6 +83,10 @@ décision de suite après re-mesure. Re-mesure faite : Ancien moteur et Explorat
 | 2026-12-03 | Phase 5C.2 : une seule description de la navigation (`components/shell/navigation.ts`) pour la barre latérale, le tiroir et le fil d'Ariane. Groupes : Joueurs, Équipes, Rapports, Modèles (ce dernier, réservé au propriétaire, passe en dernier et disparaît entièrement pour tout autre rôle). Aucune route ajoutée ni retirée ; `viewAllowed` et le serveur restent seuls juges. | Les entrées communes gardent la même place quel que soit le rôle |
 | 2026-12-03 | Phase 5C.2 : nom et logo Tessera dans la coque, l'écran de chargement et le titre de l'onglet. Identifiants techniques inchangés (clés `scoutvision.` du stockage local, cookies, variables d'environnement, dépôt, domaine) ; pages de connexion et de compte inchangées. Bouton « Paramètres » retiré (il n'avait aucune action) ; pas de recherche globale affichée (elle n'existe pas). | Un contrôle affiché doit agir |
 | 2026-12-03 | Phase 5C.2 : l'en-tête affiche l'offre d'un compte client (lien vers le compte) et le bloc du compte affiche « Propriétaire » ou l'offre, toujours d'après la session vérifiée par le serveur. Le propriétaire n'est pas une offre : aucune offre affichée pour lui. Aucun libellé de la coque sous 12 px. | Aucun droit n'est déduit dans le navigateur |
+| 2026-12-03 | Phase 5C.3A : Base joueurs refaite en présentation seulement. Le moteur (recherche, filtres, tri, colonnes) est sorti tel quel dans `utils/playerTable.ts` ; clé, version et forme de la préférence de colonnes inchangées ; filtres enregistrés et liens de partage inchangés. Page en quatre zones : contexte (saison, effectif, périmètre de l'offre), recherche et filtres, filtres actifs toujours visibles, tableau avec légende. | Contrôle sur les données réelles (16 382 joueurs) : 15 scénarios de recherche, filtre et tri comparés avant / après, 5 600 cellules, aucun écart |
+| 2026-12-03 | Phase 5C.3A : motifs repris de dépôts ouverts (tablecn, data-table-filters, ScoutLens, tous MIT), réécrits sur les primitives de Tessera ; aucun code copié, aucune dépendance ajoutée. Provenance fichier par fichier dans [design-system](design-system.md#open-source-patterns). | Une provenance documentée par motif ; rien n'est repris d'un dépôt sans licence |
+| 2026-12-03 | Phase 5C.3A : TanStack Table mesuré et non retenu ; pas de virtualisation. Sur 16 382 lignes, le moteur existant recalcule en 2 à 30 ms contre 8 à 85 ms, à résultats identiques, sans les 15 ko (gzip) de la bibliothèque. Les lignes sont mémorisées : suivre un joueur ne redessine plus le tableau. | Une bibliothèque ne remplace pas un moteur qui fait mieux ; limite connue : après un long défilement (plus de 1 000 lignes rendues), une action sur une ligne reste lente (mise en page du tableau par le navigateur) |
+| 2026-12-03 | Phase 5C.3A : clavier et lecteurs d'écran. Un seul arrêt de tabulation pour le corps du tableau (flèches, Début, Fin, pages), au lieu de trois par ligne ; tri porté par `aria-sort` ; nombre de résultats annoncé après une pause ; donnée absente nommée, jamais un zéro ; filtres en feuille de bas d'écran sous 640 px ; aucun texte de la page sous 12 px. | 3 915 arrêts de tabulation après défilement avant, 18 après |
 | 2026-12-03 | TPVI : **pas prêt pour une intégration au Recrutement** ; plan technique documenté, rien d'activé | Droit de revente des dérivés PitchAPI non confirmé, prédiction faible après un changement de club (0,13), gardiens exclus, aucune date de naissance indépendante ; l'indice n'est jamais une valeur en euros et ne sert à calculer aucune indemnité |
 
 ## Idées reportées
@@ -100,4 +104,4 @@ décision de suite après re-mesure. Re-mesure faite : Ancien moteur et Explorat
 
 **Produit**
 - Reprise du Laboratoire et de la Liste de suivi avec la méthode complète.
-- Identité Tessera, suite : pages métier, en commençant par Base joueurs et Fiche joueur (phase 5C.3) ; pages de connexion et de compte ; taille minimale des libellés (12 px) hors de la coque ; palette du PDF ; libellés « ScoutVision » restants dans les pages (estimation, synthèse, méthode).
+- Identité Tessera, suite : pages métier, la Base joueurs étant faite (5C.3A), en continuant par la Fiche joueur (phase 5C.3B) ; pages de connexion et de compte ; taille minimale des libellés (12 px) hors de la coque ; palette du PDF ; libellés « ScoutVision » restants dans les pages (estimation, synthèse, méthode).

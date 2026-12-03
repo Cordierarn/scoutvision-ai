@@ -53,7 +53,7 @@ explicitement demandée. Liste à jour : [`.claude/skills/frontend-quality/SKILL
 
 | Dossier | Contenu |
 |---|---|
-| `App.tsx`, `components/`, `hooks/`, `utils/`, `services/` | App React ; `components/ui` = primitives partagées ; `components/brand` = logo Tessera ; `components/Layout.tsx` + `components/shell/` = coque (navigation, tiroir, en-tête) |
+| `App.tsx`, `components/`, `hooks/`, `utils/`, `services/` | App React ; `components/ui` = primitives partagées ; `components/brand` = logo Tessera ; `components/Layout.tsx` + `components/shell/` = coque (navigation, tiroir, en-tête) ; `components/PlayerList.tsx` + `components/players/` = Base joueurs, moteur dans `utils/playerTable.ts` |
 | `styles/`, `theme/` | Feuille de style et thème : couleurs, polices et graphiques tirés des jetons de `brand/` (aucune couleur écrite ici) ; thèmes sombre (défaut) et clair, `theme/boot.js` avant le premier rendu ; polices servies par l'application (`styles/fonts/`) ; [docs/design-system.md](docs/design-system.md) |
 | `server/` | Serveur privé (session, `/data`, `/cdn`, `/api/*`), fonctions IA (Claude en tête, Gemini en secours) ; `server/db/` accès à la base SaaS, `config.ts`, `readiness.ts`, `monitoring.ts` |
 | `db/migrations/` | Migrations SQL de la base SaaS (Supabase, schéma `tessera`), non destructives ; [docs/database.md](docs/database.md) |
