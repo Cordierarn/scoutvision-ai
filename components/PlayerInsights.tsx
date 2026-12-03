@@ -18,6 +18,7 @@ import { projectPlayer, roleAgeProfile } from '../utils/development';
 import { metricLabel, positionName } from '../utils/labels';
 import { MIN_NETWORK_MATCHES, MIN_RAPM_MINUTES, SMALL_SHOT_SAMPLE } from '../utils/sampleContext';
 import { Panel, PercentileValue, InfoTip, LoadError, SkeletonBlock } from './ui';
+import { currentEntitlements, lockedMessage } from '../services/entitlements';
 import { REFERENCE, INK, axisProps, gridProps, tooltipProps } from '../theme/charts';
 
 const signed = (v: number, digits = 2) => `${v > 0 ? '+' : ''}${v.toFixed(digits)}`;
@@ -33,14 +34,14 @@ const fr = (v: number, digits: number, withSign = false) =>
  */
 const Card: React.FC<{ icon: React.ReactNode; title: string; help?: string; children: React.ReactNode }> = ({ icon, title, help, children }) => (
   <div className="px-4 py-3 flex flex-col gap-1 min-w-0">
-    <div className="sv-label flex items-center gap-1.5">{icon}{title}{help && <InfoTip text={help} />}</div>
+    <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-ink-3">{icon}{title}{help && <InfoTip text={help} />}</div>
     {children}
   </div>
 );
 
 const Primary: React.FC<{ value: string; unit: string }> = ({ value, unit }) => (
   <div className="text-lg font-semibold text-ink num leading-tight">
-    {value} <span className="text-2xs text-ink-3 font-normal">{unit}</span>
+    {value} <span className="text-xs text-ink-3 font-normal">{unit}</span>
   </div>
 );
 
@@ -49,24 +50,27 @@ const Reading: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 const Context: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="text-2xs text-ink-3 leading-relaxed">{children}</div>
+  <div className="text-xs text-ink-3 leading-relaxed">{children}</div>
 );
 
 /** Fiabilité ou limite : toujours visible, en alerte quand elle est faible */
 const Limit: React.FC<{ weak?: boolean; children: React.ReactNode }> = ({ weak = false, children }) => (
-  <div className={`mt-0.5 pt-1.5 border-t border-line/70 text-2xs leading-relaxed ${weak ? 'text-warn' : 'text-ink-4'}`}>{children}</div>
+  <div className={`mt-0.5 pt-1.5 border-t border-line/70 text-xs leading-relaxed ${weak ? 'text-warn' : 'text-ink-3'}`}>{children}</div>
 );
 
 const Unavailable: React.FC<{ text: string }> = ({ text }) => (
-  <p className="text-xs text-ink-4 leading-relaxed">{text}</p>
+  <p className="text-xs text-ink-3 leading-relaxed">{text}</p>
 );
 
 const reliabilityLabel = (r: number) => (r >= 0.6 ? 'bonne' : r >= 0.4 ? 'moyenne' : 'faible');
 
 /**
  * Panneau « Impact & value »
+ * `valuation` faux (compte sans droit sur les données Transfermarkt, `market.values`) : la carte « Valeur et
+ * performance » dit que la fonction est indisponible au lieu de laisser croire à une donnée manquante. Le serveur
+ * remet déjà ces champs à null pour ce compte (server/entitlements/datasets.ts).
  */
-export const ImpactPanel: React.FC<{ player: PlayerData }> = ({ player }) => {
+export const ImpactPanel: React.FC<{ player: PlayerData; valuation?: boolean }> = ({ player, valuation: valuationAllowed = true }) => {
   const competition = dataLoader.getCompetition(player.Competition);
   const valuation = dataLoader.getCachedIndex()?.models?.valuation;
 
@@ -146,7 +150,9 @@ export const ImpactPanel: React.FC<{ player: PlayerData }> = ({ player }) => {
 
         <Card icon={<Coins className="w-3.5 h-3.5" />} title="Valeur et performance"
           help="Valeur estimée par le modèle statistique du pipeline (régression ridge sur le log de la valeur Transfermarkt : âge, minutes, rôle, compétition, note, percentiles du rôle, RAPM ; prédiction hors échantillon), rapportée à la valeur Transfermarkt actuelle. Un écart est un élément à examiner, pas un verdict sur le prix ou le joueur.">
-          {ratio !== null ? (
+          {!valuationAllowed ? (
+            <Unavailable text={lockedMessage('Valeur de marché et estimation', currentEntitlements(), 'market.values')} />
+          ) : ratio !== null ? (
             <>
               <Primary value={`${Math.round(ratio * 100)} %`} unit="estimation / valeur de marché" />
               <Reading>{ratio >= 1.5 ? 'Estimation statistique supérieure à la valeur marché' : ratio <= 0.67 ? 'Valeur marché supérieure à l\'estimation statistique' : 'Estimation statistique proche de la valeur marché'}</Reading>
@@ -225,7 +231,7 @@ export const DevelopmentPanel: React.FC<{ player: PlayerData; metrics: string[] 
 
           {projections.length > 0 && (
             <div className="mt-4">
-              <div className="sv-label mb-1.5 flex justify-between"><span>Saison prochaine attendue</span><span>actuel → projeté</span></div>
+              <div className="mb-1.5 flex justify-between text-xs font-semibold uppercase tracking-[0.06em] text-ink-3"><span>Saison prochaine attendue</span><span>actuel → projeté</span></div>
               <div className="space-y-0.5">
                 {projections.slice(0, 8).map(p => {
                   const diff = p.projected - p.current;
@@ -240,7 +246,7 @@ export const DevelopmentPanel: React.FC<{ player: PlayerData; metrics: string[] 
                   );
                 })}
               </div>
-              <p className="text-2xs text-ink-4 mt-2 leading-relaxed">
+              <p className="text-xs text-ink-3 mt-2 leading-relaxed">
                 Estimation statistique (retour vers la moyenne et effet de l'âge), pas un verdict sur le joueur : un percentile très élevé tend mécaniquement à baisser.
                 Calculé sur {curves.pairs.toLocaleString('fr-FR')} paires de saisons consécutives ; seuls les joueurs restés au-dessus du seuil de minutes sont observés.
               </p>
