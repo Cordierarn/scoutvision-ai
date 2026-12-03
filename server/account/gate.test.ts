@@ -15,6 +15,7 @@ import type { AuthMode } from '../config';
 import { createPrivateServer, requestOrigin, sameOriginRequest } from '../privateServer';
 import type { AuthBackend, AuthTokens } from './backend';
 import { createAccountService, storageNamespaceFor } from './service';
+import { createPkceFlowStore, memoryFlowTable, type PkceMaterial } from './pkceFlows';
 import type { AccountState, AccountStore } from './store';
 import { createTokenVerifier } from './tokens';
 
@@ -44,7 +45,30 @@ class World {
   activeSessions = new Set<string>();
   refreshTokens = new Map<string, { userId: string; sessionId: string }>();
   linkHashes = new Map<string, { userId: string; type: 'email' | 'recovery' }>();
-  calls = { refresh: 0, signUp: 0, signOut: [] as { scope: string }[], resend: 0, recover: 0, updatePassword: 0, state: 0 };
+  calls = { refresh: 0, signUp: 0, signOut: [] as { scope: string }[], resend: 0, recover: 0, updatePassword: 0, state: 0, exchange: 0 };
+  /** Comme Supabase en flux PKCE : dernier envoi par adresse (URL de retour et vérificateur attendu) */
+  lastMail = new Map<string, { redirectTo: string; verifier: string; kind: 'signup' | 'recovery' }>();
+  /** Codes d'autorisation émis par /verify (lien cliqué) : usage unique, flux expiré au bout de 5 minutes */
+  authCodes = new Map<string, { userId: string; verifier: string; kind: 'signup' | 'recovery'; expired: boolean }>();
+  flowTable = memoryFlowTable();
+  /** Envoi d'un lien PKCE : vérificateur créé « par le SDK » et rangé dans son stockage, URL de retour mémorisée */
+  pkceMail(email: string, redirectTo: string | undefined, kind: 'signup' | 'recovery'): PkceMaterial {
+    const verifier = randomBytes(32).toString('base64url');
+    const sdkFlowId = randomBytes(16).toString('hex');
+    this.lastMail.set(email, { redirectTo: redirectTo ?? '', verifier, kind });
+    return { sdkFlowId, entries: { [`tessera-flow-${sdkFlowId}-code-verifier`]: kind === 'recovery' ? `${verifier}/recovery` : verifier } };
+  }
+  /** Lien de l'e-mail ouvert : Supabase vérifie, confirme l'adresse (inscription) et redirige vers l'URL de retour avec ?code= */
+  clickLink(email: string, opts: { expired?: boolean } = {}): string {
+    const mail = this.lastMail.get(email)!;
+    const a = this.byEmail(email)!;
+    if (mail.kind === 'signup') a.emailConfirmed = true;
+    const code = randomUUID();
+    this.authCodes.set(code, { userId: a.id, verifier: mail.verifier, kind: mail.kind, expired: !!opts.expired });
+    const u = new URL(mail.redirectTo);
+    u.searchParams.set('code', code);
+    return `${u.pathname}${u.search}`;
+  }
   storeFails = false;
   expiredAccess = false;
   /** Adresses ayant reçu un e-mail récemment : comme Supabase Auth, un nouvel envoi est alors refusé (429) */
@@ -72,13 +96,14 @@ class World {
 
   backend(): AuthBackend {
     return {
-      signUp: async (email, password) => {
+      signUp: async (email, password, _name, redirectTo) => {
         this.calls.signUp++;
         const existing = this.byEmail(email);
+        const pkce = this.pkceMail(email, redirectTo, 'signup');
         if (!existing) { this.add({ email, password, emailConfirmed: false, status: 'pending' }); this.mail(email); }
         // Compte existant non confirmé : nouvel envoi, soumis au délai par adresse ; confirmé : réponse masquée
         else if (!existing.emailConfirmed) { const r = this.mail(email); if (!r.ok) return r; }
-        return { ok: true, value: { confirmationRequired: true } };
+        return { ok: true, value: { confirmationRequired: true, pkce } };
       },
       signIn: async (email, password) => {
         const a = this.byEmail(email);
@@ -96,8 +121,29 @@ class World {
         return { ok: true, value: await this.issue(s.userId, s.sessionId) };
       },
       signOut: async (_token, scope) => { this.calls.signOut.push({ scope }); if (scope !== 'others') this.activeSessions.clear(); return { ok: true, value: null }; },
-      resendConfirmation: async email => { this.calls.resend++; const a = this.byEmail(email); return a && !a.emailConfirmed ? this.mail(email) : { ok: true, value: null }; },
-      requestPasswordReset: async email => { this.calls.recover++; return this.byEmail(email) ? this.mail(email) : { ok: true, value: null }; },
+      resendConfirmation: async (email, redirectTo) => {
+        this.calls.resend++;
+        const pkce = this.pkceMail(email, redirectTo, 'signup');
+        const a = this.byEmail(email);
+        const r = a && !a.emailConfirmed ? this.mail(email) : { ok: true as const, value: null };
+        return r.ok ? { ok: true, value: { pkce } } : r;
+      },
+      requestPasswordReset: async (email, redirectTo) => {
+        this.calls.recover++;
+        const pkce = this.pkceMail(email, redirectTo, 'recovery');
+        const r = this.byEmail(email) ? this.mail(email) : { ok: true as const, value: null };
+        return r.ok ? { ok: true, value: { pkce } } : r;
+      },
+      exchangeCode: async (code, pkce) => {
+        this.calls.exchange++;
+        const c = this.authCodes.get(code);
+        if (!c) return { ok: false, code: 'link_invalid' };
+        this.authCodes.delete(code);                       // code à usage unique
+        const verifier = Object.values(pkce.entries)[0]?.split('/')[0];
+        if (verifier !== c.verifier) return { ok: false, code: 'link_invalid' };   // mauvais vérificateur (bad_code_verifier)
+        if (c.expired) return { ok: false, code: 'link_expired' };                  // flow_state_expired
+        return { ok: true, value: await this.issue(c.userId) };
+      },
       verifyEmailLink: async (hash, type) => {
         const link = this.linkHashes.get(hash);
         if (!link || link.type !== type) return { ok: false, code: 'link_invalid' };
@@ -135,6 +181,7 @@ async function startGate(mode: AuthMode, opts: { signupOpen?: boolean; stateCach
   const secureCookies = true;
   const accounts = mode === 'legacy' ? undefined : createAccountService({
     mode, backend: world.backend(), store: world.store(), verify: createTokenVerifier({ issuer: ISSUER, jwks: { keys: [publicJwk] } }),
+    flows: createPkceFlowStore(world.flowTable),
     secureCookies, trustProxy: false, signupOpen: !!opts.signupOpen, stateCacheMs: opts.stateCacheMs ?? 0, log: () => {},
     sameOrigin: req => sameOriginRequest(req, { trustProxy: false }), requestOrigin: req => requestOrigin(req, { trustProxy: false }),
   });
@@ -592,12 +639,12 @@ describe('parcours des comptes', () => {
     const c = client(gate);
     const res = await c.req('/auth/confirm?token_hash=hash-confirmation-fictif&type=email&next=https://evil.example/');
     expect(res.status).toBe(303);
-    expect(res.headers.get('location')).toBe('/compte?confirme=1');
+    expect(res.headers.get('location')).toBe('/compte?confirme=1#');
     expect(c.jar.cookies.has('__Host-tv_at')).toBe(true);
     expect(gate.world.accounts.get(a.id)!.emailConfirmed).toBe(true);
     // Lien à usage unique
     const again = await client(gate).req('/auth/confirm?token_hash=hash-confirmation-fictif&type=email');
-    expect(again.headers.get('location')).toBe('/compte/connexion?lien=invalide');
+    expect(again.headers.get('location')).toBe('/compte/connexion?lien=invalide#');
   });
 
   it.each([
@@ -609,7 +656,7 @@ describe('parcours des comptes', () => {
     const gate = await startGate('supabase');
     const res = await client(gate).req(url);
     expect(res.status).toBe(303);
-    expect(res.headers.get('location')).toBe('/compte/connexion?lien=invalide');
+    expect(res.headers.get('location')).toBe('/compte/connexion?lien=invalide#');
     expect(res.headers.getSetCookie()).toEqual([]);
   });
 
@@ -619,7 +666,7 @@ describe('parcours des comptes', () => {
     gate.world.linkHashes.set('hash-recuperation-fictif', { userId: a.id, type: 'recovery' });
     const c = client(gate);
     const res = await c.req('/auth/confirm?token_hash=hash-recuperation-fictif&type=recovery');
-    expect(res.headers.get('location')).toBe('/compte/nouveau-mot-de-passe');
+    expect(res.headers.get('location')).toBe('/compte/nouveau-mot-de-passe#');
     expect((await c.req('/api/account/password', { body: { password: 'court' } })).status).toBe(400);
     expect((await c.req('/api/account/password', { body: { password: 'Nouveau-mot2passe-fictif' } })).status).toBe(200);
     expect(gate.world.calls.updatePassword).toBe(1);
@@ -680,5 +727,161 @@ describe('protections transverses', () => {
     expect((await fetch(`${back.base}/data/forecast.json`, { headers: { Cookie: supabaseCookies } })).status).toBe(401);
     const legacyCookie = await legacyLogin(back);
     expect((await fetch(`${back.base}/data/forecast.json`, { headers: { Cookie: legacyCookie } })).status).toBe(200);
+  });
+});
+
+// ============================================
+// LIENS DES MODÈLES D'E-MAIL PAR DÉFAUT (FLUX PKCE)
+// ============================================
+
+describe('liens par défaut de Supabase (flux PKCE, vérificateur gardé par le serveur)', () => {
+  const signup = async (gate: Gate, email: string) => {
+    const res = await client(gate).req('/api/account/signup', { body: { email, password: PASSWORD } });
+    expect(res.status).toBe(202);
+  };
+
+  it('inscription : URL de retour avec un identifiant de flux aléatoire seulement ; vérificateur chiffré côté serveur, jamais renvoyé', async () => {
+    const gate = await startGate('supabase', { signupOpen: true });
+    const res = await client(gate).req('/api/account/signup', { body: { email: 'pkce@exemple.invalid', password: PASSWORD } });
+    const body = await res.text();
+    const mail = gate.world.lastMail.get('pkce@exemple.invalid')!;
+    expect(mail.redirectTo).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/auth\/confirm\?f=[A-Za-z0-9_-]{43}$/);
+    expect(body).not.toContain(mail.verifier);
+    const rows = [...gate.world.flowTable.rows.values()];
+    expect(rows).toHaveLength(1);
+    expect(rows[0].kind).toBe('signup');
+    expect(rows[0].payload).not.toContain(mail.verifier);
+    expect([...gate.world.flowTable.rows.keys()][0]).not.toBe(new URL(mail.redirectTo).searchParams.get('f'));
+  });
+
+  it('lien de confirmation valide : session posée en cookies HttpOnly, adresse confirmée, redirection fixe avec fragment vide', async () => {
+    const gate = await startGate('supabase', { signupOpen: true });
+    await signup(gate, 'pkce@exemple.invalid');
+    const callback = gate.world.clickLink('pkce@exemple.invalid');
+    const c = client(gate);
+    const res = await c.req(callback);
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe('/compte?confirme=1#');
+    expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+    for (const x of res.headers.getSetCookie()) expect(x).toMatch(/HttpOnly; SameSite=Lax; Max-Age=\d+; Secure$/);
+    expect(c.jar.cookies.has('__Host-tv_at')).toBe(true);
+    expect(gate.world.byEmail('pkce@exemple.invalid')!.emailConfirmed).toBe(true);
+    expect(await (await c.req('/api/account/me')).json()).toMatchObject({ authenticated: true, status: 'pending', appAccess: false });
+    expect(gate.world.flowTable.rows.size).toBe(0);
+  });
+
+  it('lien rejoué : refusé sans appel au service ; le code seul ne suffit pas', async () => {
+    const gate = await startGate('supabase', { signupOpen: true });
+    await signup(gate, 'pkce@exemple.invalid');
+    const callback = gate.world.clickLink('pkce@exemple.invalid');
+    expect((await client(gate).req(callback)).headers.get('location')).toBe('/compte?confirme=1#');
+    const replay = await client(gate).req(callback);
+    expect(replay.headers.get('location')).toBe('/compte/connexion?lien=utilise#');
+    expect(replay.headers.getSetCookie()).toEqual([]);
+    expect(gate.world.calls.exchange).toBe(1);
+  });
+
+  it.each([
+    ['identifiant de flux inconnu (bien formé)', (code: string) => `/auth/confirm?f=${'A'.repeat(43)}&code=${code}`, '/compte/connexion?lien=utilise#'],
+    ['identifiant de flux malformé', (code: string) => `/auth/confirm?f=court&code=${code}`, '/compte/connexion?lien=invalide#'],
+    ['code sans identifiant de flux', (code: string) => `/auth/confirm?code=${code}`, '/compte/connexion?lien=invalide#'],
+  ])('rappel forgé (%s) : refusé, aucun échange', async (_l, url, location) => {
+    const gate = await startGate('supabase', { signupOpen: true });
+    await signup(gate, 'pkce@exemple.invalid');
+    const code = new URL(`http://x${gate.world.clickLink('pkce@exemple.invalid')}`).searchParams.get('code')!;
+    const res = await client(gate).req(url(code));
+    expect(res.headers.get('location')).toBe(location);
+    expect(res.headers.getSetCookie()).toEqual([]);
+    expect(gate.world.calls.exchange).toBe(0);
+  });
+
+  it('code d\'un autre flux (identifiant valide, code étranger) : échange refusé par le vérificateur, flux consommé', async () => {
+    const gate = await startGate('supabase', { signupOpen: true });
+    await signup(gate, 'victime@exemple.invalid');
+    await signup(gate, 'attaquant@exemple.invalid');
+    const victim = new URL(`http://x${gate.world.clickLink('victime@exemple.invalid')}`);
+    const attacker = new URL(`http://x${gate.world.clickLink('attaquant@exemple.invalid')}`);
+    const res = await client(gate).req(`/auth/confirm?f=${victim.searchParams.get('f')}&code=${attacker.searchParams.get('code')}`);
+    expect(res.headers.get('location')).toBe('/compte/connexion?lien=invalide#');
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+
+  it('flux expiré chez Supabase (lien ouvert après 5 minutes) : adresse confirmée, pas de session, invitation à se connecter', async () => {
+    const gate = await startGate('supabase', { signupOpen: true });
+    await signup(gate, 'pkce@exemple.invalid');
+    const res = await client(gate).req(gate.world.clickLink('pkce@exemple.invalid', { expired: true }));
+    expect(res.headers.get('location')).toBe('/compte/connexion?confirme=1#');
+    expect(res.headers.getSetCookie()).toEqual([]);
+    expect(gate.world.byEmail('pkce@exemple.invalid')!.emailConfirmed).toBe(true);
+  });
+
+  it('nouvel envoi du lien : nouveau flux, l\'ancien lien ne sert plus', async () => {
+    const gate = await startGate('supabase', { signupOpen: true });
+    await signup(gate, 'pkce@exemple.invalid');
+    const first = gate.world.lastMail.get('pkce@exemple.invalid')!.redirectTo;
+    gate.world.recentMail.clear();
+    expect((await client(gate).req('/api/account/resend', { body: { email: 'pkce@exemple.invalid' } })).status).toBe(202);
+    expect(gate.world.lastMail.get('pkce@exemple.invalid')!.redirectTo).not.toBe(first);
+    const res = await client(gate).req(gate.world.clickLink('pkce@exemple.invalid'));
+    expect(res.headers.get('location')).toBe('/compte?confirme=1#');
+  });
+
+  it('récupération : lien → session → nouveau mot de passe ; autres sessions révoquées', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add();
+    const c = client(gate);
+    expect((await c.req('/api/account/recover', { body: { email: a.email } })).status).toBe(202);
+    expect([...gate.world.flowTable.rows.values()][0].kind).toBe('recovery');
+    const res = await c.req(gate.world.clickLink(a.email));
+    expect(res.headers.get('location')).toBe('/compte/nouveau-mot-de-passe#');
+    expect((await c.req('/api/account/password', { body: { password: 'Nouveau-mot2passe-fictif' } })).status).toBe(200);
+    expect(gate.world.calls.signOut).toEqual([{ scope: 'others' }]);
+  });
+
+  it('récupération expirée chez Supabase : vers « mot de passe oublié » avec message, aucune session', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add();
+    await client(gate).req('/api/account/recover', { body: { email: a.email } });
+    const res = await client(gate).req(gate.world.clickLink(a.email, { expired: true }));
+    expect(res.headers.get('location')).toBe('/compte/mot-de-passe-oublie?lien=expire#');
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+
+  it('erreur renvoyée par Supabase (lien déjà utilisé ou expiré) : flux retiré, message adapté, aucun échange', async () => {
+    const gate = await startGate('supabase');
+    const a = gate.world.add();
+    await client(gate).req('/api/account/recover', { body: { email: a.email } });
+    const f = new URL(gate.world.lastMail.get(a.email)!.redirectTo).searchParams.get('f');
+    const res = await client(gate).req(`/auth/confirm?f=${f}&error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid`);
+    expect(res.headers.get('location')).toBe('/compte/mot-de-passe-oublie?lien=expire#');
+    expect(gate.world.flowTable.rows.size).toBe(0);
+    expect(gate.world.calls.exchange).toBe(0);
+  });
+
+  it('pas de redirection ouverte : paramètres de destination ignorés ; arrivée sans paramètre (ancien lien à fragment) : fragment effacé', async () => {
+    const gate = await startGate('supabase', { signupOpen: true });
+    await signup(gate, 'pkce@exemple.invalid');
+    const callback = gate.world.clickLink('pkce@exemple.invalid');
+    const res = await client(gate).req(`${callback}&next=https://evil.example/&redirect_to=https://evil.example/`);
+    expect(res.headers.get('location')).toBe('/compte?confirme=1#');
+    const bare = await client(gate).req('/auth/confirm');
+    expect(bare.headers.get('location')).toBe('/compte/connexion?lien=invalide#');
+  });
+
+  it('mode supabase_test : un lien valide ouvre la session du compte, jamais l\'accès aux données', async () => {
+    const gate = await startGate('supabase_test');
+    const a = gate.world.add({ owner: true });
+    const c = client(gate);
+    await c.req('/api/account/recover', { body: { email: a.email } });
+    expect((await c.req(gate.world.clickLink(a.email))).headers.get('location')).toBe('/compte/nouveau-mot-de-passe#');
+    expect(await (await c.req('/api/account/me')).json()).toMatchObject({ authenticated: true, owner: true, appAccess: false });
+    for (const p of ['/data/players/2026-27.json', '/data/forecast.json', '/data/lab/experiments.json']) expect((await c.req(p)).status).toBe(401);
+  });
+
+  it('rappels limités par adresse IP (30 par 10 minutes)', async () => {
+    const gate = await startGate('supabase');
+    let last = '';
+    for (let i = 0; i < 31; i++) last = (await client(gate).req(`/auth/confirm?f=${'B'.repeat(43)}&code=code-forge-${i}`)).headers.get('location') ?? '';
+    expect(last).toBe('/compte/connexion?lien=indisponible#');
   });
 });
