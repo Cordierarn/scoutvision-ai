@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabase, type Database } from '../db/client';
 import { loadMigrations, migrate } from '../db/migrations';
 import { runAdmin } from './adminCli';
+import { createPkceFlowStore, newFlowId, postgresFlowTable } from './pkceFlows';
 import { AdminError, adminFindUser, adminGrantOwner, adminRevokeOwner, adminSetStatus, postgresAccountStore } from './store';
 
 const ADMIN_URL = process.env.TESSERA_TEST_DATABASE_URL;
@@ -183,6 +184,53 @@ describe.skipIf(!ADMIN_URL)('comptes sur un vrai Postgres', () => {
       expect(await runAdmin(db.sql, ['grant-owner', a.email, '--by', 'x'], log)).toBe(1);
       expect(await runAdmin(db.sql, ['activate', a.id], log)).toBe(0);
       expect(await runAdmin(db.sql, ['show', randomUUID()], log)).toBe(1);
+    });
+  });
+  describe('flux PKCE des liens d\'e-mail (migration 0003)', () => {
+    const material = { sdkFlowId: 'flux-sdk-fictif', entries: { 'tessera-flow-flux-sdk-fictif-code-verifier': 'verificateur-fictif-0123456789-abcdefghijklmnop' } };
+
+    it('table protégée : RLS active, rôles du navigateur sans droit', async () => {
+      const [t] = await db.sql<{ rls: boolean; anon_select: boolean; auth_select: boolean; auth_delete: boolean }[]>`
+        select (select relrowsecurity from pg_class where oid = 'tessera.auth_flows'::regclass) as rls,
+               has_table_privilege('anon', 'tessera.auth_flows', 'SELECT') as anon_select,
+               has_table_privilege('authenticated', 'tessera.auth_flows', 'SELECT') as auth_select,
+               has_table_privilege('authenticated', 'tessera.auth_flows', 'DELETE') as auth_delete`;
+      expect(t).toEqual({ rls: true, anon_select: false, auth_select: false, auth_delete: false });
+    });
+
+    it('enregistrement chiffré, lecture à usage unique, identifiant absent de la base', async () => {
+      const store = createPkceFlowStore(postgresFlowTable(db.sql));
+      const f = newFlowId();
+      await store.save(f, 'recovery', material, 3600_000);
+      const rows = await db.sql<{ id_hash: string; kind: string; payload: string }[]>`select id_hash, kind, payload from tessera.auth_flows`;
+      const row = rows.find(r => r.kind === 'recovery')!;
+      expect(row.id_hash).not.toBe(f);
+      expect(JSON.stringify(rows)).not.toContain('verificateur-fictif');
+      expect(JSON.stringify(rows)).not.toContain(f);
+      expect(await store.take(f)).toEqual({ kind: 'recovery', material, expired: false });
+      expect(await store.take(f)).toBeNull();
+    });
+
+    it('lectures concurrentes du même lien : une seule réussit', async () => {
+      const store = createPkceFlowStore(postgresFlowTable(db.sql));
+      const f = newFlowId();
+      await store.save(f, 'signup', material, 3600_000);
+      const results = await Promise.all([store.take(f), store.take(f), store.take(f)]);
+      expect(results.filter(Boolean)).toHaveLength(1);
+    });
+
+    it('expiration signalée, puis purge des flux expirés depuis plus d\'un jour', async () => {
+      let t = Date.UTC(2026, 0, 10, 12);
+      const store = createPkceFlowStore(postgresFlowTable(db.sql), () => t);
+      const old = newFlowId();
+      const late = newFlowId();
+      await store.save(old, 'signup', material, 60_000);
+      await store.save(late, 'signup', material, 60_000);
+      t += 2 * 60_000;
+      expect(await store.take(late)).toMatchObject({ expired: true });
+      t += 2 * 24 * 3600_000;
+      await store.save(newFlowId(), 'signup', material, 60_000);
+      expect(await store.take(old)).toBeNull();
     });
   });
 });
