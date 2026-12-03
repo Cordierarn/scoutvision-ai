@@ -54,10 +54,14 @@ Everything Tessera owns lives in the private schema **`tessera`**, never in `pub
 | `tessera.auth_flows` (id_hash PK, kind `signup`/`recovery`, payload, created_at, expires_at) | migration `0003` | pending email-link PKCE flows: verifier encrypted with a key derived from the link's flow id, row deleted on first use, expired rows purged after a day; RLS on, no policy (server-only access); see [authentication](authentication.md#email-links) |
 | `tessera.plan_assignments` (user_id PK → profiles, plan, source, valid_until, assigned_by, note, created_at, updated_at) | migration `0004` | commercial plan of an account, written by the administration tool only (later by billing); no row = default plan; RLS on, no policy; see [entitlements](entitlements.md) |
 | `tessera.usage_counters` (user_id → profiles, feature, period; used ≥ 0) and `tessera.usage_totals` (feature, period; used ≥ 0) | migration `0004` | persistent usage quotas (AI requests per account per day and month, and the global daily total), incremented atomically; RLS on, no policy |
+| `tessera.billing_customers` ((user_id → profiles **on delete restrict**, livemode) PK, stripe_customer_id unique) | migration `0005` | the Stripe customer of an account, per mode, written by the server only; RLS on, no policy; see [billing](billing.md#database) |
+| `tessera.billing_subscriptions` (stripe_subscription_id PK, (user_id, stripe_customer_id) → billing_customers, status, plan, price, period, cancellation, `synced_at`) | migration `0005` | last state read from Stripe; rights are derived from it at read time; RLS on, no policy |
+| `tessera.stripe_webhook_events` (event_id PK, type, livemode, status, attempts, customer, error code) | migration `0005` | idempotency of Stripe events; metadata only, never the payload; RLS on, no policy |
 
 **Business tables arrive with the features that use them.** Phase 3 added the application profile,
 keyed by the **Supabase Auth user id (`uuid`, referencing `auth.users`)**, and the owner mapping.
-Phase 4A added plan assignments and usage counters ([entitlements](entitlements.md)). Organisations,
+Phase 4A added plan assignments and usage counters ([entitlements](entitlements.md)); Phase 4B the
+billing copy of Stripe's state ([billing](billing.md)). No payment-card data is stored. Organisations,
 billing and saved work come later. There will never be a second password
 store: Supabase Auth owns identity. Tessera only **reads** `auth.users` and `auth.sessions`.
 

@@ -23,7 +23,9 @@ PitchAPI. Vue d'ensemble : [README](README.md). État des chantiers et décision
   rien. Toute règle modifiée incrémente `ENTITLEMENTS_VERSION`. Les fonctions du propriétaire ne figurent dans
   aucune offre. Une fonction qui dépend d'une source tierce (`rights` du catalogue) reste retenue pour tout
   compte client tant que `TESSERA_DATA_RIGHTS` ne déclare pas le droit confirmé : pouvoir remettre une donnée
-  n'est pas pouvoir la revendre.
+  n'est pas pouvoir la revendre. Facturation : Stripe en mode essai seulement, désactivée par défaut ; un
+  abonnement n'ouvre une offre que d'après l'état relu chez Stripe (jamais le contenu d'un événement, jamais
+  la requête du navigateur) ; toute règle de statut modifiée incrémente `BILLING_POLICY_VERSION`.
 - **Aucun score n'est un verdict.** Un résultat négatif est un résultat valide et reste documenté. Le marché
   de clôture est la référence des prévisions ; la validation est hors échantillon et point-in-time.
 - **Langue.** Interface, commits, PR et docs de travail en français ; nombres au format `fr-FR`.
@@ -56,6 +58,7 @@ explicitement demandée. Liste à jour : [`.claude/skills/frontend-quality/SKILL
 | `db/migrations/` | Migrations SQL de la base SaaS (Supabase, schéma `tessera`), non destructives ; [docs/database.md](docs/database.md) |
 | `server/account/` | Comptes clients Supabase Auth (cookies HttpOnly, vérification des jetons, propriétaire, outil d'administration), derrière `TESSERA_AUTH_MODE` ; [docs/authentication.md](docs/authentication.md) |
 | `server/entitlements/` | Offres et droits (catalogue `plans.ts`, fichiers `/data` selon l'offre, quotas IA en base), derrière `TESSERA_ENTITLEMENTS` ; le propriétaire n'est pas une offre ; [docs/entitlements.md](docs/entitlements.md) |
+| `server/billing/` | Facturation Stripe en mode essai seulement (souscription, portail, webhooks vérifiés, état relu chez Stripe, règle des statuts `policy.ts`), derrière `TESSERA_BILLING` (désactivée par défaut) ; seul `stripeGateway.ts` importe le SDK ; [docs/billing.md](docs/billing.md) |
 | `scripts/` | Pipeline Python : `prepare_data.py`, `models.py`, `lab.py`, `backtest/` (prévisions), `betting/` (Labo paris), `tpvi.py` + `plus_minus.py` + `prepare_tpvi.py` (indice de valeur sportive, réservé au propriétaire, sans donnée Transfermarkt ni WhoScored ; [docs/player-value-index.md](docs/player-value-index.md)), `tpvi_hybrid.py` + `prepare_tpvi_hybrid.py` (étude de l'hybride indice + note du fournisseur : rapport de recherche seulement, l'indice v1.0 n'y est jamais modifié), `tests/` (unittest) |
 | `docs/` | Méthodologie, modèles, déploiement, Labo paris |
 | `.github/workflows/` | Données (lundi et vendredi), cotes de recherche, cycle quotidien du Labo paris, `ci.yml` (audit npm de production, types, Vitest, build et unittest à chaque PR) ; `.github/dependabot.yml` : mises à jour npm et Actions groupées |
@@ -73,7 +76,7 @@ npm run research:tpvi-hybrid   # étude de l'hybride indice + note du fournisseu
 npm run build              # client + serveur SSR ; supprimer dist/ et dist-server/ ensuite
 npm run verify:entitlements -- https://<instance> --expect <off|free|pro|owner>   # contrôle d'une instance avec un compte (identifiants sur l'entrée standard)
 npm run db:migrate         # migrations sur DATABASE_URL (base locale ou de test, jamais la production à la main)
-node dist-server/admin.js show <e-mail|uuid>   # comptes : activate / suspend / grant-owner <uuid> --by <nom> ; offres : plan <uuid> <free|pro> --by <nom>, plan-clear <uuid> (heroku run en production)
+node dist-server/admin.js show <e-mail|uuid>   # comptes : activate / suspend / grant-owner <uuid> --by <nom> ; offres : plan <uuid> <free|pro> --by <nom>, plan-clear <uuid> ; facturation : billing / billing-sync / billing-unlink <uuid>, billing-reconcile <stale|all>, billing-check stripe (heroku run en production)
 ```
 
 ## Livraison
