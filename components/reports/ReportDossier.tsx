@@ -20,7 +20,7 @@ import { positionName } from '../../utils/labels';
 import { CompetitionBadge, PlayerAvatar } from '../Media';
 import { Delta, EmptyState, InfoTip, LoadError, PercentileRow, PercentileValue, PolarTick, Stat } from '../ui';
 import { useElementWidth } from '../Pitch';
-import { BRAND, INK } from '../../theme/charts';
+import { REFERENCE, INK } from '../../theme/charts';
 import { ObservationForm } from './ObservationForm';
 import { Note, STATUS_META, SectionBlock, StatusChip, TYPE_LABELS, fmtDate, fmtDateTime } from './shared';
 import { PdfMode } from '../../utils/scoutReportPdf';
@@ -78,7 +78,7 @@ const SnapshotRadar: React.FC<{ data: { label: string; value: number }[] }> = ({
         <RadarChart width={width} height={240} data={data} cx="50%" cy="50%" outerRadius={compact ? '48%' : width < 340 ? '52%' : '62%'} margin={{ top: 18, right: 30, bottom: 18, left: 30 }}>
           <PolarGrid stroke={INK.grid} />
           <PolarAngleAxis dataKey="label" tick={(tickProps: object) => <PolarTick {...(tickProps as React.ComponentProps<typeof PolarTick>)} format={radarAxisLabel} {...(compact ? { maxChars: 11, maxLines: 3 } : {})} />} />
-          <Radar dataKey="value" stroke={BRAND} fill={BRAND} fillOpacity={0.2} isAnimationActive={false} />
+          <Radar dataKey="value" stroke={REFERENCE} fill={REFERENCE} fillOpacity={0.2} isAnimationActive={false} />
         </RadarChart>
       )}
     </div>
@@ -289,7 +289,7 @@ export const ReportDossier: React.FC<ReportDossierProps> = ({
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3 pt-3 border-t border-line">
           <div>
-            <p className="sv-label text-accent mb-1">Forces statistiques</p>
+            <p className="sv-label text-pos mb-1">Forces statistiques</p>
             {strengths.length ? strengths.map(m => <PercentileRow key={m.metric} label={<>{m.metric}{m.lessIsPreferable && <span className="text-ink-4"> (inv.)</span>}</>} value={String(m.value).replace('.', ',')} percentile={m.percentile} />)
               : <p className="text-xs text-ink-4">Aucune métrique au 75e percentile ou plus.</p>}
           </div>
@@ -442,7 +442,7 @@ export const ReportDossier: React.FC<ReportDossierProps> = ({
                               <td className="py-1 text-ink-2 pr-2">{i.label}</td>
                               <td className="py-1 text-right num text-ink" title={RATING_LABELS[i.rating]}>{i.rating}/5</td>
                               <td className="py-1 text-right num text-ink-2">{i.percentile !== undefined ? <>{i.dataRating}/5 <span className="text-ink-4">(P{i.percentile})</span></> : <span className="text-ink-4">—</span>}</td>
-                              <td className={`py-1 text-right num font-semibold ${i.gap === undefined ? 'text-ink-4' : i.gap > 0 ? 'text-accent' : i.gap < 0 ? 'text-warn' : 'text-ink-3'}`}>{i.gap === undefined ? '—' : i.gap > 0 ? `+${i.gap}` : i.gap === 0 ? '=' : `−${Math.abs(i.gap)}`}</td>
+                              <td className={`py-1 text-right num font-semibold ${i.gap === undefined ? 'text-ink-4' : i.gap > 0 ? 'text-pos' : i.gap < 0 ? 'text-warn' : 'text-ink-3'}`}>{i.gap === undefined ? '—' : i.gap > 0 ? `+${i.gap}` : i.gap === 0 ? '=' : `−${Math.abs(i.gap)}`}</td>
                             </tr>
                           ))}
                         </tbody>

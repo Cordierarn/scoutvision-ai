@@ -456,7 +456,7 @@ const PlayerComparison: React.FC<PlayerComparisonProps> = ({ data, onSelectPlaye
         description="Jusqu'à 4 joueurs de la saison chargée, sur les percentiles du pipeline : profil, principales différences et détail par métrique."
         actions={players.length > 0 && (
           <button ref={metricsButtonRef} onClick={() => setShowMetricConfig(v => !v)} aria-expanded={showMetricConfig} aria-controls="comparison-metrics"
-            className={`sv-btn sv-btn-secondary ${showMetricConfig ? '!border-accent/60 !text-accent' : ''}`}>
+            className={`sv-btn sv-btn-secondary ${showMetricConfig ? '!border-accent/60 !text-accent-strong' : ''}`}>
             <Settings2 className="w-3.5 h-3.5" /> Métriques ({metrics.length})
           </button>
         )}

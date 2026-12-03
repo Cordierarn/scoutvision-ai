@@ -18,7 +18,7 @@ import { projectPlayer, roleAgeProfile } from '../utils/development';
 import { metricLabel, positionName } from '../utils/labels';
 import { MIN_NETWORK_MATCHES, MIN_RAPM_MINUTES, SMALL_SHOT_SAMPLE } from '../utils/sampleContext';
 import { Panel, PercentileValue, InfoTip, LoadError, SkeletonBlock } from './ui';
-import { BRAND, INK, axisProps, gridProps, tooltipProps } from '../theme/charts';
+import { REFERENCE, INK, axisProps, gridProps, tooltipProps } from '../theme/charts';
 
 const signed = (v: number, digits = 2) => `${v > 0 ? '+' : ''}${v.toFixed(digits)}`;
 
@@ -218,7 +218,7 @@ export const DevelopmentPanel: React.FC<{ player: PlayerData; metrics: string[] 
                   labelFormatter={a => `${a} ans`}
                   formatter={(v: number, _n, item) => [`${v > 0 ? '+' : ''}${v} pts (${item.payload.n} joueurs)`, 'Effet de l\'âge']}
                 />
-                <Line type="monotone" dataKey="effect" stroke={BRAND} strokeWidth={2} dot={{ r: 2.5, fill: BRAND, strokeWidth: 0 }} activeDot={{ r: 4, stroke: INK.surface, strokeWidth: 2 }} isAnimationActive={false} />
+                <Line type="monotone" dataKey="effect" stroke={REFERENCE} strokeWidth={2} dot={{ r: 2.5, fill: REFERENCE, strokeWidth: 0 }} activeDot={{ r: 4, stroke: INK.surface, strokeWidth: 2 }} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -234,7 +234,7 @@ export const DevelopmentPanel: React.FC<{ player: PlayerData; metrics: string[] 
                     <div key={p.metric} className="flex items-center gap-2 h-6 text-xs">
                       <span className="text-ink-2 flex-1 truncate" title={metricLabel(p.metric)}>{metricLabel(p.metric)}</span>
                       <span className="text-ink-3 num w-9 text-right">P{p.current}</span>
-                      <Icon className={`w-3.5 h-3.5 ${diff > 1 ? 'text-accent' : diff < -1 ? 'text-warn' : 'text-ink-4'}`} aria-label={diff > 1 ? 'hausse projetée' : diff < -1 ? 'baisse projetée' : 'variation faible'} />
+                      <Icon className={`w-3.5 h-3.5 ${diff > 1 ? 'text-pos' : diff < -1 ? 'text-warn' : 'text-ink-4'}`} aria-label={diff > 1 ? 'hausse projetée' : diff < -1 ? 'baisse projetée' : 'variation faible'} />
                       <PercentileValue value={p.projected} className="w-11 text-xs" />
                     </div>
                   );

@@ -106,7 +106,7 @@ const CandidateTable: React.FC<CandidateTableProps> = ({ candidates, selectedId,
                   <td className="pr-3 hidden sm:table-cell">
                     <span className="flex flex-wrap items-center gap-1 w-[4.5rem]">
                       {c.efficient && (
-                        <span className="text-accent" data-tip={`Efficient valeur-performance. ${EFFICIENT_TIP}`} data-tip-pos="left" role="img" aria-label="Efficient valeur-performance">
+                        <span className="text-series-1" data-tip={`Efficient valeur-performance. ${EFFICIENT_TIP}`} data-tip-pos="left" role="img" aria-label="Efficient valeur-performance">
                           <Scale className="w-3.5 h-3.5" aria-hidden />
                         </span>
                       )}

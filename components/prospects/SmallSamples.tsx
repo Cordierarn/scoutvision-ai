@@ -33,8 +33,8 @@ export const PercentileRange: React.FC<{ pct: number | null; low: number | null;
   return (
     <span className="inline-flex items-center gap-2" title={`Percentile estimé ${pct}, intervalle à 90 % : ${lo} – ${hi}`}>
       <span className="relative block w-20 h-1.5 rounded-sm bg-raised" aria-hidden>
-        <span className="absolute inset-y-0 rounded-sm bg-accent/30" style={{ left: `${lo}%`, width: `${Math.max(1, hi - lo)}%` }} />
-        <span className="absolute -top-0.5 h-2.5 w-0.5 bg-accent" style={{ left: `calc(${pct}% - 1px)` }} />
+        <span className="absolute inset-y-0 rounded-sm bg-series-1/30" style={{ left: `${lo}%`, width: `${Math.max(1, hi - lo)}%` }} />
+        <span className="absolute -top-0.5 h-2.5 w-0.5 bg-series-1" style={{ left: `calc(${pct}% - 1px)` }} />
       </span>
       <PercentileValue value={pct} className="text-xs" />
       <span className="text-2xs text-ink-4 num whitespace-nowrap">{lo}–{hi}</span>
@@ -105,7 +105,7 @@ export const SmallSamples: React.FC = () => {
           </select></div>
         <div className="min-w-0"><span className={label} id="ss-profile-label">Profil</span>
           <button type="button" onClick={() => setProfileOpen(o => !o)} aria-expanded={profileOpen} aria-controls="ss-profile" aria-describedby="ss-profile-label"
-            className={`sv-btn sv-btn-secondary h-8 ${profileCount > 0 ? '!border-accent/60 !text-accent' : ''}`}>
+            className={`sv-btn sv-btn-secondary h-8 ${profileCount > 0 ? '!border-accent/60 !text-accent-strong' : ''}`}>
             Compétition, club, pied, taille{profileCount > 0 && <span className="num"> ({profileCount})</span>}
             <ChevronDown className={`w-3.5 h-3.5 transition-transform ${profileOpen ? 'rotate-180' : ''}`} aria-hidden />
           </button></div>

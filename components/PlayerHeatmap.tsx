@@ -10,7 +10,8 @@ import { PlayerData, getPlayerSeason } from '../types';
 import { dataLoader } from '../services/dataLoader';
 import { useAsyncData } from '../hooks/useAsyncData';
 import { Panel, LoadError } from './ui';
-import { SEQUENTIAL } from '../theme/charts';
+import { chartValues } from '../theme/charts';
+import { useTheme } from '../hooks/useTheme';
 
 interface PlayerHeatmapProps {
   player: PlayerData;
@@ -20,22 +21,22 @@ interface PlayerHeatmapProps {
 const PITCH_W = 68;
 const PITCH_H = 105;
 
-// Rampe séquentielle à une teinte (cyan ScoutVision), du plus faible au plus fort.
-// Sur fond sombre l'intensité monte vers le clair ; une case vide reste transparente.
-const RAMP: readonly string[] = SEQUENTIAL;
+// Rampe séquentielle des jetons (une teinte, du plus faible au plus fort), en valeurs concrètes du thème courant :
+// un canvas 2D ne lit pas les variables CSS. Une case vide reste transparente.
+const LINE = 'rgb(var(--ts-color-text-tertiary-rgb) / 0.5)';
 
 const hexToRgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 
 /**
  * Couleur RGBA d'une intensité t (0-1)
  */
-function rampColor(t: number): string {
+function rampColor(ramp: readonly string[], t: number): string {
   if (t <= 0) return 'rgba(0,0,0,0)';
-  const pos = t * (RAMP.length - 1);
-  const i = Math.min(Math.floor(pos), RAMP.length - 2);
+  const pos = t * (ramp.length - 1);
+  const i = Math.min(Math.floor(pos), ramp.length - 2);
   const f = pos - i;
-  const a = hexToRgb(RAMP[i]);
-  const b = hexToRgb(RAMP[i + 1]);
+  const a = hexToRgb(ramp[i]);
+  const b = hexToRgb(ramp[i + 1]);
   const [r, g, bl] = a.map((v, k) => Math.round(v + (b[k] - v) * f));
   // L'opacité suit l'intensité : les zones peu fréquentées s'effacent dans le terrain
   return `rgba(${r},${g},${bl},${Math.min(0.95, 0.05 + 0.95 * t).toFixed(2)})`;
@@ -47,6 +48,8 @@ const CHANNELS = ['Couloir droit', 'Axe', 'Couloir gauche'];
 const PlayerHeatmap: React.FC<PlayerHeatmapProps> = ({ player }) => {
   const [hover, setHover] = useState<{ x: number; y: number; left: number; top: number } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { theme } = useTheme();
+  const ramp = chartValues(theme).sequential;
 
   // Carte du joueur (fichier de sa compétition, mis en cache) : chargement, échec ou carte absente
   // sont trois états distincts ; « absente » seulement après un chargement réussi
@@ -97,7 +100,7 @@ const PlayerHeatmap: React.FC<PlayerHeatmapProps> = ({ player }) => {
     data.grid.forEach((v, i) => {
       const x = i % cols;
       const y = Math.floor(i / cols);
-      sctx.fillStyle = rampColor(v / stats.max);
+      sctx.fillStyle = rampColor(ramp, v / stats.max);
       sctx.fillRect(rows - 1 - y, cols - 1 - x, 1, 1);
     });
 
@@ -108,7 +111,7 @@ const PlayerHeatmap: React.FC<PlayerHeatmapProps> = ({ player }) => {
     ctx.filter = `blur(${Math.round(canvas.width / 60)}px)`;
     ctx.drawImage(small, 0, 0, canvas.width, canvas.height);
     ctx.filter = 'none';
-  }, [heatmap, stats]);
+  }, [heatmap, stats, ramp]);
 
   const handleMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!heatmap) return;
@@ -176,11 +179,11 @@ const PlayerHeatmap: React.FC<PlayerHeatmapProps> = ({ player }) => {
             <canvas ref={canvasRef} width={340} height={525} className="absolute inset-0 w-full h-full" />
 
             {/* Lignes du terrain */}
-            <svg viewBox={`0 0 ${PITCH_W} ${PITCH_H}`} className="absolute inset-0 w-full h-full pointer-events-none" fill="none" stroke="rgba(148,163,184,0.45)" strokeWidth="0.35">
+            <svg viewBox={`0 0 ${PITCH_W} ${PITCH_H}`} className="absolute inset-0 w-full h-full pointer-events-none" fill="none" stroke={LINE} strokeWidth="0.35">
               <rect x="0.5" y="0.5" width={PITCH_W - 1} height={PITCH_H - 1} />
               <line x1="0.5" y1={PITCH_H / 2} x2={PITCH_W - 0.5} y2={PITCH_H / 2} />
               <circle cx={PITCH_W / 2} cy={PITCH_H / 2} r="9.15" />
-              <circle cx={PITCH_W / 2} cy={PITCH_H / 2} r="0.5" fill="rgba(148,163,184,0.45)" />
+              <circle cx={PITCH_W / 2} cy={PITCH_H / 2} r="0.5" fill={LINE} />
               {/* Surfaces de réparation et de but, en haut (but adverse) et en bas */}
               <rect x={(PITCH_W - 40.32) / 2} y="0.5" width="40.32" height="16.5" />
               <rect x={(PITCH_W - 18.32) / 2} y="0.5" width="18.32" height="5.5" />
@@ -227,7 +230,7 @@ const PlayerHeatmap: React.FC<PlayerHeatmapProps> = ({ player }) => {
             <span>Moins</span>
             <div
               className="flex-1 h-1.5 rounded-sm"
-              style={{ background: `linear-gradient(to right, ${[0.05, 0.25, 0.5, 0.75, 1].map(rampColor).join(', ')})` }}
+              style={{ background: `linear-gradient(to right, ${[0.05, 0.25, 0.5, 0.75, 1].map(t => rampColor(ramp, t)).join(', ')})` }}
             />
             <span>Plus d'actions</span>
           </div>
@@ -242,7 +245,7 @@ const PlayerHeatmap: React.FC<PlayerHeatmapProps> = ({ player }) => {
                   <div key={block.labels[i]} className="flex items-center gap-2 mb-1.5">
                     <span className="text-ink-3 flex-1 leading-snug">{block.labels[i].replace('Tiers ', '').replace('Couloir ', '')}</span>
                     <div className="w-12 h-1.5 bg-raised rounded-sm overflow-hidden shrink-0">
-                      <div className="h-full bg-accent-deep rounded-sm" style={{ width: `${pct(block.values[i])}%` }} />
+                      <div className="h-full bg-series-1 rounded-sm" style={{ width: `${pct(block.values[i])}%` }} />
                     </div>
                     <span className="text-ink font-mono w-8 text-right">{pct(block.values[i])}%</span>
                   </div>

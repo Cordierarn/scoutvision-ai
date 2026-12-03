@@ -4,6 +4,7 @@ import { displayName, logout, useAuth, viewAllowed } from '../services/authServi
 import { getWatchlist } from '../services/storageService';
 import { getSeasonLabel } from '../types';
 import { BrandMark } from './Media';
+import { ThemeToggle } from './ui/ThemeToggle';
 
 interface LayoutProps {
   children: ReactNode;
@@ -145,6 +146,7 @@ const Layout: React.FC<LayoutProps> = ({ children, onNavigate, currentView, glob
             <Settings className="w-4 h-4" />
             <span className="hidden lg:block">Paramètres</span>
           </button>
+          <ThemeToggle className="w-full flex items-center justify-center lg:justify-start gap-2.5 h-8 px-2 rounded-md text-[13px] text-ink-4 hover:text-ink-2 hover:bg-raised/60 transition-colors" />
           {/* Session privée : utilisateur et déconnexion (absents en mode local ouvert) */}
           {auth.user && !auth.open && (
             <div className="mt-1 pt-1 border-t border-line lg:flex lg:items-center lg:gap-2">

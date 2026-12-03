@@ -6,16 +6,17 @@ import React from 'react';
 import { CircleAlert, CircleCheck, CircleX, Ruler } from 'lucide-react';
 import { Verdict } from '../../services/labData';
 import { Panel as UIPanel, Skeleton } from '../ui';
+import { STATUS } from '../../theme/charts';
 
-// Couleurs des graphiques : identité ScoutVision (theme/charts), séries en ordre fixe,
+// Couleurs des graphiques : jetons Tessera (theme/charts), séries en ordre fixe,
 // gris de contexte pour la forme « emphase », paire divergente autour de la référence
 export { SERIES, CONTEXT, DIVERGING } from '../../theme/charts';
 // Palette de statut, réservée aux verdicts (toujours avec icône et libellé)
-const VERDICTS: Record<Verdict, { label: string; color: string; icon: React.ElementType; help: string }> = {
-  validated: { label: 'Validé', color: '#0ca30c', icon: CircleCheck, help: 'Effet net : intervalle de confiance qui exclut zéro, ou gain hors échantillon' },
-  partial: { label: 'Partiel', color: '#fab219', icon: CircleAlert, help: 'Signal réel mais faible, ou limité à une partie de la question' },
-  debunked: { label: 'Démenti', color: '#ec835a', icon: CircleX, help: 'Idée reçue démentie : effet nul ou non reproductible' },
-  measured: { label: 'Mesure', color: '#94a3b8', icon: Ruler, help: 'Mesure descriptive, sans hypothèse à trancher' },
+const VERDICTS: Record<Verdict, { label: string; color: string; tint: string; icon: React.ElementType; help: string }> = {
+  validated: { label: 'Validé', color: STATUS.good, tint: 'border-pos/40 bg-pos/10', icon: CircleCheck, help: 'Effet net : intervalle de confiance qui exclut zéro, ou gain hors échantillon' },
+  partial: { label: 'Partiel', color: STATUS.warning, tint: 'border-warn/40 bg-warn/10', icon: CircleAlert, help: 'Signal réel mais faible, ou limité à une partie de la question' },
+  debunked: { label: 'Démenti', color: STATUS.serious, tint: 'border-neg/40 bg-neg/10', icon: CircleX, help: 'Idée reçue démentie : effet nul ou non reproductible' },
+  measured: { label: 'Mesure', color: STATUS.neutral, tint: 'border-line-control bg-raised', icon: Ruler, help: 'Mesure descriptive, sans hypothèse à trancher' },
 };
 
 export const VERDICT_ORDER: Verdict[] = ['validated', 'partial', 'debunked', 'measured'];
@@ -26,8 +27,7 @@ export const VerdictBadge: React.FC<{ verdict: Verdict; size?: 'sm' | 'md' }> = 
   const Icon = v.icon;
   return (
     <span title={v.help}
-      className={`inline-flex items-center gap-1 rounded border whitespace-nowrap font-semibold text-ink ${size === 'md' ? 'h-6 px-2 text-xs' : 'h-5 px-1.5 text-2xs'}`}
-      style={{ borderColor: `${v.color}66`, backgroundColor: `${v.color}14` }}>
+      className={`inline-flex items-center gap-1 rounded border whitespace-nowrap font-semibold text-ink ${v.tint} ${size === 'md' ? 'h-6 px-2 text-xs' : 'h-5 px-1.5 text-2xs'}`}>
       <Icon className={size === 'md' ? 'w-3.5 h-3.5' : 'w-3 h-3'} style={{ color: v.color }} aria-hidden />
       {v.label}
     </span>

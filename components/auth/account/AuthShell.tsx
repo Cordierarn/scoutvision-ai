@@ -7,8 +7,8 @@ import { AlertCircle, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 
 const Mark: React.FC = () => (
   <svg viewBox="0 0 80 96" className="w-9 h-11" aria-hidden>
-    <polygon points="0,0 40,0 80,48 54,48 26,16 0,16" fill="#F8FAFC" />
-    <polygon points="80,96 40,96 0,48 26,48 54,80 80,80" fill="#00E5FF" />
+    <polygon points="0,0 40,0 80,48 54,48 26,16 0,16" className="fill-ink" />
+    <polygon points="80,96 40,96 0,48 26,48 54,80 80,80" className="fill-accent" />
   </svg>
 );
 

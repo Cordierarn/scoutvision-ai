@@ -5,6 +5,10 @@ import SessionGate from './components/auth/SessionGate';
 import { installSessionGuard } from './services/authService';
 import { installErrorReporting } from './services/errorReporting';
 import './styles/index.css';
+import { applyTheme, currentTheme } from './theme/theme';
+
+// Filet de sécurité : theme/boot.js a déjà posé le thème avant le premier rendu ; on le confirme ici
+applyTheme(currentTheme());
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

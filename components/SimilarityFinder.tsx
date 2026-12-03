@@ -29,7 +29,7 @@ import { PlayerAvatar, TeamLogo, CompetitionBadge, TeamLine } from './Media';
 import { PlayerSearch } from './PlayerSearch';
 import { prepareComparison } from './PlayerComparison';
 import { PageHeader, Panel, EmptyState, PolarTick, LegendItem, IndexBar, InfoTip } from './ui';
-import { BRAND, SERIES, polarGridProps } from '../theme/charts';
+import { REFERENCE, SERIES, polarGridProps } from '../theme/charts';
 import { adaptiveMinutes, progressLabel, seasonProgress } from '../utils/seasonProgress';
 import { FilterData, consumeSharedFilters } from '../utils/savedFilters';
 import { SavedFiltersMenu } from './filters/SavedFiltersMenu';
@@ -145,14 +145,14 @@ const PairRadar: React.FC<{ result: SimilarityResult; names: [string, string] }>
             <PolarGrid {...polarGridProps} />
             <PolarAngleAxis dataKey="subject" tick={(tp: object) => <PolarTick {...(tp as React.ComponentProps<typeof PolarTick>)} {...(compact ? { maxChars: 11, maxLines: 4 } : narrow ? { maxChars: 12, maxLines: 3 } : { maxLines: 3 })} />} />
             <PolarRadiusAxis angle={90} domain={[0, 100]} tickCount={5} tick={false} axisLine={false} />
-            <Radar name={names[0]} dataKey="ref" stroke={BRAND} strokeWidth={2} fill={BRAND} fillOpacity={0.12} dot={{ r: 2, fill: BRAND, strokeWidth: 0 }} isAnimationActive={false} />
+            <Radar name={names[0]} dataKey="ref" stroke={REFERENCE} strokeWidth={2} fill={REFERENCE} fillOpacity={0.12} dot={{ r: 2, fill: REFERENCE, strokeWidth: 0 }} isAnimationActive={false} />
             <Radar name={names[1]} dataKey="cand" stroke={CANDIDATE} strokeWidth={2} fill={CANDIDATE} fillOpacity={0.06} dot={{ r: 2, fill: CANDIDATE, strokeWidth: 0 }} isAnimationActive={false} />
             <Tooltip content={tooltip as never} cursor={false} />
           </RadarChart>
         </ResponsiveContainer>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1">
-        <LegendItem color={BRAND} shape="line">{names[0]}</LegendItem>
+        <LegendItem color={REFERENCE} shape="line">{names[0]}</LegendItem>
         <LegendItem color={CANDIDATE} shape="line">{names[1]}</LegendItem>
       </div>
       {axes.length < usable.length && <p className="text-2xs text-ink-3 mt-2">Radar limité à {axes.length} axes sur {usable.length} ; toutes les composantes sont dans « Pourquoi similaire ? ».</p>}
@@ -201,7 +201,7 @@ const CandidateDetail: React.FC<{ reference: PlayerData; result: SimilarityResul
             {LOWER_IS_BETTER.has(x.key) && <span className="text-2xs text-ink-3"> · moins = mieux</span>}
             <span className="block text-2xs text-ink-3 num" title="Valeurs brutes">{formatMetricValue(x.key, metricValue(reference, x.key))} ↔ {formatMetricValue(x.key, metricValue(c, x.key))}</span>
           </span>
-          <span className="shrink-0 inline-flex items-center gap-1.5 num text-xs font-semibold text-ink"><span className="w-1.5 h-1.5 rounded-sm shrink-0" style={{ backgroundColor: BRAND }} aria-hidden />P{Math.round(x.pRef as number)}<span className="text-ink-4 font-normal">↔</span><span className="w-1.5 h-1.5 rounded-sm shrink-0" style={{ backgroundColor: CANDIDATE }} aria-hidden />P{Math.round(x.pCandidate as number)}<span className="ml-1 text-2xs font-normal text-ink-3 w-8 text-right">Δ{Math.round(x.delta as number)}</span></span>
+          <span className="shrink-0 inline-flex items-center gap-1.5 num text-xs font-semibold text-ink"><span className="w-1.5 h-1.5 rounded-sm shrink-0" style={{ backgroundColor: REFERENCE }} aria-hidden />P{Math.round(x.pRef as number)}<span className="text-ink-4 font-normal">↔</span><span className="w-1.5 h-1.5 rounded-sm shrink-0" style={{ backgroundColor: CANDIDATE }} aria-hidden />P{Math.round(x.pCandidate as number)}<span className="ml-1 text-2xs font-normal text-ink-3 w-8 text-right">Δ{Math.round(x.delta as number)}</span></span>
         </li>
       ))}
     </ol>

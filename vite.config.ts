@@ -98,6 +98,32 @@ function publishLogo(): Plugin {
   };
 }
 
+/**
+ * Script de démarrage du thème (theme/boot.js, généré depuis les jetons) : script classique et bloquant, pour poser
+ * le thème avant le premier rendu sans script en ligne (interdit par la politique de sécurité). Vite ne regroupe que
+ * les modules et laisse cette balise telle quelle ; le fichier est donc déclaré dans chaque page par un lien
+ * `preload`, que Vite émet avec un nom haché et inscrit au manifeste de la page (il fait ainsi partie des fichiers
+ * publics de la page de connexion, comme son CSS et ses polices). Ici, la balise script reçoit la même adresse.
+ * En développement, les deux balises pointent déjà vers le fichier source.
+ */
+const THEME_BOOT = /theme[\\/]boot\.js$/;
+function themeBoot(): Plugin {
+  const SCRIPT = 'src="/theme/boot.js"';
+  return {
+    name: 'tessera-theme-boot',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        const href = /<link rel="preload" as="script" href="([^"]+)"/.exec(html)?.[1];
+        if (!href || href.startsWith('data:') || href === '/theme/boot.js') throw new Error(`${ctx.filename} : theme/boot.js n'a pas été émis comme fichier du build.`);
+        if (!html.includes(SCRIPT)) throw new Error(`${ctx.filename} : balise <script ${SCRIPT}> absente.`);
+        return html.replace(SCRIPT, `src="${href}"`);
+      },
+    },
+  };
+}
+
 export default defineConfig(({ mode, isSsrBuild }) => {
     // Variables lues par le serveur seulement : aucune n'est injectée dans le bundle.
     // Seules les variables préfixées VITE_ atteignent import.meta.env côté client.
@@ -119,7 +145,7 @@ export default defineConfig(({ mode, isSsrBuild }) => {
         proxy: { '/cdn': cdnProxy },
       },
       preview: { host },
-      plugins: [react(), ...(isSsrBuild ? [] : [denyPrivateModules(dataDir), privateServer(env, auth), publishLogo()])],
+      plugins: [react(), ...(isSsrBuild ? [] : [denyPrivateModules(dataDir), privateServer(env, auth), publishLogo(), themeBoot()])],
       publicDir: 'public',
       // Serveur : le serveur de production, le lanceur de migrations (phase de release) et l'outil d'administration des comptes
       build: isSsrBuild ? {
@@ -132,6 +158,8 @@ export default defineConfig(({ mode, isSsrBuild }) => {
         // Manifeste : le serveur y lit les fichiers publics de la page de connexion
         manifest: true,
         sourcemap: false,
+        // Le script de démarrage du thème reste un fichier (jamais une adresse data:, que la politique de sécurité refuse)
+        assetsInlineLimit: (file: string) => (THEME_BOOT.test(file) ? false : undefined),
         rollupOptions: {
           input: {
             main: path.resolve(__dirname, 'index.html'),

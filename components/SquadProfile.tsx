@@ -6,7 +6,7 @@
 
 import React from 'react';
 import { DimensionScore } from '../utils/recruitment';
-import { BRAND, DIVERGING } from '../theme/charts';
+import { DIVERGING } from '../theme/charts';
 import { LegendItem, Panel } from './ui';
 
 const ordinal = (v: number) => {
@@ -24,7 +24,7 @@ export const DivergingRow: React.FC<{ label: string; rank: number; detail: strin
         <div className="absolute -inset-y-0.5 left-1/2 w-px bg-ink-4" />
         <div
           className={`absolute inset-y-0 ${above ? 'left-1/2 rounded-r-sm' : 'right-1/2 rounded-l-sm'}`}
-          style={{ width: `${width}%`, backgroundColor: above ? BRAND : DIVERGING.below }}
+          style={{ width: `${width}%`, backgroundColor: above ? DIVERGING.above : DIVERGING.below }}
         />
       </div>
       <span className="text-xs text-ink-2 text-right num">{ordinal(rank)}</span>
@@ -44,7 +44,7 @@ export const SquadProfilePanel: React.FC<{ profile: DimensionScore[]; leagueName
     {profile.length > 0 ? (
       <>
         <div className="flex gap-4 mb-2.5">
-          <LegendItem color={BRAND} shape="bar">Au-dessus de la médiane</LegendItem>
+          <LegendItem color={DIVERGING.above} shape="bar">Au-dessus de la médiane</LegendItem>
           <LegendItem color={DIVERGING.below} shape="bar">En dessous</LegendItem>
         </div>
         <div className="space-y-2">

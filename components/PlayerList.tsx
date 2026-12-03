@@ -419,7 +419,7 @@ const PlayerList: React.FC<PlayerListProps> = ({ data, onSelectPlayer, selectedI
           <select
             value={positionFilter}
             onChange={(e) => setPositionFilter(e.target.value)}
-            className={`sv-select ${positionFilter !== 'All' ? '!border-accent/60 !text-accent' : ''}`}
+            className={`sv-select ${positionFilter !== 'All' ? '!border-accent/60 !text-accent-strong' : ''}`}
             aria-label="Poste"
           >
             {positions.map(p => <option key={p} value={p}>{p === 'All' ? 'Tous les postes' : positionName(p)}</option>)}
@@ -428,7 +428,7 @@ const PlayerList: React.FC<PlayerListProps> = ({ data, onSelectPlayer, selectedI
           <button
             onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
             aria-expanded={showAdvancedFilters}
-            className={`sv-btn sv-btn-secondary ${showAdvancedFilters || activeFilters.length + chips.length > 0 ? '!border-accent/60 !text-accent' : ''}`}
+            className={`sv-btn sv-btn-secondary ${showAdvancedFilters || activeFilters.length + chips.length > 0 ? '!border-accent/60 !text-accent-strong' : ''}`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             Filtres
@@ -447,7 +447,7 @@ const PlayerList: React.FC<PlayerListProps> = ({ data, onSelectPlayer, selectedI
               onClick={() => setShowColumns(!showColumns)}
               aria-expanded={showColumns}
               aria-haspopup="dialog"
-              className={`sv-btn sv-btn-secondary ${showColumns ? '!border-accent/60 !text-accent' : ''}`}
+              className={`sv-btn sv-btn-secondary ${showColumns ? '!border-accent/60 !text-accent-strong' : ''}`}
             >
               <Columns3 className="w-3.5 h-3.5" /> Colonnes
               <span className="text-2xs text-ink-4 num">{statColumns.length + contextColumns.length}</span>

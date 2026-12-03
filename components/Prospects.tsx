@@ -530,7 +530,7 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
         <span className="sv-label" id={`${uid}-profile-label`}>Profil</span>
         <button ref={profileBtnRef} type="button" onClick={() => setProfileOpen(o => !o)} aria-expanded={profileOpen} aria-controls={`${uid}-profile`}
           aria-describedby={`${uid}-profile-label`}
-          className={`sv-btn sv-btn-secondary sv-btn-sm ${profileCount > 0 ? '!border-accent/60 !text-accent' : ''}`}>
+          className={`sv-btn sv-btn-secondary sv-btn-sm ${profileCount > 0 ? '!border-accent/60 !text-accent-strong' : ''}`}>
           Compétition, club, pied, taille{profileCount > 0 && <span className="num"> ({profileCount})</span>}
           <ChevronDown className={`w-3.5 h-3.5 transition-transform ${profileOpen ? 'rotate-180' : ''}`} aria-hidden />
         </button>
@@ -573,7 +573,7 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
       <ArrowRight className="w-3 h-3 text-ink-4" aria-hidden />
       <span><span className="text-ink-2 font-semibold num">{f.profile.toLocaleString('fr-FR')}</span> après profil</span>
       <ArrowRight className="w-3 h-3 text-ink-4" aria-hidden />
-      <span><span className="text-accent font-semibold num">{f.eligible.toLocaleString('fr-FR')}</span> répondent aux critères du rôle</span>
+      <span><span className="text-ink font-semibold num">{f.eligible.toLocaleString('fr-FR')}</span> répondent aux critères du rôle</span>
       {(f.insufficientData > 0 || f.noMarketValue > 0) && <span className="text-ink-4" aria-hidden>·</span>}
       {f.insufficientData > 0 && (
         <span className="inline-flex items-center gap-1 text-ink-3">
@@ -743,7 +743,7 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
                               {breakdown.bonus > 0 && <> + bonus profil de milieu {breakdown.bonus}</>}
                               {breakdown.weightedScore !== undefined && breakdown.weightedScore + breakdown.bonus > 100 && ' (plafonné à 100)'}, arrondi
                             </td>
-                            <td className="text-right text-accent font-semibold num">{breakdown.total}</td>
+                            <td className="text-right text-ink font-semibold num">{breakdown.total}</td>
                           </tr>
                         </tfoot>
                       </table>

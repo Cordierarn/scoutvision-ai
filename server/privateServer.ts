@@ -129,9 +129,10 @@ const CDN_MAX_BYTES = 2 * 1024 * 1024;
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self'",
-  // Styles en ligne : attributs style de React et des graphiques ; feuilles Google Fonts
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
+  // Styles en ligne : attributs style de React et des graphiques. Polices servies par l'application (styles/fonts) :
+  // plus aucune origine tierce pour les styles ni les polices
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'",
   // Drapeaux publics (codes pays) : flagcdn.com
   "img-src 'self' data: blob: https://flagcdn.com",
   "connect-src 'self'",

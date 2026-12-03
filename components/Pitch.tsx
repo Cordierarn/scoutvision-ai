@@ -22,7 +22,8 @@ export function pitchPoint(x: number, y: number, orientation: PitchOrientation, 
     : { left: depth * 100, top: y * 100 };
 }
 
-const LINE = 'rgba(137,150,167,0.35)';
+// Tracé du terrain : encre discrète du thème, atténuée
+const LINE = 'rgb(var(--ts-color-text-tertiary-rgb) / 0.4)';
 
 /** Tracé du terrain (ou de sa moitié offensive), attaque vers le haut (vertical) ou la droite (horizontal) */
 export const PitchLines: React.FC<{ orientation: PitchOrientation; half?: boolean }> = ({ orientation, half = false }) => {
