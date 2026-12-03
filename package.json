@@ -15,6 +15,7 @@
     "data:pull": "bash scripts/pull_data.sh",
     "data:prepare": "python3 scripts/prepare_data.py",
     "data:lab": "python3 scripts/prepare_lab.py",
+    "data:tpvi": "python3 scripts/prepare_tpvi.py",
     "research:replay": "cd scripts && python3 -m backtest.build",
     "research:models": "cd scripts && python3 -m backtest.run_models --phase all",
     "research:seasons": "cd scripts && python3 -m backtest.season_replay && python3 -m backtest.export_replays",
