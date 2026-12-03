@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DATASET_RULES, FIELD_FEATURES, createDatasetGate, filterColumnar, withheldFields, withholdColumns, type DataDecision, type DatasetGate } from './datasets';
-import { CUSTOMER_FEATURE_IDS, FEATURES, resolveEntitlements, type Entitlements } from './plans';
+import { CUSTOMER_FEATURE_IDS, DATA_RIGHTS, FEATURES, resolveEntitlements, type Entitlements } from './plans';
 import { LATEST, SEASONS, createFixtureData, playersOf } from './fixtures.testutil';
 
 let dataDir: string;
@@ -9,7 +9,8 @@ let gate: DatasetGate;
 beforeAll(() => { dataDir = createFixtureData(); gate = createDatasetGate({ dataDir }); });
 afterAll(() => { rmSync(dataDir, { recursive: true, force: true }); });
 
-const pro = resolveEntitlements({ owner: false, assignment: { plan: 'pro', validUntil: null }, now: 0 });
+// Offre Pro complète : droits de données confirmés
+const pro = resolveEntitlements({ owner: false, assignment: { plan: 'pro', validUntil: null }, now: 0, rights: DATA_RIGHTS });
 /** Offre hypothétique (future offre intermédiaire) : mêmes droits que Pro, périmètre modifié */
 const withScope = (data: Entitlements['data'], features: Partial<Entitlements['features']> = {}): Entitlements => ({ ...pro, data, features: { ...pro.features, ...features } });
 const json = async (d: DataDecision) => {
@@ -150,5 +151,18 @@ describe('champs retenus : valeurs de marché recopiées dans les fichiers joueu
   it('offre Pro : fichier joueurs tel quel, valeurs de marché comprises', async () => {
     expect((await gate.decide(pro, `/data/players/${LATEST}.json`)).kind).toBe('static');
     expect((await gate.decide(pro, '/data/market.json')).kind).toBe('static');
+  });
+
+  it('offre Pro sans droit de données confirmé : toutes les lignes, champs de marché à null, valeurs de marché et modèle de transfert refusés', async () => {
+    const withheld = resolveEntitlements({ owner: false, assignment: { plan: 'pro', validUntil: null }, now: 0 });
+    const players = await json(await gate.decide(withheld, `/data/players/${SEASONS[0]}.json`));
+    expect(players.rows.length).toBe(playersOf(SEASONS[0]).rows.length);
+    for (const name of MARKET) expect(column(players, name).every((v: unknown) => v === null)).toBe(true);
+    expect(await gate.decide(withheld, '/data/market.json')).toEqual({ kind: 'denied', reason: 'feature', feature: 'market.values' });
+    expect(await gate.decide(withheld, '/data/models/transfer.json')).toEqual({ kind: 'denied', reason: 'feature', feature: 'recruitment.use' });
+    expect((await json(await gate.decide(withheld, '/data/index.json'))).hasMarketValues).toBe(false);
+    // Le reste de l'offre Pro n'est pas touché
+    expect((await gate.decide(withheld, `/data/shots/${SEASONS[0]}/POR.json`)).kind).toBe('static');
+    expect((await gate.decide(withheld, `/data/teams/${SEASONS[0]}.json`)).kind).not.toBe('denied');
   });
 });

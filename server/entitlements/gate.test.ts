@@ -13,6 +13,7 @@ import type { AccountIdentity, AccountService } from '../account/service';
 import { AiQuota, createPrivateServer } from '../privateServer';
 import { createEntitlementService } from './service';
 import { memoryUsageStore } from './usage';
+import { DATA_RIGHTS, type DataRight } from './plans';
 import { COMPETITIONS, FREE_IN_FIXTURE, LATEST, SEASONS, createFixtureData, playersOf } from './fixtures.testutil';
 
 let dataDir: string;
@@ -28,7 +29,8 @@ afterEach(async () => { await Promise.all(gates.splice(0).map(g => g.close())); 
 
 const T0 = Date.UTC(2026, 11, 3, 12);
 
-async function startGate(opts: { entitlements?: boolean; globalAiDailyCap?: number } = {}): Promise<Gate> {
+/** `dataRights` : droits de données confirmés ; par défaut tous (offre Pro complète), `[]` : non confirmés (défaut du serveur) */
+async function startGate(opts: { entitlements?: boolean; globalAiDailyCap?: number; dataRights?: readonly DataRight[] } = {}): Promise<Gate> {
   const clock = { now: T0 };
   const store = memoryUsageStore(new Map([
     [ids.free, { plan: 'free', validUntil: null }],
@@ -52,7 +54,7 @@ async function startGate(opts: { entitlements?: boolean; globalAiDailyCap?: numb
   // Aucune route de compte ne porte sur les offres : le vrai service répond 404 à toute action inconnue
   const accounts = { identify, handle: async (_req: IncomingMessage, res: ServerResponse) => { res.statusCode = 404; res.end('{"error":"Introuvable."}'); return true; }, clearCookies: () => {} } as unknown as AccountService;
   const entitlements = opts.entitlements === false ? undefined : createEntitlementService({
-    store, dataDir, now: () => clock.now, cacheMs: 0, log: () => {}, ...(opts.globalAiDailyCap !== undefined ? { globalAiDailyCap: opts.globalAiDailyCap } : {}),
+    store, dataDir, now: () => clock.now, cacheMs: 0, log: () => {}, dataRights: opts.dataRights ?? DATA_RIGHTS, ...(opts.globalAiDailyCap !== undefined ? { globalAiDailyCap: opts.globalAiDailyCap } : {}),
   });
   const handler = createPrivateServer({
     mode: 'production', auth: null, authMode: 'supabase', accounts, ...(entitlements ? { entitlements } : {}),
@@ -279,6 +281,72 @@ describe('offre Pro', () => {
     }
     expect(await status(get(g, 'pro', '/data/nouveau/jeu.json'))).toBe(403);
     expect(g.provider.calls).toBe(0);
+  });
+});
+
+/**
+ * Sans droit de redistribution confirmé pour la source (défaut du serveur), aucune offre client ne remet les valeurs
+ * de marché ni n'ouvre le Recrutement ; le reste de l'offre Pro et le propriétaire ne changent pas.
+ */
+describe('droits de données non confirmés (défaut du serveur)', () => {
+  const MARKET = ['Market value', 'Contract expires', 'Estimated value'];
+
+  it('offre Pro : valeurs de marché et modèle de transfert refusés, « pas disponible pour le moment », sans promesse de montée en gamme', async () => {
+    const g = await startGate({ dataRights: [] });
+    for (const [p, feature] of [['/data/market.json', 'market.values'], ['/data/models/transfer.json', 'recruitment.use']]) {
+      const res = await get(g, 'pro', p);
+      const body = await res.json() as { error: string; code: string; feature: string; plan: string; upgrade: string | null };
+      expect(res.status, p).toBe(403);
+      expect(body).toMatchObject({ code: 'not_available', feature, plan: 'pro', upgrade: null });
+      expect(body.error).toMatch(/pas disponible pour le moment/);
+      expect(JSON.stringify(body)).not.toMatch(/Joueur Fictif|movers/);
+    }
+  });
+
+  it('offre Pro : fichiers joueurs complets en lignes, champs de marché à null ; saisons, compétitions et IA inchangées', async () => {
+    const g = await startGate({ dataRights: [] });
+    for (const season of SEASONS) {
+      const players = await (await get(g, 'pro', `/data/players/${season}.json`)).json() as { columns: string[]; rows: unknown[][] };
+      const source = playersOf(season);
+      expect(players.columns).toEqual(source.columns);
+      expect(players.rows.length).toBe(source.rows.length);
+      const market = MARKET.map(c => source.columns.indexOf(c));
+      expect(players.rows).toEqual(source.rows.map(r => r.map((v, k) => (market.includes(k) ? null : v))));
+    }
+    expect(await status(get(g, 'pro', `/data/shots/${SEASONS[0]}/POR.json`))).toBe(200);
+    expect(((await (await get(g, 'pro', '/data/index.json')).json()) as { hasMarketValues: boolean; seasons: unknown[] })).toMatchObject({ hasMarketValues: false });
+    expect(await status(ai(g, 'pro', '/api/scout-report'))).toBe(200);
+  });
+
+  it('session : fonctions à faux et signalées indisponibles, pour Pro comme pour Free', async () => {
+    const g = await startGate({ dataRights: [] });
+    for (const who of ['pro', 'free'] as Who[]) {
+      const session = await (await get(g, who, '/api/auth/session')).json() as { entitlements: { features: Record<string, boolean>; pending: string[] } };
+      expect(session.entitlements.pending).toEqual(['recruitment.use', 'market.values']);
+      expect(session.entitlements.features['recruitment.use']).toBe(false);
+      expect(session.entitlements.features['market.values']).toBe(false);
+    }
+  });
+
+  it('offre Free : le refus d\'une fonction retenue ne promet pas l\'offre Pro ; une fonction simplement hors offre garde son motif', async () => {
+    const g = await startGate({ dataRights: [] });
+    expect(await (await get(g, 'free', '/data/market.json')).json()).toMatchObject({ code: 'not_available', upgrade: null });
+    expect(await (await ai(g, 'free', '/api/scout-report')).json()).toMatchObject({ code: 'plan_required', upgrade: 'Pro' });
+  });
+
+  it('propriétaire : fichiers du pipeline tels quels, valeurs de marché comprises', async () => {
+    const g = await startGate({ dataRights: [] });
+    for (const p of ['/data/market.json', '/data/models/transfer.json', `/data/players/${LATEST}.json`, '/data/index.json']) {
+      expect(await (await get(g, 'owner', p)).text(), p).toBe(readFileSync(path.join(dataDir, ...p.slice('/data/'.length).split('/')), 'utf8'));
+    }
+    const session = await (await get(g, 'owner', '/api/auth/session')).json() as { entitlements: { features: Record<string, boolean>; pending: string[] } };
+    expect(session.entitlements.pending).toEqual([]);
+    expect(session.entitlements.features['market.values']).toBe(true);
+  });
+
+  it('droit confirmé : l\'offre Pro retrouve les fichiers tels quels', async () => {
+    const g = await startGate({ dataRights: DATA_RIGHTS });
+    for (const p of ['/data/market.json', '/data/models/transfer.json', `/data/players/${LATEST}.json`]) expect(await (await get(g, 'pro', p)).text(), p).toBe(readFileSync(path.join(dataDir, ...p.slice('/data/'.length).split('/')), 'utf8'));
   });
 });
 

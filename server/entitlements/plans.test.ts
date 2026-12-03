@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AI_ENDPOINT_FEATURES, CUSTOMER_FEATURE_IDS, DEFAULT_PLAN, ENTITLEMENTS_VERSION, FEATURES, FREE_COMPETITIONS, OWNER_ENTITLEMENTS, OWNER_FEATURE_IDS, PLANS,
-  allows, publicSummary, resolveEntitlements, upgradeTarget, type FeatureId,
+  AI_ENDPOINT_FEATURES, CUSTOMER_FEATURE_IDS, DATA_RIGHTS, DEFAULT_PLAN, ENTITLEMENTS_VERSION, FEATURES, FREE_COMPETITIONS, OWNER_ENTITLEMENTS, OWNER_FEATURE_IDS, PLANS,
+  allows, isDataRight, pendingFeatures, publicSummary, resolveEntitlements, upgradeTarget, type FeatureId,
 } from './plans';
 import { periodsAt } from './usage';
 
 const NOW = Date.UTC(2026, 11, 3, 12);
-const resolve = (owner: boolean, assignment: { plan: string; validUntil: number | null } | null) => resolveEntitlements({ owner, assignment, now: NOW });
+// Matrice des offres : droits de données confirmés (le cas « non confirmés », par défaut, est testé à part plus bas)
+const resolve = (owner: boolean, assignment: { plan: string; validUntil: number | null } | null) => resolveEntitlements({ owner, assignment, now: NOW, rights: DATA_RIGHTS });
 const free = resolve(false, null);
 const pro = resolve(false, { plan: 'pro', validUntil: null });
 
 describe('catalogue des offres', () => {
   it('version, offres Free et Pro, offre par défaut', () => {
-    expect(ENTITLEMENTS_VERSION).toBe(1);
+    expect(ENTITLEMENTS_VERSION).toBe(2);
     expect(Object.keys(PLANS)).toEqual(['free', 'pro']);
     expect(DEFAULT_PLAN).toBe('free');
     expect(PLANS.pro.rank).toBeGreaterThan(PLANS.free.rank);
@@ -118,7 +119,7 @@ describe('résolution des droits', () => {
 describe('résumé remis au navigateur', () => {
   it('compte client : offre, fonctions client, périmètre, quotas, montée en gamme ; rien sur les fonctions du propriétaire', () => {
     const s = publicSummary(free, []);
-    expect(s).toMatchObject({ version: 1, plan: 'free', label: 'Free', data: { seasons: 1, competitions: [...FREE_COMPETITIONS] }, upgrade: { eligible: true, plan: 'pro', label: 'Pro' } });
+    expect(s).toMatchObject({ version: ENTITLEMENTS_VERSION, plan: 'free', label: 'Free', data: { seasons: 1, competitions: [...FREE_COMPETITIONS] }, upgrade: { eligible: true, plan: 'pro', label: 'Pro' } });
     expect(Object.keys(s.features).sort()).toEqual([...CUSTOMER_FEATURE_IDS].sort());
     expect(JSON.stringify(s)).not.toMatch(/owner|forecast|betting|laboratory|source|assign/i);
   });
@@ -170,5 +171,58 @@ describe('périodes des quotas (heure de Paris)', () => {
       expect(periodsAt(p.month.resetsAt).month.key).not.toBe(p.month.key);
       expect(periodsAt(p.month.resetsAt - 1).month.key).toBe(p.month.key);
     }
+  });
+});
+
+/**
+ * Pouvoir remettre une donnée n'est pas avoir le droit de la vendre : tant que le droit de redistribution d'une
+ * source tierce n'est pas déclaré confirmé (TESSERA_DATA_RIGHTS), aucune offre client n'accorde ce qui en dépend.
+ */
+describe('droits de données non confirmés (défaut)', () => {
+  const RIGHTS_GATED: FeatureId[] = ['recruitment.use', 'market.values'];
+  const at = (plan: string | null, rights?: readonly ('transfermarkt')[]) => resolveEntitlements({ owner: false, assignment: plan ? { plan, validUntil: null } : null, now: NOW, ...(rights ? { rights } : {}) });
+
+  it('sources connues et fonctions concernées', () => {
+    expect(DATA_RIGHTS).toEqual(['transfermarkt']);
+    expect(isDataRight('transfermarkt')).toBe(true);
+    for (const bad of ['', 'Transfermarkt', 'all', '*', null, undefined, 1]) expect(isDataRight(bad)).toBe(false);
+    expect(pendingFeatures([])).toEqual(RIGHTS_GATED);
+    expect(pendingFeatures(DATA_RIGHTS)).toEqual([]);
+    expect(CUSTOMER_FEATURE_IDS.filter(id => (FEATURES[id] as { rights?: string }).rights !== undefined)).toEqual(RIGHTS_GATED);
+  });
+
+  it('sans réglage : Pro n\'accorde ni Recrutement ni valeurs de marché ; tout le reste de l\'offre est inchangé', () => {
+    const withheld = at('pro');
+    for (const id of RIGHTS_GATED) expect(allows(withheld, id)).toBe(false);
+    expect(withheld.pending).toEqual(RIGHTS_GATED);
+    for (const id of CUSTOMER_FEATURE_IDS.filter(id => !RIGHTS_GATED.includes(id))) expect(allows(withheld, id)).toBe(allows(pro, id));
+    expect(withheld.data).toEqual(pro.data);
+    expect(withheld.quotas).toEqual(pro.quotas);
+    expect(withheld.plan).toBe('pro');
+  });
+
+  it('droit confirmé : Pro retrouve les deux fonctions, Free ne les gagne pas', () => {
+    for (const id of RIGHTS_GATED) { expect(allows(at('pro', DATA_RIGHTS), id)).toBe(true); expect(allows(at(null, DATA_RIGHTS), id)).toBe(false); }
+    expect(at('pro', DATA_RIGHTS).pending).toEqual([]);
+  });
+
+  it('offre Free : mêmes droits avec ou sans confirmation ; les fonctions retenues sont signalées pour ne pas promettre une montée en gamme', () => {
+    expect(at(null).features).toEqual(at(null, DATA_RIGHTS).features);
+    expect(at(null).pending).toEqual(RIGHTS_GATED);
+  });
+
+  it('le propriétaire n\'est pas concerné', () => {
+    const owner = resolveEntitlements({ owner: true, assignment: null, now: NOW });
+    expect(owner).toBe(OWNER_ENTITLEMENTS);
+    expect(owner.pending).toEqual([]);
+    for (const id of RIGHTS_GATED) expect(allows(owner, id)).toBe(true);
+  });
+
+  it('résumé remis au navigateur : fonctions à faux et liste des fonctions indisponibles pour le moment', () => {
+    const summary = publicSummary(at('pro'), []);
+    expect(summary.pending).toEqual(RIGHTS_GATED);
+    for (const id of RIGHTS_GATED) expect(summary.features[id]).toBe(false);
+    expect(publicSummary(at('pro', DATA_RIGHTS), []).pending).toEqual([]);
+    expect(publicSummary(OWNER_ENTITLEMENTS, []).pending).toEqual([]);
   });
 });

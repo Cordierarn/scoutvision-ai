@@ -11,6 +11,10 @@
  *   `PlanDefinition` ne les accepte pas et `resolveEntitlements` les force à faux pour tout compte client.
  * - Aucun prix ici : une offre est un identifiant, un libellé et des droits.
  * - Toute modification d'une règle incrémente `ENTITLEMENTS_VERSION` et met à jour docs/entitlements.md.
+ * - Droits de données (`rights`) : une fonction qui repose sur une source tierce dont la redistribution commerciale
+ *   n'est pas confirmée reste retenue pour tout compte client, quelle que soit son offre, tant que le serveur ne
+ *   déclare pas ce droit confirmé (TESSERA_DATA_RIGHTS). Pouvoir remettre une donnée n'est pas avoir le droit de
+ *   la vendre. Le propriétaire n'est pas concerné.
  *
  * Portée réelle de chaque fonction (`enforcement`) :
  *   dataset  : le serveur refuse ou filtre les fichiers /data correspondants (server/entitlements/datasets.ts) ;
@@ -19,14 +23,21 @@
  *              pas une protection. Ce que le compte ne doit pas voir n'est jamais remis (périmètre de données).
  */
 
-export const ENTITLEMENTS_VERSION = 1;
+export const ENTITLEMENTS_VERSION = 2;
 
 export type Enforcement = 'dataset' | 'endpoint' | 'client';
+
+/** Sources tierces dont la redistribution commerciale doit être confirmée par le propriétaire du produit */
+export type DataRight = 'transfermarkt';
+export const DATA_RIGHTS: readonly DataRight[] = ['transfermarkt'];
+export const isDataRight = (value: unknown): value is DataRight => (DATA_RIGHTS as readonly unknown[]).includes(value);
 
 export interface FeatureDefinition {
   /** Libellé affiché (français) */
   label: string;
   enforcement: Enforcement;
+  /** Source tierce dont dépend la fonction : sans droit confirmé, aucune offre client ne l'accorde */
+  rights?: DataRight;
 }
 
 /** Fonctions qu'une offre client peut accorder */
@@ -37,8 +48,9 @@ export const CUSTOMER_FEATURES = {
   'prospects.small_samples': { label: 'Petits temps de jeu', enforcement: 'dataset' },
   'teams.analyze': { label: 'Analyse d\'équipe', enforcement: 'dataset' },
   'teams.networks': { label: 'Réseaux de passes', enforcement: 'dataset' },
-  'recruitment.use': { label: 'Recrutement', enforcement: 'dataset' },
-  'market.values': { label: 'Valeurs de marché et contrats', enforcement: 'dataset' },
+  // Valeurs, contrats et valeur estimée viennent de Transfermarkt ; le Recrutement s'appuie sur ces valeurs
+  'recruitment.use': { label: 'Recrutement', enforcement: 'dataset', rights: 'transfermarkt' },
+  'market.values': { label: 'Valeurs de marché et contrats', enforcement: 'dataset', rights: 'transfermarkt' },
   'comparison.use': { label: 'Comparaison', enforcement: 'client' },
   'similarity.use': { label: 'Joueurs similaires', enforcement: 'client' },
   'prospects.use': { label: 'Chasseur de pépites', enforcement: 'client' },
@@ -171,6 +183,8 @@ export interface Entitlements {
   quotas: Record<QuotaId, QuotaAllowance>;
   /** Pourquoi cette offre : attribution valide, ou repli sur l'offre par défaut */
   source: 'owner' | 'assignment' | 'default' | 'expired' | 'unknown_plan';
+  /** Fonctions retenues pour tout compte client tant que le droit de données correspondant n'est pas confirmé */
+  pending: readonly CustomerFeatureId[];
 }
 
 const UNLIMITED: QuotaAllowance = { day: 'unlimited', month: 'unlimited' };
@@ -184,16 +198,23 @@ export const OWNER_ENTITLEMENTS: Entitlements = Object.freeze({
   data: { seasons: 'unlimited', competitions: 'all' },
   quotas: { 'ai.requests': UNLIMITED },
   source: 'owner',
+  pending: [],
 } satisfies Entitlements);
 
 const ownerFeaturesDenied = Object.fromEntries(OWNER_FEATURE_IDS.map(id => [id, false])) as Record<OwnerFeatureId, boolean>;
 
-function fromPlan(plan: PlanDefinition, source: Entitlements['source']): Entitlements {
+/** Fonctions du catalogue retenues faute de droit de données confirmé */
+export function pendingFeatures(confirmed: readonly DataRight[]): CustomerFeatureId[] {
+  return CUSTOMER_FEATURE_IDS.filter(id => { const right = (CUSTOMER_FEATURES[id] as FeatureDefinition).rights; return right !== undefined && !confirmed.includes(right); });
+}
+
+function fromPlan(plan: PlanDefinition, source: Entitlements['source'], confirmed: readonly DataRight[]): Entitlements {
+  const pending = pendingFeatures(confirmed);
   return {
     version: ENTITLEMENTS_VERSION, plan: plan.id, label: plan.label, owner: false,
-    // Fonctions du propriétaire écrites en dernier : aucune offre ne peut les accorder
-    features: { ...plan.features, ...ownerFeaturesDenied },
-    data: plan.data, quotas: plan.quotas, source,
+    // Écrits en dernier : aucune offre n'accorde une fonction du propriétaire, ni une fonction dont le droit de données manque
+    features: { ...plan.features, ...Object.fromEntries(pending.map(id => [id, false])), ...ownerFeaturesDenied },
+    data: plan.data, quotas: plan.quotas, source, pending,
   };
 }
 
@@ -201,13 +222,14 @@ function fromPlan(plan: PlanDefinition, source: Entitlements['source']): Entitle
  * Droits effectifs d'un compte. Le rôle de propriétaire (table tessera.owners, lu par l'authentification)
  * l'emporte sur toute attribution ; sinon l'attribution valide, sinon l'offre par défaut.
  */
-export function resolveEntitlements(input: { owner: boolean; assignment: PlanAssignment | null; now: number }): Entitlements {
+export function resolveEntitlements(input: { owner: boolean; assignment: PlanAssignment | null; now: number; /** Droits de données confirmés ; absent : aucun */ rights?: readonly DataRight[] }): Entitlements {
   if (input.owner) return OWNER_ENTITLEMENTS;
   const a = input.assignment;
-  if (!a) return fromPlan(PLANS[DEFAULT_PLAN], 'default');
-  if (!isPlanId(a.plan)) return fromPlan(PLANS[DEFAULT_PLAN], 'unknown_plan');
-  if (a.validUntil !== null && a.validUntil <= input.now) return fromPlan(PLANS[DEFAULT_PLAN], 'expired');
-  return fromPlan(PLANS[a.plan], 'assignment');
+  const rights = input.rights ?? [];
+  if (!a) return fromPlan(PLANS[DEFAULT_PLAN], 'default', rights);
+  if (!isPlanId(a.plan)) return fromPlan(PLANS[DEFAULT_PLAN], 'unknown_plan', rights);
+  if (a.validUntil !== null && a.validUntil <= input.now) return fromPlan(PLANS[DEFAULT_PLAN], 'expired', rights);
+  return fromPlan(PLANS[a.plan], 'assignment', rights);
 }
 
 export const allows = (e: Entitlements, feature: FeatureId): boolean => e.features[feature] === true;
@@ -246,6 +268,8 @@ export interface PublicEntitlements {
   /** null : compteurs momentanément illisibles */
   quotas: QuotaStatus[] | null;
   upgrade: { eligible: boolean; plan: PlanId | null; label: string | null };
+  /** Fonctions indisponibles pour le moment, quelle que soit l'offre (aucune montée en gamme ne les ouvre) */
+  pending: string[];
 }
 
 /** Ce que le navigateur peut savoir : offre, fonctions, périmètre, quotas, montée en gamme. Rien d'interne. */
@@ -262,5 +286,6 @@ export function publicSummary(e: Entitlements, quotas: QuotaStatus[] | null): Pu
     },
     quotas,
     upgrade: { eligible: target !== null, plan: target, label: target ? PLANS[target].label : null },
+    pending: [...e.pending],
   };
 }

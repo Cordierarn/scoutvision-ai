@@ -1,14 +1,15 @@
 /** Droits de l'offre côté navigateur : lecture de la réponse du serveur et fonctions proposées (comptes fictifs) */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { can, currentEntitlements, lockedMessage, parseEntitlements, scopeSummary, setEntitlements } from './entitlements';
-import { PLANS, publicSummary, resolveEntitlements } from '../server/entitlements/plans';
+import { DATA_RIGHTS, PLANS, publicSummary, resolveEntitlements } from '../server/entitlements/plans';
 import { checkSession } from './authService';
 import { dataLoader } from './dataLoader';
 import { exportToCSV } from '../utils/exportUtils';
 import type { PlayerData } from '../types';
 
 const NOW = Date.UTC(2026, 0, 15, 12);
-const summaryOf = (plan: string | null) => publicSummary(resolveEntitlements({ owner: false, assignment: plan ? { plan, validUntil: null } : null, now: NOW }), []);
+// Droits de données confirmés par défaut dans ces tests ; `rights: []` : non confirmés (défaut du serveur)
+const summaryOf = (plan: string | null, rights: readonly ('transfermarkt')[] = DATA_RIGHTS) => publicSummary(resolveEntitlements({ owner: false, assignment: plan ? { plan, validUntil: null } : null, now: NOW, rights }), []);
 const reply = (body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
 
 afterEach(() => { setEntitlements(null); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -70,8 +71,24 @@ describe('can, lockedMessage, scopeSummary', () => {
     expect(scopeSummary()).toBeNull();
   });
 
+  it('fonction retenue faute de droit de données : indisponible pour le moment, sans renvoi vers une autre offre', () => {
+    for (const plan of ['free', 'pro'] as const) {
+      setEntitlements(parseEntitlements(JSON.parse(JSON.stringify(summaryOf(plan, [])))));
+      expect(currentEntitlements()?.pending).toEqual(['recruitment.use', 'market.values']);
+      expect(can('recruitment.use')).toBe(false);
+      expect(can('market.values')).toBe(false);
+      expect(lockedMessage('Recrutement', currentEntitlements(), 'recruitment.use')).toBe('Recrutement : fonction indisponible pour le moment.');
+    }
+    // Une fonction simplement absente de l'offre garde son message
+    setEntitlements(parseEntitlements(JSON.parse(JSON.stringify(summaryOf('free', [])))));
+    expect(lockedMessage('Export CSV', currentEntitlements(), 'export.csv')).toContain(`offre ${PLANS.pro.label}`);
+    // Résumé d'un serveur plus ancien (sans `pending`) : liste vide
+    expect(parseEntitlements({ plan: 'pro', label: 'Pro', features: {} })?.pending).toEqual([]);
+    expect(parseEntitlements({ plan: 'pro', label: 'Pro', features: {}, pending: ['a', 1, null] })?.pending).toEqual(['a']);
+  });
+
   it('fonction inconnue du résumé : refusée', () => {
-    setEntitlements({ plan: 'free', label: 'Free', features: {}, data: { seasons: null, competitions: null }, quotas: null, upgrade: { eligible: false, plan: null, label: null } });
+    setEntitlements({ plan: 'free', label: 'Free', features: {}, data: { seasons: null, competitions: null }, quotas: null, upgrade: { eligible: false, plan: null, label: null }, pending: [] });
     expect(can('players.read')).toBe(false);
     expect(lockedMessage('Recrutement')).toBe('Recrutement : fonction absente de l\'offre Free.');
   });
