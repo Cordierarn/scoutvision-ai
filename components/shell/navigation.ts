@@ -1,12 +1,16 @@
 /**
- * Tessera - architecture de la navigation (une seule source pour la barre latérale, le tiroir et le fil d'Ariane)
+ * Tessera - architecture de la navigation (une seule source pour la barre latérale, le tiroir, le fil d'Ariane et la
+ * palette de commandes)
  *
  * Aucune route n'est créée ici : chaque entrée est une vue existante de l'application (ViewState). Les vues
  * réservées au propriétaire sont retirées par `viewAllowed` (services/authService), la même règle que celle
- * d'App.tsx ; ce retrait est un confort d'affichage, le serveur refuse lui-même leurs données.
+ * d'App.tsx ; ce retrait est un confort d'affichage, le serveur refuse lui-même leurs données. Une entrée liée à une
+ * fonction d'offre (`feature`) reste proposée et se dit verrouillée quand l'offre ne la contient pas : la page
+ * explique alors ce qui manque, et le serveur ne remet pas les données.
  */
 import { ArrowLeftRight, CalendarDays, ClipboardList, FlaskConical, Gem, GitCompare, Star, TrendingUp, Users, UserSearch, type LucideIcon } from 'lucide-react';
 import { Role, viewAllowed } from '../../services/authService';
+import type { CustomerFeatureId } from '../../services/entitlements';
 
 export interface NavItem {
   view: string;
@@ -14,39 +18,49 @@ export interface NavItem {
   icon: LucideIcon;
   /** Vues filles : l'entrée reste active quand l'une d'elles est affichée */
   also?: readonly { view: string; label: string }[];
+  /** Fonction d'offre requise (même règle qu'App.tsx) ; absente : page ouverte à toute offre */
+  feature?: CustomerFeatureId;
+  /** Mots qui retrouvent l'entrée dans la palette de commandes (onglets, anciens noms) */
+  keywords?: readonly string[];
 }
-export interface NavGroup { id: string; label: string; items: readonly NavItem[] }
+export interface NavGroup {
+  id: string;
+  label: string;
+  items: readonly NavItem[];
+  /** Groupe réservé au propriétaire : signalé comme tel dans la navigation */
+  ownerOnly?: boolean;
+}
 
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
-    id: 'joueurs', label: 'Joueurs',
+    id: 'analyse', label: 'Analyse',
     items: [
-      { view: 'DASHBOARD', label: 'Base joueurs', icon: Users, also: [{ view: 'PLAYER_DETAIL', label: 'Fiche joueur' }] },
-      { view: 'PROSPECTS', label: 'Chasseur de pépites', icon: Gem },
-      { view: 'COMPARISON', label: 'Comparaison', icon: ArrowLeftRight },
-      { view: 'SIMILARITY', label: 'Joueurs similaires', icon: GitCompare },
-      { view: 'WATCHLIST', label: 'Liste de suivi', icon: Star },
+      { view: 'DASHBOARD', label: 'Base joueurs', icon: Users, also: [{ view: 'PLAYER_DETAIL', label: 'Fiche joueur' }], keywords: ['joueurs', 'recherche', 'fiche', 'tableau', 'export'] },
+      { view: 'COMPARISON', label: 'Comparaison', icon: ArrowLeftRight, keywords: ['comparer', 'radar'] },
+      { view: 'SIMILARITY', label: 'Joueurs similaires', icon: GitCompare, keywords: ['similarité', 'profil', 'remplaçant'] },
+      { view: 'PROSPECTS', label: 'Chasseur de pépites', icon: Gem, keywords: ['pépites', 'jeunes', 'prospects', 'gem hunter'] },
     ],
   },
   {
     id: 'equipes', label: 'Équipes',
     items: [
-      { view: 'TEAM_ANALYSIS', label: 'Analyse d\'équipe', icon: TrendingUp },
-      { view: 'RECRUITMENT', label: 'Recrutement', icon: UserSearch },
+      { view: 'TEAM_ANALYSIS', label: 'Analyse d\'équipe', icon: TrendingUp, keywords: ['club', 'effectif', 'style de jeu'] },
     ],
   },
   {
-    id: 'rapports', label: 'Rapports',
+    id: 'scouting', label: 'Scouting',
     items: [
-      { view: 'SCOUT_REPORT', label: 'Rapports de scouting', icon: ClipboardList },
+      { view: 'WATCHLIST', label: 'Liste de suivi', icon: Star, keywords: ['suivis', 'favoris', 'watchlist'] },
+      { view: 'SCOUT_REPORT', label: 'Rapports de scouting', icon: ClipboardList, keywords: ['rapport', 'dossier', 'pdf'] },
+      { view: 'RECRUITMENT', label: 'Recrutement', icon: UserSearch, feature: 'recruitment.use', keywords: ['besoins', 'cibles', 'mercato'] },
     ],
   },
   {
     // Réservé au propriétaire : le groupe entier disparaît pour tout autre rôle
-    id: 'modeles', label: 'Modèles',
+    id: 'modeles', label: 'Modèles', ownerOnly: true,
     items: [
-      { view: 'FORECAST', label: 'Pronostics', icon: CalendarDays },
-      { view: 'LAB', label: 'Laboratoire', icon: FlaskConical },
+      { view: 'FORECAST', label: 'Pronostics', icon: CalendarDays, keywords: ['labo paris', 'paris', 'matchs', 'simulateur', 'cotes'] },
+      { view: 'LAB', label: 'Laboratoire', icon: FlaskConical, keywords: ['recherche', 'expériences'] },
     ],
   },
 ];
@@ -60,6 +74,12 @@ export function visibleGroups(role: Role, groups: readonly NavGroup[] = NAV_GROU
 
 /** L'entrée est-elle celle de la vue affichée (elle-même ou l'une de ses vues filles) */
 export const isActive = (item: NavItem, view: string) => item.view === view || !!item.also?.some(a => a.view === view);
+
+/**
+ * Entrée verrouillée pour l'offre du compte : seulement un affichage, d'après les droits remis par le serveur
+ * (`can`). Sans droits remis (offres non appliquées), rien n'est verrouillé, comme dans App.tsx.
+ */
+export const isLocked = (item: Pick<NavItem, 'feature'>, can: (feature: CustomerFeatureId) => boolean) => !!item.feature && !can(item.feature);
 
 export interface Crumb { label: string; view?: string }
 
@@ -80,3 +100,9 @@ export function breadcrumb(role: Role, view: string): Crumb[] {
 
 /** Titre de la page affichée (dernier élément du fil) ; chaîne vide si la vue n'est pas dans la navigation */
 export const pageTitle = (role: Role, view: string) => breadcrumb(role, view).at(-1)?.label ?? '';
+
+/** Titre de l'onglet du navigateur : la page, puis la marque */
+export const documentTitle = (role: Role, view: string) => {
+  const page = pageTitle(role, view);
+  return page ? `${page} · Tessera` : 'Tessera';
+};

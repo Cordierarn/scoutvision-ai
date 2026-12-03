@@ -5,16 +5,24 @@
  * - `drawer` : tiroir des petits écrans, libellés visibles, cibles de 44 px ;
  * - `auto` : barre latérale développée, qui devient un rail d'icônes de 64 px entre 768 et 1 023 px ;
  * - `rail` : barre latérale réduite par l'utilisateur, rail d'icônes à toutes les largeurs.
- * En rail, le libellé reste dans le nom accessible du bouton ; il apparaît au survol (title) et au focus clavier.
- * Le conteneur (barre latérale ou tiroir) défile en entier : sur un écran bas ou à fort zoom, le compte et le thème
- * ne prennent pas la place des entrées. La marque reste en haut.
+ * En rail, le libellé reste dans le nom accessible du bouton ; une infobulle le montre au survol et au focus clavier.
+ * Le conteneur (barre latérale ou tiroir) défile en entier : sur un écran bas ou à fort zoom, le compte ne prend pas
+ * la place des entrées. La marque reste en haut.
+ *
+ * L'entrée active ne repose pas sur la seule couleur : fond, graisse du libellé, trait d'icône plus épais, filet à
+ * gauche et `aria-current="page"`. Une entrée hors de l'offre porte un cadenas et le dit aux lecteurs d'écran ; elle
+ * reste ouvrable (la page explique ce qui manque) et le serveur ne remet pas ses données.
  */
 import React, { useState } from 'react';
-import { CircleUserRound, LogOut, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
-import { ACCOUNT_PATH, displayName, logout, SessionState } from '../../services/authService';
+import { Lock, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { SessionState } from '../../services/authService';
+import { can } from '../../services/entitlements';
 import { TesseraLogo } from '../brand/TesseraLogo';
 import { ThemeToggle } from '../ui/ThemeToggle';
-import { isActive, NavGroup } from './navigation';
+import { AccountMenu, TipHandlers } from './AccountMenu';
+import { isActive, isLocked, NavGroup } from './navigation';
+
+export { accountStatus } from './AccountMenu';
 
 export type NavMode = 'drawer' | 'auto' | 'rail';
 
@@ -34,15 +42,15 @@ const ROW: Record<NavMode, string> = {
   auto: 'h-10 lg:h-9 justify-center lg:justify-start px-3 text-sm',
   rail: 'h-10 justify-center px-3 text-sm',
 };
+const MENU_LABELS = { drawer: 'visible', auto: 'auto', rail: 'hidden' } as const;
 const ROW_BASE = 'relative w-full flex items-center gap-3 rounded-md transition-colors duration-fast';
 const ROW_IDLE = 'text-ink-2 hover:bg-raised/60 hover:text-ink';
 const ROW_ACTIVE = 'bg-raised text-ink font-medium';
-
-/** Rôle ou offre du compte, d'après la session vérifiée par le serveur ; null si rien à afficher */
-export function accountStatus(auth: Pick<SessionState, 'role' | 'entitlements'>): string | null {
-  if (auth.role === 'owner') return 'Propriétaire';
-  return auth.entitlements ? `Offre ${auth.entitlements.label}` : null;
-}
+/** Trait des icônes : plus épais pour l'entrée active (repère qui ne dépend pas de la couleur) */
+const STROKE_IDLE = 1.75;
+const STROKE_ACTIVE = 2.25;
+/** Au-delà de cette largeur, le libellé est déjà visible : pas d'infobulle */
+const RAIL_MAX_WIDTH = 96;
 
 interface ShellNavProps {
   mode: NavMode;
@@ -59,17 +67,24 @@ interface ShellNavProps {
 }
 
 export const ShellNav: React.FC<ShellNavProps> = ({ mode, groups, currentView, onNavigate, watchlistCount, auth, collapse, headerAction, idPrefix }) => {
-  // Libellé montré à côté du rail au focus clavier (le survol a déjà l'infobulle du navigateur)
+  // Libellé montré à droite du rail, au survol et au focus clavier (jamais quand le libellé est déjà visible)
   const [tip, setTip] = useState<{ label: string; top: number; left: number } | null>(null);
-  const showTip = (e: React.FocusEvent<HTMLElement>, label: string) => {
-    const el = e.currentTarget, r = el.getBoundingClientRect();
-    if (r.width > 96 || !el.matches(':focus-visible')) return;
+  const place = (el: HTMLElement, label: string) => {
+    const r = el.getBoundingClientRect();
+    if (r.width > RAIL_MAX_WIDTH) return;
     setTip({ label, top: r.top + r.height / 2, left: r.right + 8 });
   };
   const hideTip = () => setTip(null);
+  const tipFor = (label: string): TipHandlers => ({
+    onFocus: e => { if (e.currentTarget.matches(':focus-visible')) place(e.currentTarget, label); },
+    onBlur: hideTip,
+    onPointerEnter: e => { if (e.pointerType === 'mouse') place(e.currentTarget, label); },
+    onPointerLeave: hideTip,
+  });
   const signedIn = !!auth.user && !auth.open;
-  const status = accountStatus(auth);
   const row = `${ROW_BASE} ${ROW[mode]}`;
+  const upgrade = auth.entitlements?.upgrade.label;
+  const lockedText = upgrade ? `offre ${upgrade}` : 'hors de votre offre';
 
   return (
     <>
@@ -79,35 +94,45 @@ export const ShellNav: React.FC<ShellNavProps> = ({ mode, groups, currentView, o
         {headerAction}
       </div>
 
-      <nav className="shrink-0 py-3 px-2" aria-label="Navigation principale">
+      <nav className="shrink-0 py-3 px-2" aria-label="Navigation principale" onScroll={hideTip}>
         {groups.map((group, index) => {
           const headingId = `${idPrefix}-${group.id}`;
           return (
             <div key={group.id} role="group" aria-labelledby={headingId} className={index > 0 ? 'mt-4' : ''}>
-              <div id={headingId} className={`px-3 mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-ink-3 ${WIDE_ONLY[mode]}`}>{group.label}</div>
+              <div id={headingId} className={`items-center gap-2 px-3 mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-ink-3 ${WIDE_ONLY_FLEX[mode]}`}>
+                {group.label}
+                {group.ownerOnly && <span className="ml-auto px-1.5 rounded-sm border border-line-strong text-xs font-medium normal-case tracking-normal text-ink-2" data-shell="owner-tag">Propriétaire</span>}
+              </div>
               {index > 0 && <div className={`mx-3 mb-3 border-t border-line ${RAIL_ONLY[mode]}`} aria-hidden />}
               <ul className="space-y-0.5">
                 {group.items.map(item => {
                   const active = isActive(item, currentView);
+                  const locked = isLocked(item, f => can(f, auth.entitlements));
                   const Icon = item.icon;
                   const count = item.view === 'WATCHLIST' && watchlistCount > 0 ? watchlistCount : 0;
                   return (
                     <li key={item.view}>
                       <button
                         type="button"
-                        onClick={() => onNavigate(item.view)}
-                        onFocus={e => showTip(e, item.label)}
-                        onBlur={hideTip}
-                        title={item.label}
+                        data-view={item.view}
+                        onClick={() => { hideTip(); onNavigate(item.view); }}
+                        {...tipFor(locked ? `${item.label} · ${lockedText}` : item.label)}
                         aria-current={active ? 'page' : undefined}
                         className={`${row} ${active ? ROW_ACTIVE : ROW_IDLE}`}
                       >
                         {active && <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-accent" aria-hidden />}
                         <span className="relative shrink-0">
-                          <Icon className={`w-[18px] h-[18px] ${active ? 'text-accent' : ''}`} aria-hidden />
+                          <Icon className={`w-[18px] h-[18px] ${active ? 'text-accent' : ''}`} strokeWidth={active ? STROKE_ACTIVE : STROKE_IDLE} aria-hidden />
                           {count > 0 && <span className={`absolute -top-1 -right-1 w-2 h-2 rounded-full bg-accent ring-2 ring-surface ${RAIL_ONLY[mode]}`} aria-hidden />}
+                          {locked && <Lock className={`absolute -bottom-1 -right-1.5 w-3 h-3 p-px rounded-sm bg-surface text-ink-2 ${RAIL_ONLY[mode]}`} strokeWidth={2.25} aria-hidden data-shell="lock-rail" />}
                         </span>
-                        <span className={LABEL[mode]}>{item.label}</span>
+                        <span className={LABEL[mode]} data-nav-label="">{item.label}</span>
+                        {locked && (
+                          <>
+                            <span className="sr-only">, {lockedText}</span>
+                            <Lock className={`ml-auto w-3.5 h-3.5 shrink-0 text-ink-3 ${WIDE_ONLY[mode]}`} strokeWidth={STROKE_IDLE} aria-hidden data-shell="lock" />
+                          </>
+                        )}
                         {count > 0 && (
                           <span className={`ml-auto text-xs num text-ink-2 ${WIDE_ONLY[mode]}`}>
                             {count}<span className="sr-only"> {count > 1 ? 'joueurs suivis' : 'joueur suivi'}</span>
@@ -124,44 +149,22 @@ export const ShellNav: React.FC<ShellNavProps> = ({ mode, groups, currentView, o
       </nav>
 
       <div className="mt-auto shrink-0 p-2 border-t border-line space-y-0.5">
-        <ThemeToggle className={`${row} ${ROW_IDLE}`} labelClassName={LABEL[mode]} iconClassName="w-[18px] h-[18px] shrink-0" />
+        {/* Sans session (mode local ouvert), le thème reste ici ; avec une session, il est dans le menu du compte */}
+        {!signedIn && <ThemeToggle className={`${row} ${ROW_IDLE}`} labelClassName={LABEL[mode]} iconClassName="w-[18px] h-[18px] shrink-0" />}
         {collapse && (
-          <button type="button" onClick={collapse.onToggle} aria-expanded={!collapse.collapsed} aria-controls={collapse.controls}
-            title={collapse.collapsed ? 'Développer la navigation' : 'Réduire la navigation'}
+          <button type="button" onClick={() => { hideTip(); collapse.onToggle(); }} aria-expanded={!collapse.collapsed} aria-controls={collapse.controls}
+            {...tipFor(collapse.collapsed ? 'Développer la navigation' : 'Réduire la navigation')}
+            data-shell="collapse"
             className={`${ROW_BASE} h-9 justify-start px-3 text-sm ${ROW_IDLE} hidden lg:flex ${collapse.collapsed ? '!justify-center' : ''}`}>
-            {collapse.collapsed ? <PanelLeftOpen className="w-[18px] h-[18px] shrink-0" aria-hidden /> : <PanelLeftClose className="w-[18px] h-[18px] shrink-0" aria-hidden />}
+            {collapse.collapsed ? <PanelLeftOpen className="w-[18px] h-[18px] shrink-0" strokeWidth={STROKE_IDLE} aria-hidden /> : <PanelLeftClose className="w-[18px] h-[18px] shrink-0" strokeWidth={STROKE_IDLE} aria-hidden />}
             <span className={collapse.collapsed ? 'sr-only' : 'truncate'}>{collapse.collapsed ? 'Développer la navigation' : 'Réduire la navigation'}</span>
           </button>
         )}
 
-        {/* Session privée : compte et déconnexion (absents en mode local ouvert) */}
+        {/* Session privée : menu du compte (absent en mode local ouvert) */}
         {signedIn && (
-          <div className="!mt-2 pt-2 border-t border-line space-y-0.5" data-shell="account">
-            {auth.provider === 'supabase' ? (
-              // Compte Supabase : le nom mène à la page du compte (profil, offre, mot de passe)
-              <a href={ACCOUNT_PATH} title={status ? `Mon compte · ${status}` : 'Mon compte'} onFocus={e => showTip(e, 'Mon compte')} onBlur={hideTip}
-                className={`${row} !h-auto min-h-10 py-1.5 ${ROW_IDLE}`}>
-                <CircleUserRound className="w-[18px] h-[18px] shrink-0" aria-hidden />
-                <span className={`min-w-0 text-left ${LABEL[mode]}`}>
-                  <span className="sr-only">Mon compte : </span>
-                  <span className="block truncate text-ink">{displayName(auth.user)}</span>
-                  {status && <span className="block truncate text-xs text-ink-3">{status}</span>}
-                </span>
-              </a>
-            ) : (
-              <div className={`min-w-0 items-center gap-3 px-3 py-1.5 text-sm ${WIDE_ONLY_FLEX[mode]}`}>
-                <CircleUserRound className="w-[18px] h-[18px] shrink-0 text-ink-3" aria-hidden />
-                <span className="min-w-0">
-                  <span className="block truncate text-ink">{displayName(auth.user)}</span>
-                  {status && <span className="block truncate text-xs text-ink-3">{status}</span>}
-                </span>
-              </div>
-            )}
-            <button type="button" onClick={() => void logout()} title="Se déconnecter" onFocus={e => showTip(e, 'Se déconnecter')} onBlur={hideTip}
-              className={`${row} ${ROW_IDLE}`}>
-              <LogOut className="w-[18px] h-[18px] shrink-0" aria-hidden />
-              <span className={LABEL[mode]}>Se déconnecter</span>
-            </button>
+          <div className={collapse ? '!mt-2 pt-2 border-t border-line' : ''}>
+            <AccountMenu auth={auth} labels={MENU_LABELS[mode]} tip={tipFor('Compte')} />
           </div>
         )}
       </div>
