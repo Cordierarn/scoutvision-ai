@@ -294,6 +294,7 @@ a simulated effect, or its absence.
 | [Tactical roles](docs/tactical-roles.md) | the 27 roles, criteria and weights, role index and breakdown, Gem Hunter, Oct. 2026 calibration |
 | [Recruitment model](docs/recruitment-model.md) | team needs, squad profile, transfer projection, suggestions, out-of-sample validation |
 | [Laboratory](docs/laboratory.md) | every experiment with its method and verdict |
+| [Player value index](docs/player-value-index.md) | owner-only sporting value index (TPVI): data lineage, method, chronological validation, limits |
 | [Data format](docs/data-format.md) | prepared files, seasons, Transfermarkt, images |
 | [Data pipeline](docs/data-pipeline.md) | CI workflow, private release, tokens, manual updates |
 | [Deployment](docs/deployment.md) | private Heroku instance, cost, authentication, Config Vars, password rotation, limits |

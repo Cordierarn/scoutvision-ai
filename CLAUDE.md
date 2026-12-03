@@ -29,7 +29,7 @@ PitchAPI. Vue d'ensemble : [README](README.md). État des chantiers et décision
 - **Langue.** Interface, commits, PR et docs de travail en français ; nombres au format `fr-FR`.
   Docs de travail = `docs/roadmap.md`, `docs/betting-lab.md`, `CLAUDE.md`, les skills de `.claude/`. Le README et
   les docs de méthodologie (`docs/methodology.md`, `tactical-roles.md`, `recruitment-model.md`, `forecast-research.md`,
-  `ai-reports.md`, `deployment.md`, `data-*.md`, `design-system.md`, `laboratory.md`) restent en anglais. On ne traduit
+  `ai-reports.md`, `deployment.md`, `data-*.md`, `design-system.md`, `laboratory.md`, `player-value-index.md`) restent en anglais. On ne traduit
   pas un document existant d'une langue vers l'autre.
 
 ## Méthode de travail (une page ou un module)
@@ -56,7 +56,7 @@ explicitement demandée. Liste à jour : [`.claude/skills/frontend-quality/SKILL
 | `db/migrations/` | Migrations SQL de la base SaaS (Supabase, schéma `tessera`), non destructives ; [docs/database.md](docs/database.md) |
 | `server/account/` | Comptes clients Supabase Auth (cookies HttpOnly, vérification des jetons, propriétaire, outil d'administration), derrière `TESSERA_AUTH_MODE` ; [docs/authentication.md](docs/authentication.md) |
 | `server/entitlements/` | Offres et droits (catalogue `plans.ts`, fichiers `/data` selon l'offre, quotas IA en base), derrière `TESSERA_ENTITLEMENTS` ; le propriétaire n'est pas une offre ; [docs/entitlements.md](docs/entitlements.md) |
-| `scripts/` | Pipeline Python : `prepare_data.py`, `models.py`, `lab.py`, `backtest/` (prévisions), `betting/` (Labo paris), `tests/` (unittest) |
+| `scripts/` | Pipeline Python : `prepare_data.py`, `models.py`, `lab.py`, `backtest/` (prévisions), `betting/` (Labo paris), `tpvi.py` + `plus_minus.py` + `prepare_tpvi.py` (indice de valeur sportive, réservé au propriétaire, sans donnée Transfermarkt ni WhoScored ; [docs/player-value-index.md](docs/player-value-index.md)), `tests/` (unittest) |
 | `docs/` | Méthodologie, modèles, déploiement, Labo paris |
 | `.github/workflows/` | Données (lundi et vendredi), cotes de recherche, cycle quotidien du Labo paris, `ci.yml` (audit npm de production, types, Vitest, build et unittest à chaque PR) ; `.github/dependabot.yml` : mises à jour npm et Actions groupées |
 
@@ -68,6 +68,7 @@ npm run dev                # http://localhost:3000
 npx tsc --noEmit -p .
 npm test                   # Vitest
 npm run test:data          # Python (unittest)
+npm run data:tpvi          # indice de valeur sportive : public/data/lab/tpvi (après les données ; archives PitchAPI en cache)
 npm run build              # client + serveur SSR ; supprimer dist/ et dist-server/ ensuite
 npm run verify:entitlements -- https://<instance> --expect <off|free|pro|owner>   # contrôle d'une instance avec un compte (identifiants sur l'entrée standard)
 npm run db:migrate         # migrations sur DATABASE_URL (base locale ou de test, jamais la production à la main)

@@ -23,6 +23,7 @@ an authenticated session ([deployment](deployment.md)).
 | `public/data/market.json` | current Transfermarkt value, contract end and estimated value of every player, used by recruitment whatever the season analysed |
 | `public/data/forecast.json` | upcoming matches with 1-N-2 probabilities and expected xG (PitchAPI `forecast` report) |
 | `public/data/lab/` | Laboratory results, written by `scripts/prepare_lab.py` (see [laboratory.md](laboratory.md)) |
+| `public/data/lab/tpvi/` | Tessera Player Value Index, owner-only: `index.json`, one file per season, `validation.json`, written by `scripts/prepare_tpvi.py` (see [player-value-index.md](player-value-index.md)) |
 
 ## Seasons
 
