@@ -140,33 +140,103 @@ render inside `<main id="contenu">` and never draw their own global navigation.
 
 | Width | Navigation | Header |
 |---|---|---|
-| < 768 px | No sidebar. A menu button opens the navigation drawer | Menu button, symbol (from 360 px), page title, season |
-| 768 – 1 023 px | 64 px icon rail; the menu button opens the drawer, which carries the labels | Menu button, breadcrumb, season, plan |
-| ≥ 1 024 px | 240 px sidebar, collapsible to the 64 px rail | Breadcrumb, season, plan |
+| < 640 px | No sidebar. A menu button opens the navigation drawer | Menu button, symbol (from 360 px), page title, season |
+| 640 – 767 px | Same drawer | Menu button, symbol, breadcrumb, "Aller à…" palette button, season, plan |
+| 768 – 1 023 px | 64 px icon rail; the menu button opens the drawer, which carries the labels | Menu button, breadcrumb, palette button with its shortcut, season, plan |
+| ≥ 1 024 px | 240 px sidebar, collapsible to the 64 px rail | Breadcrumb, palette button with its shortcut, season, plan |
 
-- **Architecture** (`components/shell/navigation.ts`): one list of groups (Joueurs, Équipes, Rapports, Modèles) and
-  entries, each an existing view. It feeds the sidebar, the drawer and the breadcrumb. Entries reserved to the owner
-  are removed by `viewAllowed`; a group left empty is not rendered. This is display comfort only: the server refuses
-  the resources itself.
-- **Active entry**: `aria-current="page"`, raised background, primary ink, a 2 px copper indicator and a copper icon.
-  Copper here means selection, never performance. A child view (player card) keeps its parent entry active and adds
-  a back step to the breadcrumb.
+- **Architecture** (`components/shell/navigation.ts`): one list of groups and entries, each an existing view. It feeds
+  the sidebar, the drawer, the breadcrumb, the browser tab title and the command palette.
+
+  | Group | Entries | Visible to |
+  |---|---|---|
+  | Analyse | Base joueurs (and the player card), Comparaison, Joueurs similaires, Chasseur de pépites | Everyone |
+  | Équipes | Analyse d'équipe | Everyone |
+  | Scouting | Liste de suivi, Rapports de scouting, Recrutement (plan feature `recruitment.use`) | Everyone |
+  | Modèles | Pronostics (with the betting lab tabs), Laboratoire | Owner only, tagged "Propriétaire" |
+
+  Entries reserved to the owner are removed by `viewAllowed`; a group left empty is not rendered. Account, billing and
+  theme are not pages of the application: they live in the account menu and the palette. There is no "Settings" or
+  "Subscription" entry, since neither page exists apart from `/compte`. Hiding an entry is display comfort only: the
+  server refuses the resources itself.
+- **Plan lock**: an entry tied to a plan feature stays visible when the plan lacks it. It shows a lock icon (rail: a
+  small badge on the icon), and its accessible name and rail tooltip add the plan that opens it
+  ("Recrutement, offre Pro"). Opening it shows the page's existing plan note (`PlanLockedView`). The lock reads the
+  entitlements of the server session (`can(feature, auth.entitlements)`), the same rule as `App.tsx`. With no
+  entitlements (owner, plans not enforced) nothing is locked.
+- **Active entry**: `aria-current="page"`, raised background, medium weight, a heavier icon stroke (2.25 against
+  1.75), a 2 px copper indicator and a copper icon. The state never rests on colour alone. Copper here means
+  selection, never performance. A child view (player card) keeps its parent entry active and adds a back step to the
+  breadcrumb.
 - **Collapsed rail**: a per-account preference kept through `userStorage()` (`scoutvision.shell.sidebar`). Labels stay
-  in the accessible name; they show on hover (native tooltip) and next to the rail on keyboard focus.
+  in the accessible name. A tooltip shows them next to the rail on mouse hover and on keyboard focus; there is no
+  native `title` tooltip anymore. The width change is instant. A 200 ms width transition was measured on Base joueurs
+  (16 382 rows, 1 440 px): frames doubled to 33 ms during the transition, since the table reflows every frame, against
+  17 ms for the instant change. It was not adopted.
 - **Drawer** (`components/shell/NavDrawer.tsx`): a native `<dialog>` opened with `showModal()`. The browser keeps
   focus inside, makes the page behind inert and closes on Escape; the shell returns focus to the menu button, closes
-  on a click on the backdrop, after a navigation, and when the window reaches 1 024 px. Rows are 44 px high. Sidebar and drawer scroll as a whole under a sticky brand row, so on a short or zoomed screen the account block never crowds out the entries. Its
-  content is rendered only while open, so the page holds a single main navigation.
-- **Header**: 48 px. Breadcrumb (group, entry, child view; only the current page below 640 px), the season selector,
-  and the plan of a customer account as a link to the account page. The owner is not a plan and shows none. There is
-  no global search, so no search control is shown.
-- **Account block**: name, role or plan read from the server session (`accountStatus`), link to `/compte` for a
-  Supabase account, sign-out. Absent in open local mode. Pending and suspended accounts never reach the shell (the
-  session gate sends them to the account pages).
+  on a click on the backdrop, after a navigation, and when the window reaches 1 024 px. Rows are 44 px high. Sidebar
+  and drawer scroll as a whole under a sticky brand row, so on a short or zoomed screen the account block never crowds
+  out the entries. Its content is rendered only while open, so the page holds a single main navigation. While any
+  modal dialog is open the document does not scroll (`html:has(dialog:modal)`). The viewport has no
+  `viewport-fit=cover`, so safe-area insets are zero and no inset padding is added.
+- **Header**: 48 px. Breadcrumb (group, entry, child view; only the current page below 640 px), the palette button,
+  the season selector, and the plan of a customer account as a link to the account page. The owner is not a plan and
+  shows none. There is no global data search; the palette button opens the palette, which searches pages and commands
+  only.
+- **Account menu** (`components/shell/AccountMenu.tsx`): a menu button at the foot of the sidebar and the drawer
+  (avatar initial, name, then "Propriétaire" or the plan, read from the server session by `accountStatus`). Items:
+  "Mon compte" (profile, plan and subscription; Supabase accounts only, a link to the existing `/compte` page), the
+  theme switch, "Se déconnecter" (the existing `logout()`). It adds no route, no request and no identifier. WAI-ARIA
+  menu button: Enter, Space or Down open on the first item, Up on the last; arrows, Home and End move; Escape closes
+  and returns focus to the button; Tab or a click outside close. In the rail it opens beside the rail, outside the
+  scrolling sidebar. Absent in open local mode, where the theme switch stays in the sidebar foot. Pending and
+  suspended accounts never reach the shell (the session gate sends them to the account pages).
+- **Page change**: the tab title becomes "Page · Tessera"; a polite live region announces "Page : …" (not on first
+  load). After a navigation from the drawer, the palette or the breadcrumb, focus moves to `<main id="contenu">`.
+  After a click in the sidebar, focus stays on the entry.
 - **Landmarks**: skip link to the content, `<aside>` with the labelled main navigation, `<header>` with the labelled
   breadcrumb, one `<main>`.
-- **Text**: no shell label is below 12 px. **Motion**: colour transitions of 120 ms and a 180 ms drawer slide, both
+- **Watchlist count**: re-read on each write (the `tessera:watchlist` event sent by `services/storageService.ts`), on
+  the `storage` event from another tab, and on an account change. It no longer polls every 2 s.
+- **Text**: no shell label is below 12 px. Overlay text (palette, account menu) uses the secondary ink: 6.6:1 or more
+  in both themes. **Motion**: colour transitions of 120 ms, a 180 ms drawer slide and a short palette entrance, all
   removed under `prefers-reduced-motion`.
+
+### Command palette
+
+`components/shell/CommandPalette.tsx` with the command model in `components/shell/commands.ts`.
+
+- **Opening**: Ctrl+K (Windows, Linux) or ⌘K (macOS) from anywhere, or the "Aller à…" button of the header (from
+  640 px; below that, the drawer already holds every destination). The same shortcut closes it. Opening closes the
+  drawer first.
+- **Commands**: the pages of the navigation for the role (same groups, same `viewAllowed` rule, the current page
+  marked), up to three pages visited in this tab ("Récentes", in memory only, nothing stored), then "Mon compte"
+  (Supabase accounts), the theme switch, collapsing or expanding the sidebar (only where the sidebar can expand),
+  and sign-out. An owner-only page is never built for another role, so no search can reveal it. A locked page is
+  listed with a lock and the plan that opens it. Search ignores case and accents; every word must match the label or
+  the keywords (for instance "labo paris" finds Pronostics, "abonnement" finds Mon compte). The palette searches no
+  data: no player search, no request.
+- **Keyboard and assistive technology**: a native modal `<dialog>` (focus kept inside, inert page, Escape). The field
+  is a combobox that keeps focus; arrows and Page Up/Down move the active option (`aria-activedescendant`), Enter
+  runs it except during text composition. The active option is derived at render time, so typing then pressing Enter
+  at once runs the first result. Groups are labelled, the number of results is announced, the empty state says what
+  matched nothing. On close, focus returns to where it was, or moves to the content after a navigation.
+
+### Shell provenance
+
+No source code was copied and no dependency was added. Repositories read in phase 5C.2R and 5C.2:
+
+| Repository (licence) | Adopted | Rejected |
+|---|---|---|
+| [dip/cmdk](https://github.com/dip/cmdk) (MIT) | Palette keyboard and ARIA contract: combobox with `aria-activedescendant`, grouped listbox, pointer moves the active option without stealing focus, IME guard on Enter | The dependency: it brings four Radix packages, Radix Dialog among them, a second dialog system next to the native `<dialog>` already used by the drawer and the filter sheet. Its fuzzy scorer: a word-match score over a few dozen commands is enough and predictable |
+| [ydj515/ui-pattern-atlas](https://github.com/ydj515/ui-pattern-atlas) (MIT) | A visible trigger beside the shortcut; IME guard; menu-button keyboard map | Nothing else needed |
+| [shadcn-ui/ui](https://github.com/shadcn-ui/ui) (MIT) | Sidebar anatomy: grouped entries, footer account menu with avatar and plan, collapsible rail with tooltips | Ctrl/⌘+B to collapse (browser bookmarks shortcut); sidebar state in a cookie (useful only for server rendering); the CLI and Radix components |
+| [radix-ui/primitives](https://github.com/radix-ui/primitives) (MIT) | Dropdown menu behaviour (roving focus, Escape returns focus, Tab closes) reimplemented in one small component | The packages: one menu does not justify them |
+| [primer/react](https://github.com/primer/react) (MIT) | Announcing the page change to screen readers | Its navigation components (another design system) |
+| [azouaoui-med/react-pro-sidebar](https://github.com/azouaoui-med/react-pro-sidebar) (MIT) | Inspiration only: collapsed rail with labels kept accessible | The animated width (measured, above) and nested sub-menus |
+| [Hairline-UI/hairline-icons](https://github.com/Hairline-UI/hairline-icons) (MIT) | The selected-state idea, translated to a heavier Lucide stroke on the active entry | Replacing Lucide |
+| [TanStack/router](https://github.com/TanStack/router) (MIT) | Nothing in this phase | A routing migration: URL history and deep links belong to their own phase |
 
 ## Player database
 
