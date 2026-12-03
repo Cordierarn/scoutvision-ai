@@ -298,6 +298,7 @@ a simulated effect, or its absence.
 | [Data pipeline](docs/data-pipeline.md) | CI workflow, private release, tokens, manual updates |
 | [Deployment](docs/deployment.md) | private Heroku instance, cost, authentication, Config Vars, password rotation, limits |
 | [Database](docs/database.md) | SaaS database (Supabase, EU), migrations, readiness, error monitoring, staging setup |
+| [Entitlements](docs/entitlements.md) | Plans (Free, Pro, owner override), server-side data scope, AI usage quotas, rollout switch, limits |
 | [Authentication](docs/authentication.md) | Supabase Auth customer accounts: modes, security model, owner, Supabase settings, activation and rollback |
 | [AI reports](docs/ai-reports.md) | endpoint, facts, grounding rules, checks, retry, deployment |
 | [Design system](docs/design-system.md) | tokens, primitives, percentile tiers, chart palette, accessibility |

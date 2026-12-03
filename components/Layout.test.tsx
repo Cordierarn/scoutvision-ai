@@ -6,7 +6,7 @@ import Layout from './Layout';
 import { AuthContext, Role } from '../services/authService';
 
 const render = (role: Role) => renderToStaticMarkup(
-  <AuthContext.Provider value={{ user: 'invite', open: false, role, provider: 'legacy', storageNamespace: 'l-fictif' }}>
+  <AuthContext.Provider value={{ user: 'invite', open: false, role, provider: 'legacy', storageNamespace: 'l-fictif', entitlements: null }}>
     <Layout onNavigate={() => {}} currentView="TEAM_ANALYSIS" hasData><div /></Layout>
   </AuthContext.Provider>,
 );

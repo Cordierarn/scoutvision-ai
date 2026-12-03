@@ -179,7 +179,9 @@ describe.skipIf(!ADMIN_URL)('comptes sur un vrai Postgres', () => {
       const log = (m: string) => logs.push(m);
       expect(await runAdmin(db.sql, [], log)).toBe(2);
       expect(await runAdmin(db.sql, ['show', a.email], log)).toBe(0);
-      expect(logs.at(-1)).toContain(a.id);
+      // Deux lignes : le compte, puis son offre et son usage
+      expect(logs.at(-2)).toContain(a.id);
+      expect(logs.at(-1)).toContain('offre Free');
       expect(await runAdmin(db.sql, ['grant-owner', a.id], log)).toBe(2);
       expect(await runAdmin(db.sql, ['grant-owner', a.email, '--by', 'x'], log)).toBe(1);
       expect(await runAdmin(db.sql, ['activate', a.id], log)).toBe(0);

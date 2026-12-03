@@ -161,3 +161,25 @@ describe('mode d\'authentification (TESSERA_AUTH_MODE)', () => {
     expect(c.auth.supabase).toMatchObject({ authUrl: 'http://127.0.0.1:9999', issuer: 'http://127.0.0.1:9999', jwksUrl: 'http://127.0.0.1:9999/.well-known/jwks.json' });
   });
 });
+
+describe('offres (TESSERA_ENTITLEMENTS)', () => {
+  it('non appliquées par défaut ; aucune variable requise', () => {
+    expect(loadSaasConfig({}).entitlements).toEqual({ mode: 'off' });
+    expect(loadSaasConfig({ TESSERA_ENTITLEMENTS: 'off' }).entitlements.mode).toBe('off');
+  });
+  it('valeur inconnue ou plafond illisible : refus de démarrer', () => {
+    expect(() => loadSaasConfig({ TESSERA_ENTITLEMENTS: 'on' })).toThrow(/TESSERA_ENTITLEMENTS invalide/);
+    expect(() => loadSaasConfig({ TESSERA_ENTITLEMENTS: 'Enforce' })).toThrow(ConfigError);
+    for (const cap of ['-1', 'beaucoup', '1.5', '12345678']) expect(() => loadSaasConfig({ TESSERA_AI_GLOBAL_DAILY_CAP: cap }), cap).toThrow(/TESSERA_AI_GLOBAL_DAILY_CAP/);
+  });
+  it('plafond global lu, zéro compris', () => {
+    expect(loadSaasConfig({ TESSERA_AI_GLOBAL_DAILY_CAP: '0' }).entitlements).toEqual({ mode: 'off', globalAiDailyCap: 0 });
+    expect(loadSaasConfig({ TESSERA_AI_GLOBAL_DAILY_CAP: '250' }).entitlements.globalAiDailyCap).toBe(250);
+  });
+  it('enforce hors du mode supabase : démarrage maintenu, avertissement (un retour arrière de l\'authentification ne bloque jamais la release)', () => {
+    const config = loadSaasConfig({ TESSERA_ENTITLEMENTS: 'enforce' });
+    expect(config.entitlements.mode).toBe('enforce');
+    expect(config.warnings.join(' ')).toMatch(/TESSERA_ENTITLEMENTS=enforce sans effet en mode d'authentification legacy/);
+  });
+});
+

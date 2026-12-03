@@ -13,6 +13,9 @@
  * Supabase Auth en mode `supabase` (server/account/service.ts). Tout rôle autre que propriétaire : 403 sur les
  * ressources réservées au propriétaire (Pronostics, Labo paris, Laboratoire : `forbiddenForRole`) et 20 appels IA
  * par jour au plus (`AiQuota`). Compte Supabase sans accès (en attente, non confirmé, suspendu) : pages du compte seulement.
+ * Offres (option `entitlements`, comptes Supabase en mode supabase) : chaque fichier de /data et chaque appel IA d'un
+ * compte client passe par les droits de son offre (server/entitlements) : liste blanche de jeux de données, fichiers
+ * filtrés, quota IA réservé en base avant l'appel. Le propriétaire n'est jamais restreint.
  * Mutations (POST) : origine vérifiée en plus du cookie SameSite=Lax.
  * En-têtes de sécurité sur toutes les réponses ; CSP stricte hors développement.
  */
@@ -31,6 +34,9 @@ import { clientIp } from './clientIp';
 import { ReadinessReport, readinessReport } from './readiness';
 import type { AuthMode } from './config';
 import { ACCOUNT_API_PREFIX, ACCOUNT_LOGIN_PAGE, ACCOUNT_PAGES_PREFIX, CONFIRM_PATH, type AccountService, storageNamespaceFor } from './account/service';
+import { AI_ENDPOINT_FEATURES, FEATURES, PLANS, allows, upgradeTarget, type Entitlements } from './entitlements/plans';
+import type { AiReservation, EntitlementService } from './entitlements/service';
+import type { DenyReason, GeneratedFile } from './entitlements/datasets';
 
 export { clientIp };
 
@@ -78,6 +84,11 @@ export interface PrivateServerOptions {
   now?: () => number;
   /** Limite IA du compte pro (20 appels par jour par défaut) */
   aiQuota?: AiQuota;
+  /**
+   * Offres et quotas (TESSERA_ENTITLEMENTS=enforce) : droits appliqués aux comptes Supabase en mode supabase.
+   * Absent : aucune restriction par offre (comportement historique, limite IA en mémoire).
+   */
+  entitlements?: EntitlementService;
   /** Disponibilité (/readyz) ; par défaut : données installées, base SaaS non configurée */
   readiness?: () => ReadinessReport;
   /** Erreur inattendue du serveur (500), transmise au suivi des erreurs ; ne doit jamais lever */
@@ -336,6 +347,21 @@ function serveFile(req: IncomingMessage, res: ServerResponse, file: string, cach
   return true;
 }
 
+/** Envoi d'un fichier généré en mémoire (données filtrées pour une offre) : ETag, 304, HEAD et gzip */
+function serveGenerated(req: IncomingMessage, res: ServerResponse, file: GeneratedFile, cacheControl: string) {
+  res.setHeader('Content-Type', JSON_TYPE);
+  res.setHeader('Cache-Control', cacheControl);
+  res.setHeader('ETag', file.etag);
+  res.setHeader('Vary', 'Accept-Encoding, Cookie');
+  if (req.headers['if-none-match'] === file.etag) { res.statusCode = 304; res.end(); return; }
+  const gzip = file.body.length > 1024 && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
+  const out = gzip ? file.gzip : file.body;
+  res.statusCode = 200;
+  if (gzip) res.setHeader('Content-Encoding', 'gzip');
+  res.setHeader('Content-Length', String(out.length));
+  res.end(req.method === 'HEAD' ? undefined : out);
+}
+
 /** Fichiers publics de la page de connexion, lus dans le manifeste du build (entrée login.html) */
 export function loginAssetsFromManifest(distDir: string): Set<string> {
   const out = new Set<string>();
@@ -379,6 +405,23 @@ export function createPrivateServer(opts: PrivateServerOptions) {
   /** Mode local ouvert : aucun compte configuré, mode legacy seulement (jamais en mode Supabase) */
   const openMode = authMode === 'legacy' && !opts.auth;
   const supabaseGate = authMode === 'supabase';
+  /** Offres appliquées : comptes Supabase seulement (les comptes historiques gardent leurs règles) */
+  const entitlements = supabaseGate ? opts.entitlements : undefined;
+  const subjectOf = (i: GateIdentity) => ({ userId: i.id, owner: i.role === 'owner' });
+  const DENIAL: Record<DenyReason, (e: Entitlements, label: string) => string> = {
+    feature: (e, label) => `« ${label} » n'est pas inclus dans l'offre ${e.label}.`,
+    season: e => `Cette saison n'est pas incluse dans l'offre ${e.label}.`,
+    competition: e => `Cette compétition n'est pas incluse dans l'offre ${e.label}.`,
+    unknown_dataset: () => 'Ressource non disponible pour ce compte.',
+  };
+  /** Refus lié à l'offre : 403 avec un code stable, l'offre du compte et l'offre qui lèverait le refus */
+  const planDenied = (res: ServerResponse, e: Entitlements, reason: DenyReason, feature: keyof typeof FEATURES | null) => {
+    const target = upgradeTarget(e);
+    return sendJson(res, 403, {
+      error: DENIAL[reason](e, feature ? FEATURES[feature].label : ''), code: reason === 'unknown_dataset' ? 'not_available' : 'plan_required',
+      ...(feature ? { feature } : {}), plan: e.plan, upgrade: target ? PLANS[target].label : null,
+    });
+  };
 
   const session = (req: IncomingMessage): SessionPayload | null =>
     opts.auth ? verifySessionToken(opts.auth, readCookie(req.headers.cookie, cookieName), revoked, clock()) : null;
@@ -412,7 +455,12 @@ export function createPrivateServer(opts: PrivateServerOptions) {
       if (openMode) return sendJson(res, 200, { authenticated: true, user: null, open: true, storageNamespace: '' });
       const i = await identity(req, res);
       // Sans session : 200 { authenticated: false } (état, pas une erreur ; aucune information de plus)
-      return sendJson(res, 200, i ? describe(i) : { authenticated: false });
+      if (!i) return sendJson(res, 200, { authenticated: false });
+      if (!entitlements || i.provider !== 'supabase' || !i.appAccess) return sendJson(res, 200, describe(i));
+      // Offres appliquées : droits du compte calculés par le serveur ; illisibles (base en panne) : null, le navigateur réessaie
+      let summary = null;
+      try { summary = await entitlements.summary(subjectOf(i), await entitlements.resolve(subjectOf(i))); } catch { /* résumé absent */ }
+      return sendJson(res, 200, { ...describe(i), entitlementsEnforced: true, entitlements: summary });
     }
     if (p === '/api/auth/login' || p === '/api/auth/logout') {
       if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return sendJson(res, 405, { error: 'Méthode non autorisée.' }); }
@@ -491,6 +539,18 @@ export function createPrivateServer(opts: PrivateServerOptions) {
     if (opts.dataReady && !opts.dataReady()) return sendJson(res, 503, { error: 'Données en cours de chargement. Réessayez dans un instant.' }, { 'Retry-After': '10' });
     const file = path.extname(p) === '.json' ? resolveUnder(opts.dataDir, p.slice('/data'.length)) : null;
     if (!file || !serveFile(req, res, file, 'private, no-cache')) sendJson(res, 404, { error: 'Introuvable.' });
+  }
+
+  /** /data/* d'un compte client soumis à une offre : liste blanche, périmètre de l'offre, fichiers filtrés */
+  async function entitledDataFile(req: IncomingMessage, res: ServerResponse, p: string, e: Entitlements) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.setHeader('Allow', 'GET'); return sendText(res, 405, 'Méthode non autorisée.'); }
+    if (opts.dataReady && !opts.dataReady()) return sendJson(res, 503, { error: 'Données en cours de chargement. Réessayez dans un instant.' }, { 'Retry-After': '10' });
+    const decision = await entitlements!.datasets.decide(e, p);
+    if (decision.kind === 'denied') return planDenied(res, e, decision.reason, decision.feature);
+    if (decision.kind === 'static') return dataFile(req, res, p);
+    const file = await decision.file();
+    if (!file) return sendJson(res, 404, { error: 'Introuvable.' });
+    return serveGenerated(req, res, file, 'private, no-cache');
   }
 
   function distFile(req: IncomingMessage, res: ServerResponse, p: string): boolean {
@@ -580,19 +640,45 @@ export function createPrivateServer(opts: PrivateServerOptions) {
       return sendText(res, 403, 'Compte sans accès à l\'application.');
     }
 
+    // Offres appliquées (compte Supabase) : droits du compte, lus côté serveur ; illisibles : refus, jamais d'accès par défaut
+    let rights: Entitlements | null = null;
+    if (entitlements && who && who.provider === 'supabase' && (isApi || isData)) {
+      try { rights = await entitlements.resolve(subjectOf(who)); }
+      catch { return sendJson(res, 503, { error: 'Droits du compte momentanément illisibles. Réessayez dans un instant.' }, { 'Retry-After': '10' }); }
+    }
+
     if (isApi) {
       if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOriginRequest(req, opts)) return sendJson(res, 403, { error: 'Origine de la requête refusée.' });
-      if (who && who.role !== 'owner' && req.method === 'POST' && isAiCall(p) && !aiQuota.take(`${who.provider}:${who.id}`, clock())) {
+      const aiCall = req.method === 'POST' && isAiCall(p);
+      let reservation: Extract<AiReservation, { ok: true }> | null = null;
+      if (rights && who && aiCall) {
+        // Appel IA : fonction de l'offre, puis une unité réservée en base avant de joindre le fournisseur
+        const feature = AI_ENDPOINT_FEATURES[p];
+        if (!rights.owner && (!feature || !allows(rights, feature))) return planDenied(res, rights, feature ? 'feature' : 'unknown_dataset', feature ?? null);
+        let reserved: AiReservation;
+        try { reserved = await entitlements!.reserveAi(subjectOf(who), rights); }
+        catch { return sendJson(res, 503, { error: 'Quota d\'analyses IA momentanément illisible. Réessayez dans un instant.' }, { 'Retry-After': '10' }); }
+        if (!('settle' in reserved)) {
+          const retryAfter = Math.max(Math.ceil((reserved.resetsAt - clock()) / 1000), 1);
+          return sendJson(res, 429, { error: reserved.message, code: reserved.code, status: 429, resetsAt: new Date(reserved.resetsAt).toISOString() }, { 'Retry-After': String(retryAfter) });
+        }
+        reservation = reserved;
+      } else if (!rights && who && who.role !== 'owner' && aiCall && !aiQuota.take(`${who.provider}:${who.id}`, clock())) {
         return sendJson(res, 429, { error: `Limite atteinte : ${PRO_AI_DAILY_LIMIT} analyses IA aujourd'hui pour ce compte, toutes fonctions confondues. Réessayez demain.`, status: 429 });
       }
-      if (opts.api) {
-        let passed = false;
-        await opts.api(req, res, () => { passed = true; });
-        if (!passed) return;
+      let passed = !opts.api;
+      let completed = false;
+      try {
+        if (opts.api) await opts.api(req, res, () => { passed = true; });
+        completed = true;
+      } finally {
+        // Seul un appel abouti (réponse 2xx) reste compté : erreur du fournisseur, requête refusée ou panne rendent l'unité
+        if (reservation) await reservation.settle(completed && !passed && res.statusCode >= 200 && res.statusCode < 300).catch(() => {});
       }
+      if (!passed) return;
       return sendJson(res, 404, { error: 'Introuvable.' });
     }
-    if (isData) return dataFile(req, res, p);
+    if (isData) return rights && !rights.owner ? entitledDataFile(req, res, p, rights) : dataFile(req, res, p);
     if (isCdn) return opts.cdn === 'proxy' ? cdnProxy(req, res, p) : next();
 
     if (opts.mode !== 'production') {

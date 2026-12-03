@@ -9,7 +9,7 @@ describe('checkSession : rôle', () => {
 
   it('lit le rôle pro, la source de la session et l\'espace de stockage renvoyés par le serveur', async () => {
     vi.stubGlobal('fetch', reply({ authenticated: true, user: 'invite', role: 'pro', provider: 'legacy', appAccess: true, storageNamespace: 'l-abc' }));
-    expect(await checkSession()).toEqual({ status: 'authenticated', session: { user: 'invite', open: false, role: 'pro', provider: 'legacy', storageNamespace: 'l-abc' } });
+    expect(await checkSession()).toEqual({ status: 'authenticated', session: { user: 'invite', open: false, role: 'pro', provider: 'legacy', storageNamespace: 'l-abc', entitlements: null } });
   });
 
   it('propriétaire : rôle owner, ou mode local ouvert', async () => {

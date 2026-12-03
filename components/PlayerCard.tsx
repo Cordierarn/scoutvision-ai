@@ -28,6 +28,8 @@ import ShotPitch, { ShotLegend } from './ShotPitch';
 import { formatEuro } from '../utils/format';
 import ReliabilitySummary from './ReliabilitySummary';
 import { playerMetricReliability, reliabilityText } from '../utils/reliability';
+import { can, lockedMessage } from '../services/entitlements';
+import { PlanLockNote } from './ui/PlanLock';
 
 // Libellé d'axe du radar : « par 90 » abrégé en « /90 » comme dans les tableaux, pour tenir sur deux lignes sans être coupé
 const radarAxisLabel = (label: string) => label.replace(/ par 90$/, ' /90');
@@ -336,6 +338,8 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, onBack, allPlayers }) =
 
   // PDF structuré (texte sélectionnable) du dossier ; sans dossier enregistré, à partir d'un snapshot non enregistré
   const handleExportPDF = async () => {
+    // Export absent de l'offre du compte : le bouton n'est pas proposé, et rien n'est produit
+    if (!can('export.pdf')) { setExportError(lockedMessage('Export PDF')); return; }
     setIsExporting(true);
     setExportError(null);
     try {
@@ -422,12 +426,14 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, onBack, allPlayers }) =
         </button>
         <div className="flex items-center gap-3">
           {exportError && <p role="alert" className="text-xs text-warn">{exportError}</p>}
-          <button ref={exportRef} onClick={handleExportPDF} disabled={isExporting} className="sv-btn sv-btn-secondary">
-            {isExporting
-              ? <span className="w-3.5 h-3.5 border-2 border-ink-4 border-t-ink rounded-full animate-spin" />
-              : <Download className="w-3.5 h-3.5" />}
-            {isExporting ? 'Export en cours…' : 'Exporter en PDF'}
-          </button>
+          {!can('export.pdf') ? <PlanLockNote label="Export PDF" /> : (
+            <button ref={exportRef} onClick={handleExportPDF} disabled={isExporting} className="sv-btn sv-btn-secondary">
+              {isExporting
+                ? <span className="w-3.5 h-3.5 border-2 border-ink-4 border-t-ink rounded-full animate-spin" />
+                : <Download className="w-3.5 h-3.5" />}
+              {isExporting ? 'Export en cours…' : 'Exporter en PDF'}
+            </button>
+          )}
         </div>
       </div>
 

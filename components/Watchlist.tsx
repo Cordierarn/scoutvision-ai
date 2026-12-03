@@ -9,6 +9,8 @@ import {
   WatchlistPlayer 
 } from '../services/storageService';
 import { exportToCSV } from '../utils/exportUtils';
+import { can } from '../services/entitlements';
+import { PlanLockNote } from './ui/PlanLock';
 import { positionLabel } from '../utils/labels';
 import { PlayerAvatar, TeamLine } from './Media';
 import { EmptyState, PageHeader, PercentileValue } from './ui';
@@ -91,9 +93,11 @@ const Watchlist: React.FC<WatchlistProps> = ({ onSelectPlayer }) => {
           description={`${watchlist.length} joueur${watchlist.length > 1 ? 's' : ''} suivi${watchlist.length > 1 ? 's' : ''}, enregistrés dans ce navigateur. Cliquez sur une note pour la modifier.`}
           actions={
             <>
-              <button onClick={handleExport} disabled={watchlist.length === 0} className="sv-btn sv-btn-secondary">
-                <Download className="w-3.5 h-3.5" /> Exporter
-              </button>
+              {!can('export.csv') ? <PlanLockNote label="Export CSV" className="self-center" /> : (
+                <button onClick={handleExport} disabled={watchlist.length === 0} className="sv-btn sv-btn-secondary">
+                  <Download className="w-3.5 h-3.5" /> Exporter
+                </button>
+              )}
               <button onClick={handleClearAll} disabled={watchlist.length === 0} className="sv-btn sv-btn-ghost hover:!text-neg">
                 <Trash2 className="w-3.5 h-3.5" /> Tout vider
               </button>

@@ -5,6 +5,8 @@
  * et ne reçoit jamais de jeton. Les messages d'erreur affichés viennent du serveur (sûrs, sans détail interne).
  */
 
+import { type ClientEntitlements, parseEntitlements } from '../../../services/entitlements';
+
 export interface AccountConfig { mode: 'legacy' | 'supabase_test' | 'supabase'; signupOpen: boolean; passwordMinLength: number }
 export interface AccountMe {
   authenticated: boolean;
@@ -31,6 +33,16 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
   } catch {
     return { ok: false, status: 0, data: { error: NETWORK_ERROR } as ApiResult<T>['data'] };
   }
+}
+
+/** Offre du compte, lue dans la session de l'application (absente si les offres ne sont pas appliquées) */
+export async function accountPlan(): Promise<ClientEntitlements | null> {
+  try {
+    const res = await fetch('/api/auth/session', { credentials: 'same-origin', cache: 'no-store' });
+    if (!res.ok) return null;
+    const body = await res.json() as { entitlements?: unknown };
+    return parseEntitlements(body.entitlements);
+  } catch { return null; }
 }
 
 export const accountApi = {
