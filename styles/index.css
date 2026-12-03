@@ -229,3 +229,8 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Tiroir de navigation (boîte de dialogue native) : glissement court à l'ouverture, coupé en mouvement réduit */
+@keyframes sv-drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
+.sv-drawer[open] { animation: sv-drawer-in var(--ts-duration-base) ease-out both; }
+.sv-drawer[open]::backdrop { animation: sv-fade-in var(--ts-duration-base) ease-out both; }

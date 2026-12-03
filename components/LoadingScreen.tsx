@@ -1,10 +1,10 @@
 /**
- * ScoutVision AI - Loading Screen Component
+ * Tessera - écran de chargement
  * Affiche l'écran de chargement pendant l'initialisation des données
  */
 
 import React from 'react';
-import { BrandMark } from './Media';
+import { TesseraLogo } from './brand/TesseraLogo';
 
 interface LoadingScreenProps {
   progress: number;
@@ -20,12 +20,9 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ progress, currentStep, st
   return (
     <div className="h-screen bg-canvas flex flex-col items-center justify-center p-8">
       <div className="w-full max-w-xs">
-        <div className="flex items-center gap-3 mb-8">
-          <BrandMark className="w-6 h-7" />
-          <div>
-            <div className="text-base font-semibold text-ink tracking-tight">Scout<span className="text-accent">Vision</span></div>
-            <div className="text-2xs text-ink-3">Football data · modèles statistiques · recrutement</div>
-          </div>
+        <div className="mb-8">
+          <TesseraLogo variant="horizontal" size={28} />
+          <div className="mt-2 text-xs text-ink-3">Football intelligence</div>
         </div>
 
         <div className="h-0.5 bg-raised overflow-hidden">
@@ -34,7 +31,7 @@ const LoadingScreen: React.FC<LoadingScreenProps> = ({ progress, currentStep, st
             style={{ width: `${progress}%` }}
           />
         </div>
-        <div className="flex justify-between mt-2 text-2xs">
+        <div className="flex justify-between gap-3 mt-2 text-xs" role="status">
           <span className="text-ink-3 truncate">{currentStep}</span>
           <span className="text-ink-2 num">{progress}%</span>
         </div>
