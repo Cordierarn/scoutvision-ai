@@ -1,5 +1,5 @@
 {
-  "$comment": "Généré par brand/scripts/build.ts depuis tokens/tessera.tokens.json. Ne pas modifier à la main. Correspondance prévue pour la phase 5C : mêmes noms de classes que tailwind.config.js, valeurs Tessera. Non branché.",
+  "$comment": "Généré par brand/scripts/build.ts depuis tokens/tessera.tokens.json. Ne pas modifier à la main. Lu par tailwind.config.js : mêmes noms de classes qu'avant la phase 5C.1, valeurs Tessera. ink-3 et ink-4 partagent text.tertiary (≥ 4,5:1 sur canvas, surface et raised) ; text.disabled reste réservé aux contrôles désactivés (ink-disabled).",
   "colors": {
     "canvas": "rgb(var(--ts-color-bg-canvas-rgb) / <alpha-value>)",
     "surface": "rgb(var(--ts-color-bg-surface-rgb) / <alpha-value>)",
@@ -13,8 +13,9 @@
     "ink": {
       "2": "rgb(var(--ts-color-text-secondary-rgb) / <alpha-value>)",
       "3": "rgb(var(--ts-color-text-tertiary-rgb) / <alpha-value>)",
-      "4": "rgb(var(--ts-color-text-disabled-rgb) / <alpha-value>)",
-      "DEFAULT": "rgb(var(--ts-color-text-primary-rgb) / <alpha-value>)"
+      "4": "rgb(var(--ts-color-text-tertiary-rgb) / <alpha-value>)",
+      "DEFAULT": "rgb(var(--ts-color-text-primary-rgb) / <alpha-value>)",
+      "disabled": "rgb(var(--ts-color-text-disabled-rgb) / <alpha-value>)"
     },
     "accent": {
       "DEFAULT": "rgb(var(--ts-color-accent-rgb) / <alpha-value>)",
@@ -39,7 +40,10 @@
       "2": "rgb(var(--ts-data-series-2-rgb) / <alpha-value>)",
       "3": "rgb(var(--ts-data-series-3-rgb) / <alpha-value>)",
       "4": "rgb(var(--ts-data-series-4-rgb) / <alpha-value>)"
-    }
+    },
+    "context": "rgb(var(--ts-data-context-rgb) / <alpha-value>)",
+    "focus": "rgb(var(--ts-color-focus-ring-rgb) / <alpha-value>)",
+    "selected": "rgb(var(--ts-color-selected-rgb) / <alpha-value>)"
   },
   "fontFamily": {
     "sans": [

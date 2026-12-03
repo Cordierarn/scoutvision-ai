@@ -3,8 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { contrastChecks, copperChecks, cvdChecks, CVD_MIN, NORMAL_MIN, COPPER_MIN } from './audit';
 import { brandBook } from './brandbook';
-import { hexToRgb255 } from './color';
-import { INK, InkName, adaptiveFavicon, horizontalSvg, pixelSvg, symbolSvg, tileSvg, verticalSvg, wordmarkSvg } from './logo';
+import { contrast, hexToRgb255 } from './color';
+import { INK, InkName, PIXEL, T_BOX, WORDMARK, adaptiveFavicon, horizontalSvg, master, pixelSvg, symbolSvg, tileSvg, verticalSvg, wordmarkSvg } from './logo';
 import * as T from './templates';
 import { BRAND_DIR, Tokens } from './tokens';
 import { ThemeName, theme } from './viz';
@@ -34,6 +34,16 @@ export function generate(tk = new Tokens()): Map<string, string> {
   const fam = (a: string[]) => a.map(s => (/\s/.test(s) ? `"${s}"` : s)).join(', ');
   const rgb = (h: string) => hexToRgb255(h).join(' ');
   const THEMES: ThemeName[] = ['dark', 'light', 'paper'];
+  /* Échelle de chaleur pour les cellules qui portent un nombre : la rampe séquentielle sans son pas médian,
+   * seul pas où ni l'obsidienne ni le blanc n'atteignent 4,5:1 en thème sombre. Encre : la plus contrastée des deux. */
+  const HEAT_STEPS = [1, 2, 3, 4, 6, 7];
+  const heat = (name: ThemeName) => {
+    const t = theme(tk, name), dark = tk.hex('color.core.obsidian'), light = '#FFFFFF';
+    return HEAT_STEPS.map(i => { const fill = t.seq[i - 1]; return { fill, ink: contrast(fill, dark) >= contrast(fill, light) ? dark : light }; });
+  };
+  /* Sélecteurs de l'application : sombre par défaut, clair par l'attribut data-theme de la racine (posé avant le
+   * premier rendu par theme/boot.js) ; les classes .ts-theme-* thèment un sous-arbre (rapport en thème papier). */
+  const SELECTOR: Record<ThemeName, string> = { dark: '.ts-theme-dark, :root', light: '.ts-theme-light, :root[data-theme="light"]', paper: '.ts-theme-paper' };
   const themeVars = (name: ThemeName) => {
     const v: [string, string][] = [];
     const map: [string, string][] = [['background', 'bg'], ['border', 'border'], ['text', 'text'], ['interactive', '']];
@@ -49,6 +59,8 @@ export function generate(tk = new Tokens()): Map<string, string> {
     t.seq.forEach((c, i) => v.push([`data-seq-${i + 1}`, c]));
     const lines = v.flatMap(([k, h]) => [`  --ts-${k}: ${h};`, `  --ts-${k}-rgb: ${rgb(h)};`]);
     lines.push(`  --ts-data-interval-alpha: ${t.intervalAlpha};`);
+    heat(name).forEach((h, i) => lines.push(`  --ts-data-heat-${i + 1}: ${h.fill};`, `  --ts-data-heat-${i + 1}-on: ${h.ink};`));
+    lines.push(`  --ts-icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23${t.text3.slice(1)}' stroke-width='1.5'/%3E%3C/svg%3E");`);
     const sh = tk.value(`shadow.${name === 'dark' ? 'dark' : 'light'}.overlay`) as { color: { hex: string; alpha: number }; offsetX: never; offsetY: never; blur: never; spread: never };
     const [r, g, b] = hexToRgb255(sh.color.hex);
     lines.push(`  --ts-shadow-overlay: ${px(sh.offsetX)} ${px(sh.offsetY)} ${px(sh.blur)} ${px(sh.spread)} rgb(${r} ${g} ${b} / ${sh.color.alpha});`);
@@ -66,20 +78,21 @@ export function generate(tk = new Tokens()): Map<string, string> {
     const v = tk.value(`typography.${n}`) as Typo;
     rootVars.push(`  --ts-type-${n}: ${v.fontWeight} ${px(v.fontSize)}/${v.lineHeight} ${fam(v.fontFamily)};`, `  --ts-type-${n}-tracking: ${px(v.letterSpacing)};`);
   }
-  put('tokens/build/tessera.css', `/* ${GEN}\n * Thèmes : .ts-theme-dark (application, par défaut), .ts-theme-light, .ts-theme-paper (rapports et PDF).\n * Non chargé par l'application avant la phase 5C. */\n:root {\n${rootVars.join('\n')}\n}\n${THEMES.map(n => `.ts-theme-${n}${n === 'dark' ? ', :root' : ''} {\n${themeVars(n)}\n}`).join('\n')}\n@media (prefers-reduced-motion: reduce) {\n  :root { --ts-duration-fast: 0ms; --ts-duration-base: 0ms; --ts-duration-slow: 0ms; --ts-duration-emphasis: 0ms; }\n}\n`);
+  put('tokens/build/tessera.css', `/* ${GEN}\n * Thèmes : sombre (application, par défaut), clair (:root[data-theme="light"]), papier (.ts-theme-paper : rapports et PDF).\n * Chargé par l'application depuis la phase 5C.1 (styles/index.css). */\n:root {\n${rootVars.join('\n')}\n}\n${THEMES.map(n => `${SELECTOR[n]} {\n${themeVars(n)}\n}`).join('\n')}\n@media (prefers-reduced-motion: reduce) {\n  :root { --ts-duration-fast: 0ms; --ts-duration-base: 0ms; --ts-duration-slow: 0ms; --ts-duration-emphasis: 0ms; }\n}\n`);
 
   /* ---------- Tailwind (correspondance avec les noms actuels de l'application) ---------- */
   const tw = (v: string) => `rgb(var(--ts-${v}-rgb) / <alpha-value>)`;
   put('tokens/build/tessera.tailwind.json', JSON.stringify({
-    $comment: `${GEN} Correspondance prévue pour la phase 5C : mêmes noms de classes que tailwind.config.js, valeurs Tessera. Non branché.`,
+    $comment: `${GEN} Lu par tailwind.config.js : mêmes noms de classes qu'avant la phase 5C.1, valeurs Tessera. ink-3 et ink-4 partagent text.tertiary (≥ 4,5:1 sur canvas, surface et raised) ; text.disabled reste réservé aux contrôles désactivés (ink-disabled).`,
     colors: {
       canvas: tw('color-bg-canvas'), surface: tw('color-bg-surface'), raised: tw('color-bg-raised'), overlay: tw('color-bg-overlay'),
       line: { DEFAULT: tw('color-border-subtle'), strong: tw('color-border-strong'), control: tw('color-border-control') },
-      ink: { DEFAULT: tw('color-text-primary'), 2: tw('color-text-secondary'), 3: tw('color-text-tertiary'), 4: tw('color-text-disabled') },
+      ink: { DEFAULT: tw('color-text-primary'), 2: tw('color-text-secondary'), 3: tw('color-text-tertiary'), 4: tw('color-text-tertiary'), disabled: tw('color-text-disabled') },
       accent: { DEFAULT: tw('color-accent'), strong: tw('color-accent-hover'), deep: tw('color-accent-pressed'), ink: tw('color-on-accent') },
       pos: tw('color-positive'), neg: tw('color-negative'), warn: tw('color-warning'), info: tw('color-info'),
       pct: Object.fromEntries([1, 2, 3, 4, 5].map(i => [i, tw(`data-pct-${i}`)]).concat([['missing', tw('data-missing')]])),
       series: Object.fromEntries([1, 2, 3, 4].map(i => [i, tw(`data-series-${i}`)])),
+      context: tw('data-context'), focus: tw('color-focus-ring'), selected: tw('color-selected'),
     },
     fontFamily: { sans: tk.value('font.family.interface'), serif: tk.value('font.family.editorial'), mono: tk.value('font.family.mono') },
     borderRadius: Object.fromEntries(tk.paths('dimension.radius').map(p => [p.split('.').pop(), px(tk.value(p) as never)])),
@@ -100,10 +113,77 @@ export function generate(tk = new Tokens()): Map<string, string> {
     fonts: { sans: tk.value('font.family.interface'), mono: tk.value('font.family.mono'), numeric: "font-variant-numeric: tabular-nums" },
   }, null, 2) + '\n');
 
+  /* ---------- application (phase 5C.1) : modules lus par le code React, hors de brand/ ---------- */
+  const APP_THEMES = ['dark', 'light'] as const;
+  const THEME_KEY = 'tessera.theme';
+  const canvasOf = Object.fromEntries(APP_THEMES.map(n => [n, theme(tk, n).canvas]));
+  const chartTheme = (n: ThemeName) => { const t = theme(tk, n); return {
+    surface: t.surface, canvas: t.canvas, grid: t.subtle, axis: t.strong, text: t.text2, textStrong: t.text1, textMuted: t.text3,
+    percentile: t.pct, missing: t.control, series: t.series, context: t.context, sequential: t.seq, heat: heat(n),
+    intervalAlpha: t.intervalAlpha, selection: t.selected, positive: t.positive, negative: t.negative, neutral: t.neutral, warning: t.warning,
+  }; };
+  put('../theme/tokens.generated.ts', `/* ${GEN} */
+
+/** Thèmes de l'application ; le thème papier ne s'applique qu'à un sous-arbre (.ts-theme-paper). */
+export const APP_THEMES = ${JSON.stringify(APP_THEMES)} as const;
+export type AppTheme = (typeof APP_THEMES)[number];
+export const DEFAULT_THEME: AppTheme = 'dark';
+/** Clé de la préférence de thème : réglage de l'appareil, hors des espaces de compte (services/userStorage). */
+export const THEME_STORAGE_KEY = '${THEME_KEY}';
+/** Fond de page par thème, pour <meta name="theme-color">. */
+export const THEME_CANVAS: Record<AppTheme, string> = ${JSON.stringify(canvasOf)};
+/** Bornes des paliers de percentile (faible, en dessous, moyenne, au-dessus, élite), identiques à theme/percentile.ts. */
+export const PERCENTILE_BOUNDS = [[0, 10], [11, 30], [31, 69], [70, 89], [90, 100]] as const;
+/** Valeurs concrètes du thème des graphiques, pour ce qui ne lit pas le CSS (canvas 2D, exports). */
+export const CHART_VALUES = ${JSON.stringify(Object.fromEntries(THEMES.map(n => [n, chartTheme(n)])), null, 2)} as const;
+`);
+  put('../theme/boot.js', `/* ${GEN}
+ * Pose le thème enregistré sur <html> avant le premier rendu : script classique, bloquant, de même origine
+ * (la politique de sécurité interdit les scripts en ligne). Sans préférence valide : thème sombre. */
+(function () {
+  var theme = 'dark';
+  try {
+    var saved = window.localStorage.getItem('${THEME_KEY}');
+    if (${APP_THEMES.map(n => `saved === '${n}'`).join(' || ')}) theme = saved;
+  } catch (e) { /* stockage refusé : thème par défaut */ }
+  document.documentElement.setAttribute('data-theme', theme);
+  var meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', ${JSON.stringify(canvasOf)}[theme]);
+})();
+`);
+
+  /* ---------- application : géométrie du logo, identique aux masters SVG ---------- */
+  const transformOf = (svg: string) => /transform="([^"]+)"/.exec(svg)![1];
+  const hWord = (() => { const r = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(horizontalSvg('onDark'))!; return { width: Number(r[1]), height: Number(r[2]) }; })();
+  const wSvg = wordmarkSvg('onDark'), wBox = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(wSvg)!;
+  const hSvg = horizontalSvg('onDark'), hTransform = /<\/g><path fill="[^"]+" transform="([^"]+)"/.exec(hSvg)![1];
+  const markData = (m: { halves: string[]; inlay: { x: number; y: number; w: number; h: number }; box: number }) => ({ box: m.box, halves: m.halves, inlay: `M${m.inlay.x} ${m.inlay.y}h${m.inlay.w}v${m.inlay.h}h${-m.inlay.w}Z` });
+  put('../components/brand/logo.generated.ts', `/* ${GEN}
+ * Géométrie des masters de brand/assets/logo et des coupes pixel de brand/assets/favicon. Le mot-symbole est un
+ * tracé (Archivo vectorisé), jamais du texte. */
+
+export const LOGO_INKS = ${JSON.stringify(INK, null, 2)} as const;
+export type LogoInk = keyof typeof LOGO_INKS;
+
+/** Symbole : master sur une grille de 48 unités, recadré sur le T ; une couture par polarité. */
+export const LOGO_SYMBOL = {
+  viewBox: '${T_BOX.x} ${T_BOX.y} ${T_BOX.w} ${T_BOX.h}', width: ${T_BOX.w}, height: ${T_BOX.h}, minSize: 40,
+  positive: ${JSON.stringify(markData(master('positive')))},
+  reverse: ${JSON.stringify(markData(master('reverse')))},
+} as const;
+
+/** Coupes dessinées au pixel, sous 40 px. */
+export const LOGO_PIXEL = ${JSON.stringify(Object.fromEntries(Object.entries(PIXEL).map(([k, m]) => [k, markData(m)])))} as const;
+
+/** Mot-symbole seul et logo horizontal (symbole, écart, mot-symbole). */
+export const LOGO_WORDMARK = { viewBox: '0 0 ${wBox[1]} ${wBox[2]}', width: ${wBox[1]}, height: ${wBox[2]}, transform: '${transformOf(wSvg)}', d: ${JSON.stringify(WORDMARK.path)} } as const;
+export const LOGO_HORIZONTAL = { viewBox: '0 0 ${hWord.width} ${hWord.height}', width: ${hWord.width}, height: ${hWord.height}, minWidth: 96, symbolTransform: '${transformOf(hSvg)}', wordmarkTransform: '${hTransform}' } as const;
+`);
+
   /* ---------- DESIGN.md (front matter généré, corps rédigé à la main) ---------- */
   const q = (s: string | number) => (typeof s === 'number' ? String(s) : /^[#{]|[:,\[\]]|^\d/.test(s) || s.includes(' ') ? JSON.stringify(s) : s);
   function frontMatter() {
-    const y: string[] = ['version: alpha', 'name: Tessera', q('description: x').replace(/.*/, `description: ${JSON.stringify('Football intelligence. Evidence, assembled. Generated from brand/tokens/tessera.tokens.json; not active in the application before phase 5C.')}`)];
+    const y: string[] = ['version: alpha', 'name: Tessera', q('description: x').replace(/.*/, `description: ${JSON.stringify('Football intelligence. Evidence, assembled. Generated from brand/tokens/tessera.tokens.json; colours, type and themes are loaded by the application since phase 5C.1.')}`)];
     y.push('colors:', `  primary: ${q(tk.hex('color.core.mineral-copper'))}`, `  primary-on-light: ${q(tk.hex('color.core.burnished-copper'))}`);
     for (const c of ['obsidian', 'graphite', 'ivory']) y.push(`  ${c}: ${q(tk.hex('color.core.' + c))}`);
     for (const n of THEMES) {
