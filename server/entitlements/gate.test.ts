@@ -91,6 +91,7 @@ const AI_PATHS = ['/api/scout-report', '/api/ai/compare', '/api/ai/hunter', '/ap
 const OWNER_PATHS = [
   '/data/forecast.json', '/data/forecast/market_benchmark.json', '/data/lab/experiments.json',
   '/data/lab/tpvi/index.json', `/data/lab/tpvi/${LATEST}.json`, '/data/lab/tpvi/validation.json',
+  '/data/lab/tpvi-hybrid/research.json',
 ];
 const CUSTOMER_DATA = [
   '/data/index.json', `/data/players/${LATEST}.json`, `/data/teams/${LATEST}.json`, `/data/small_samples/${LATEST}.json`,
