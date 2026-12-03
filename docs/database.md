@@ -51,6 +51,7 @@ Everything Tessera owns lives in the private schema **`tessera`**, never in `pub
 | privileges (`0001_schema_prive_tessera.sql`) | migration `0001` | no privilege for `PUBLIC`, nor for Supabase's browser roles `anon` and `authenticated` (if they exist), now or on future objects |
 | `tessera.profiles` (user_id uuid PK → `auth.users` on Supabase, display_name ≤ 80, account_status `pending`/`active`/`suspended`, created_at, updated_at) | migration `0002` | application profile of a Supabase Auth account; RLS on, no policy (server-only access) |
 | `tessera.owners` (user_id → profiles, granted_at, granted_by, note; at most one row) | migration `0002` | the owner, designated by the administration tool only; see [authentication](authentication.md) |
+| `tessera.auth_flows` (id_hash PK, kind `signup`/`recovery`, payload, created_at, expires_at) | migration `0003` | pending email-link PKCE flows: verifier encrypted with a key derived from the link's flow id, row deleted on first use, expired rows purged after a day; RLS on, no policy (server-only access); see [authentication](authentication.md#email-links) |
 
 **Business tables arrive with the features that use them.** Phase 3 added the application profile,
 keyed by the **Supabase Auth user id (`uuid`, referencing `auth.users`)**, and the owner mapping.

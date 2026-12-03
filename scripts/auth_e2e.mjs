@@ -76,10 +76,10 @@ r = await req(null, '/api/account/resend', { body: { email: A } });
 check('renvoi du lien : 202', r.status === 202);
 const link = await nextLink(A, beforeResend, 'email');
 r = await req(a, link);
-check('lien de confirmation : 303 → /compte?confirme=1, session posée', r.status === 303 && r.headers.get('location') === '/compte?confirme=1' && a.c.has('tv_at') && a.c.has('tv_rt'));
+check('lien de confirmation : 303 → /compte?confirme=1# (fragment vidé), session posée', r.status === 303 && r.headers.get('location') === '/compte?confirme=1#' && a.c.has('tv_at') && a.c.has('tv_rt'));
 r = await req(new Jar(), link);
-check('lien réutilisé : refusé', r.headers.get('location') === '/compte/connexion?lien=invalide');
-if (firstLink && firstLink !== link) { r = await req(new Jar(), firstLink); check('ancien lien (remplacé ou expiré) : refusé', r.headers.get('location') === '/compte/connexion?lien=invalide'); }
+check('lien réutilisé : refusé', r.headers.get('location') === '/compte/connexion?lien=invalide#');
+if (firstLink && firstLink !== link) { r = await req(new Jar(), firstLink); check('ancien lien (remplacé ou expiré) : refusé', r.headers.get('location') === '/compte/connexion?lien=invalide#'); }
 
 console.log('--- compte en attente');
 let me = await json(await req(a, '/api/account/me'));
@@ -117,11 +117,15 @@ const t = a.c.get('tv_at');
 check('cookie modifié : 401', (await req(null, '/data/players/2026-27.json', { headers: { Cookie: `tv_at=${t.slice(0, -6)}AAAAAA` } })).status === 401);
 
 console.log('--- déconnexion et révocation');
+// Nouvelle session : la détection de réutilisation ci-dessus a révoqué toute la famille de jetons de la précédente
+r = await req(a, '/api/account/login', { body: { email: A, password: PW } });
+check('nouvelle connexion', r.status === 200);
 const stolen = a.clone();
+// Lu avant l'essai : la réponse 401 efface aussi les cookies du jeton volé
+const sid = JSON.parse(Buffer.from(stolen.c.get('tv_at').split('.')[1], 'base64url').toString()).session_id;
 await req(a, '/api/auth/logout', { method: 'POST', headers: { Origin: BASE } });
 check('déconnexion : cookies effacés', !a.c.has('tv_at') && !a.c.has('tv_rt'));
 check('ancien jeton (volé) après déconnexion : 401', (await req(stolen, '/data/players/2026-27.json')).status === 401);
-const sid = JSON.parse(Buffer.from(stolen.c.get('tv_at').split('.')[1], 'base64url').toString()).session_id;
 check('session supprimée de auth.sessions', execFileSync('psql', [DB, '-tAc', `select count(*) from auth.sessions where id = '${sid}'`], { encoding: 'utf8' }).trim() === '0');
 
 console.log('--- déconnexion de tous les appareils');
@@ -146,7 +150,7 @@ await sleep(1500);
 check('adresse inconnue : aucun e-mail envoyé', mailsFor(ghost).length === 0);
 const rec = new Jar();
 r = await req(rec, recoveryLink);
-check('lien de récupération : → /compte/nouveau-mot-de-passe', r.headers.get('location') === '/compte/nouveau-mot-de-passe');
+check('lien de récupération : → /compte/nouveau-mot-de-passe', r.headers.get('location') === '/compte/nouveau-mot-de-passe#');
 r = await req(rec, '/api/account/password', { body: { password: PW2 } });
 check('nouveau mot de passe enregistré', r.status === 200, String(r.status));
 check('ancien mot de passe refusé', (await req(new Jar(), '/api/account/login', { body: { email: A, password: PW } })).status === 401);

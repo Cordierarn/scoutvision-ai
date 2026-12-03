@@ -34,7 +34,8 @@ Browser ── /compte/* pages (public bundle, no app code or data) ──┐
                          Node server (server/account/service.ts)
                            ├─ @supabase/auth-js ──► Supabase Auth (publishable key only, server-side)
                            ├─ jose ──► local JWT verification (project JWKS, or explicit HS256 secret)
-                           └─ Postgres ──► auth.sessions / auth.users (read only) + tessera.profiles / tessera.owners
+                           └─ Postgres ──► auth.sessions / auth.users (read only)
+                                           + tessera.profiles / tessera.owners / tessera.auth_flows
 ```
 
 - **The browser never holds a token.**
@@ -47,7 +48,8 @@ Browser ── /compte/* pages (public bundle, no app code or data) ──┐
 - **Why not `@supabase/ssr`**: that package is built for frameworks where the browser also runs
   supabase-js and reads the session cookies. Here, only the server needs the session, so the
   official `@supabase/auth-js` client is used server-side, with no persisted session and no
-  automatic refresh.
+  automatic refresh. The calls that send an email link use a short-lived client in PKCE mode with
+  an in-memory store (see [Email links](#email-links)).
 - **Every request** (`identify`):
   1. **Verify the access token locally** (`server/account/tokens.ts`):
      - signature against the project's JWKS (`/auth/v1/.well-known/jwks.json`: ES256, RS256 or
@@ -72,9 +74,9 @@ Browser ── /compte/* pages (public bundle, no app code or data) ──┐
   - every write (`/api/account/*`, `/api/auth/*`, `/api/*` POST) must carry a same-origin `Origin`
     or `Referer`, and `Sec-Fetch-Site: cross-site` is refused;
   - this comes on top of `SameSite=Lax` cookies;
-  - `/auth/confirm` is a `GET` that only consumes a single-use emailed `token_hash` and redirects to
-    a fixed internal page. It accepts no redirect parameter, so it can't be used as an open
-    redirect.
+  - `/auth/confirm` is a `GET` that only consumes a single-use emailed link (PKCE `f` and `code`, or
+    a `token_hash`) and redirects to a fixed internal page. It accepts no redirect parameter, so it
+    can't be used as an open redirect.
 
 ## Accounts, profiles and the owner
 
@@ -128,12 +130,12 @@ Browser ── /compte/* pages (public bundle, no app code or data) ──┐
 | Flow | Endpoint | Protections |
 |---|---|---|
 | Registration | `POST /api/account/signup` | Closed unless `TESSERA_SIGNUP=open`. Email validated; password ≥ 10 characters, ≤ 72 bytes, letters plus digits or symbols, not containing the address. 5 per hour per IP. Same 202 answer whether the address is new or already registered (Supabase obfuscates existing users). |
-| Email confirmation | link → `GET /auth/confirm?token_hash=…&type=email` | Single-use token verified by the server. Expired or invalid → `/compte/connexion?lien=invalide`. |
+| Email confirmation | default link → Supabase `/verify` → `GET /auth/confirm?code=…&f=…` (or a custom `token_hash` link) | Single use; the code is exchanged by the server with a verifier that never leaves it (see [Email links](#email-links)). Opened after 5 minutes: address confirmed, no session, `/compte/connexion?confirme=1`. Reused, unknown or forged → `/compte/connexion?lien=utilise` or `lien=invalide`. |
 | Resend confirmation | `POST /api/account/resend` | Same 202 for any address. 5 per hour per IP and 3 per hour per address. |
 | Login | `POST /api/account/login` | One message for a wrong email or password. Unconfirmed address reported (Supabase only says so after checking the password). 20 attempts per 15 min per IP; 5 failures per 15 min per address (a success resets it). |
 | Logout | `POST /api/account/logout` (`scope: local \| global`) | Session revoked at Supabase, even when the access token has expired (refreshed first), then cookies cleared. Revoked locally at once, whatever the cache. |
 | Forgot password | `POST /api/account/recover` | Same 202 for any address. Unknown addresses receive no mail. |
-| Reset password | link → `/auth/confirm?type=recovery` → `/compte/nouveau-mot-de-passe` → `POST /api/account/password` | Needs the session opened by the link. Same password rules. Every **other** session is revoked afterwards. |
+| Reset password | link → `/auth/confirm` → `/compte/nouveau-mot-de-passe` → `POST /api/account/password` | Needs the session opened by the link, which must be opened **within 5 minutes** with the default templates (else `/compte/mot-de-passe-oublie?lien=expire`). Same password rules. Every **other** session is revoked afterwards. |
 | Identity | `GET /api/account/me` | Read from the verified session only; never from the request. |
 | Profile | `POST /api/account/profile` | Display name only (cleaned, ≤ 80). Any other field in the request is ignored. |
 
@@ -142,6 +144,45 @@ per-address window (HTTP 429). Only existing addresses hit that throttle, so Tes
 with the normal 202 on signup, resend and recovery, and logs it. Tessera's own per-IP and
 per-address limits still answer 429, because they count requests regardless of whether the
 account exists.
+
+## Email links
+
+Tessera works with Supabase's **default email templates** (`{{ .ConfirmationURL }}`), as well as
+with custom `token_hash` templates. In both cases the session is opened by the server and the
+browser never sees a token.
+
+- **Why not the default implicit flow**: with the implicit flow, `/verify` redirects to
+  `redirect_to#access_token=…&refresh_token=…`. The tokens sit in the URL fragment, which only
+  browser JavaScript can read. Tessera refuses that design: refresh tokens must never be exposed to
+  the page.
+- **PKCE flow, verifier kept by the server** (`server/account/pkceFlows.ts`):
+  1. On signup, resend and recovery, the server creates a random flow id (256 bits) and sends
+     `emailRedirectTo = <origin>/auth/confirm?f=<flow id>`. The SDK runs with `flowType: 'pkce'`
+     and a fresh in-memory store, so Supabase receives only the code challenge.
+  2. The SDK's verifier entries are encrypted (AES-256-GCM, key derived from the flow id) and stored
+     in `tessera.auth_flows` under a different hash of the flow id. The database alone can neither
+     rebuild a link nor read a verifier. RLS is on and the browser roles have no rights.
+  3. The email link goes to Supabase's `/verify`, which confirms the address and redirects to
+     `/auth/confirm?code=<auth code>&f=<flow id>`: a single-use code in the query string, no token.
+  4. The callback deletes the row while reading it (`delete … returning`: single use, even with
+     concurrent clicks), decrypts the verifier and calls the SDK's `exchangeCodeForSession`. The
+     session goes into the HttpOnly cookies, then a `303` to a fixed page. Every redirect ends with
+     an empty fragment (`#`), so nothing the provider put in a fragment is carried over, and sends
+     `Referrer-Policy: no-referrer`.
+  5. An unknown, reused or malformed flow id never reaches Supabase. A code with the wrong flow id
+     fails the verifier check. Extra parameters (`next`, `redirect_to`) are ignored. 30 callbacks
+     per 10 minutes per IP.
+- **The 5-minute window**: Supabase only exchanges a PKCE code within 5 minutes of the email being
+  sent (`flow_state` lifetime, not configurable). The email link itself stays valid for the OTP
+  lifetime (24 h by default).
+  - Confirmation opened later: the address is confirmed anyway; Tessera shows "address confirmed,
+    sign in" (`/compte/connexion?confirme=1`) without a session.
+  - Recovery opened later: no session can be opened; Tessera sends the user back to the
+    forgot-password page with an "expired link" message. The page tells users to open the link
+    within minutes.
+- **Custom templates** (optional, removes the 5-minute limit for confirmation):
+  `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email` (or `type=recovery`). The
+  server verifies the hash itself (`verifyOtp`). Both paths stay supported.
 
 ## Browser storage
 
@@ -174,8 +215,9 @@ Required before `supabase_test`:
 2. **Authentication → URL Configuration**:
    - Site URL: `https://<tessera origin>`;
    - Redirect URLs: `https://<tessera origin>/**`.
-3. **Authentication → Emails → Templates**: email links must point at Tessera's server-side
-   callback, not at the default `{{ .ConfirmationURL }}`.
+3. **Authentication → Emails → Templates**: the default templates work (see
+   [Email links](#email-links)); Site URL and Redirect URLs above must be exact. Custom templates
+   are optional; they let a confirmation link open a session after 5 minutes:
    - *Confirm signup*:
      `<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email">Confirmer mon adresse</a>`
    - *Reset password*:
@@ -217,7 +259,8 @@ local testing.
 3. **Validate on the real project** (production URL), keeping `TESSERA_SIGNUP` closed:
    1. Create the owner's Supabase user in the dashboard (*Authentication → Users → Add user*, auto
       confirm), or open sign-up briefly.
-   2. Confirmation and recovery emails arrive, and their links land on `/compte`.
+   2. Confirmation and recovery emails arrive, and their links land on `/compte` (recovery: open
+      the link within 5 minutes).
    3. Sign in, then reload, restart the browser, use two tabs, sign out, sign out everywhere.
    4. `heroku run node dist-server/admin.js show <email>`, then `grant-owner <uuid> --by …`.
    5. `/api/account/me` shows `owner: true`, and the application still refuses the Supabase
@@ -239,13 +282,21 @@ local testing.
     - refresh and concurrent refresh, revoked session, logout with an expired token, global
       logout;
     - CSRF, the email-link callback and open redirect, anti-enumeration, rate limits, cookie
-      flags, rollback.
+      flags, rollback;
+    - default-template links (PKCE): valid, reused, forged, foreign code, expired confirmation and
+      recovery, provider error redirects, resend, `supabase_test` owner without data access,
+      callback rate limit, verifier never in a response;
+  - `server/account/pkceFlows.test.ts`: encryption round trip, wrong key, tampering, single use,
+    expiry and purge (fixed clock).
 - **Real Postgres** (`server/account/store.integration.test.ts`, run in CI on Postgres 17):
   - migration `0002` and its constraints (one owner, cascade, RLS, browser roles without rights);
+  - migration `0003` (`tessera.auth_flows`: RLS, browser roles without rights), encrypted storage,
+    single use under concurrent reads, expiry and purge;
   - profile creation, session revocation and `not_after`, bans and deletions;
   - the administration tool.
-- **End to end against the real Supabase Auth server** (`scripts/auth_e2e.mjs`): run locally, never
-  against production.
+- **End to end against the real Supabase Auth server** (`scripts/auth_e2e.mjs` with custom
+  templates, `scripts/auth_e2e_pkce.mjs` with the default ones): run locally, never against
+  production.
   1. Build Supabase Auth from source:
      - `go mod download github.com/supabase/auth@master`;
      - copy the module and drop its `godotenv` replace directive;
@@ -256,15 +307,25 @@ local testing.
      - Supabase Auth on port 9999, configured with:
        - ES256 `GOTRUE_JWT_KEYS`;
        - `GOTRUE_MAILER_AUTOCONFIRM=false`;
-       - the two templates above, served over HTTP;
+       - for `auth_e2e.mjs`, the two templates above, served over HTTP; for `auth_e2e_pkce.mjs`, no
+         `GOTRUE_MAILER_TEMPLATES_*` at all (default templates);
        - `search_path=auth` on its database URL;
        - `GOTRUE_JWT_EXP=20`.
   3. Run `npm run build`, then `node dist-server/migrate.js` on the same database.
   4. Start Tessera with `TESSERA_AUTH_MODE=supabase`, `SUPABASE_AUTH_URL=http://127.0.0.1:9999` and
      `TESSERA_SIGNUP=open`.
-  5. Run `node scripts/auth_e2e.mjs <mail dir>` with `DATABASE_URL` set.
+  5. Run `node scripts/auth_e2e.mjs <mail dir>` with `DATABASE_URL` set. For the default
+     templates: `node scripts/auth_e2e_pkce.mjs <mail dir>` (also needs
+     `SUPABASE_PUBLISHABLE_KEY`), then restart Tessera with `TESSERA_AUTH_MODE=supabase_test` and
+     run it again with a second argument `supabase_test`.
 
-  The script covers:
+  `auth_e2e_pkce.mjs` covers: links pointing at `/verify` with a `pkce_` token and no session token,
+  no token in any redirect, session opened by the server, replay at `/verify` and at the callback,
+  forged flow id, direct code exchange without the verifier, refresh, recovery and password change,
+  recovery and confirmation opened after 5 minutes (aged `flow_state`), expired OTP, resend, and in
+  `supabase_test` an owner session that still gets `401` on every data path.
+
+  `auth_e2e.mjs` covers:
   - signup, confirmation, resend and reused links;
   - the pending state, then admin activation;
   - refresh after real expiry, concurrent refresh, refresh-token reuse;
@@ -279,6 +340,14 @@ local testing.
 - The account state cache (30 s) delays a status change, a ban or a sign-out made elsewhere for
   sessions already open. Sign-outs made through Tessera apply at once.
 - Rate limits and the refresh deduplication are in memory, per dyno: one dyno today.
+- With the default templates, a recovery link must be opened within 5 minutes, and a confirmation
+  link opened later confirms the address without signing in (see [Email links](#email-links)).
+- The single-use auth code and the flow id appear in the callback URL, so in the Heroku router logs,
+  like a `token_hash` would. Neither opens a session once used, and the code is useless without the
+  server-side verifier.
+- Whoever clicks an email link gets that account's session (the usual "login CSRF" of emailed links,
+  identical with `token_hash`). The link only reaches the inbox owner, and in `supabase_test` the
+  session grants no data access.
 - Browser data is isolated per account but not encrypted at rest (see Browser storage).
 - No MFA, social login or account deletion page yet. Account deletion and data export belong to
   the GDPR phase; deleting a user in the Supabase dashboard cascades to their profile.

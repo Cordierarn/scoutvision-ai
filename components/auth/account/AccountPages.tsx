@@ -26,6 +26,7 @@ function useConfig(): AccountConfig | null {
 
 const LINK_MESSAGES: Record<string, string> = {
   invalide: 'Ce lien n\'est plus valide (déjà utilisé ou expiré). Demandez-en un nouveau.',
+  utilise: 'Ce lien a déjà été utilisé ou a expiré. Si vous venez de confirmer votre adresse, connectez-vous.',
   indisponible: 'Le service de connexion est indisponible pour le moment. Réessayez dans un instant.',
 };
 
@@ -43,6 +44,7 @@ export const AccountLogin: React.FC = () => {
   const [unconfirmed, setUnconfirmed] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
   const linkProblem = LINK_MESSAGES[query().get('lien') ?? ''];
+  const justConfirmed = query().get('confirme') === '1';
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,6 +71,7 @@ export const AccountLogin: React.FC = () => {
     </>}>
       <form onSubmit={submit} noValidate aria-busy={busy} className="space-y-4">
         {linkProblem && <Notice kind="error">{linkProblem}</Notice>}
+        {justConfirmed && !linkProblem && <Notice kind="success">Adresse e-mail confirmée : connectez-vous.</Notice>}
         <Field id={`${uid}-email`} label="Adresse e-mail" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} autoFocus
           required value={email} onChange={e => setEmail(e.target.value)} invalid={!!error} />
         <PasswordField ref={passwordRef} id={`${uid}-password`} label="Mot de passe" autoComplete="current-password" required
@@ -178,7 +181,9 @@ export const AccountForgot: React.FC = () => {
   const uid = useId();
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
+  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(
+    query().get('lien') === 'expire' ? { kind: 'error', text: 'Ce lien de réinitialisation a expiré ou a déjà été utilisé : demandez-en un nouveau et ouvrez-le dans les minutes qui suivent.' } : null,
+  );
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -193,7 +198,7 @@ export const AccountForgot: React.FC = () => {
   return (
     <AuthShell title="Mot de passe oublié" titleId={`${uid}-title`} footer={<p><Link href="/compte/connexion">Retour à la connexion</Link></p>}>
       <form onSubmit={submit} noValidate aria-busy={busy} className="space-y-4">
-        <p className="text-[13px] text-ink-3">Saisissez l'adresse de votre compte : vous recevrez un lien pour choisir un nouveau mot de passe.</p>
+        <p className="text-[13px] text-ink-3">Saisissez l'adresse de votre compte : vous recevrez un lien pour choisir un nouveau mot de passe, à ouvrir dans les minutes qui suivent.</p>
         <Field id={`${uid}-email`} label="Adresse e-mail" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} autoFocus required
           value={email} onChange={e => setEmail(e.target.value)} />
         {message && <Notice kind={message.kind}>{message.text}</Notice>}

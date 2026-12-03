@@ -11,6 +11,7 @@ import { requestOrigin, sameOriginRequest } from '../privateServer';
 import { supabaseAuthBackend } from './backend';
 import { createAccountService, type AccountService } from './service';
 import { postgresAccountStore } from './store';
+import { createPkceFlowStore, postgresFlowTable } from './pkceFlows';
 import { createTokenVerifier } from './tokens';
 
 export interface AccountFactoryOptions {
@@ -30,6 +31,7 @@ export function createAccountsFromConfig(saas: SaasConfig, database: Database | 
     backend: supabaseAuthBackend({ authUrl: supabase.authUrl, publishableKey: supabase.publishableKey }),
     verify: createTokenVerifier({ issuer: supabase.issuer, jwksUrl: supabase.jwksUrl, ...(supabase.jwtSecret ? { jwtSecret: supabase.jwtSecret } : {}) }),
     store: postgresAccountStore(database.sql),
+    flows: createPkceFlowStore(postgresFlowTable(database.sql)),
     secureCookies: options.secureCookies,
     trustProxy: options.trustProxy,
     signupOpen: supabase.signupOpen,

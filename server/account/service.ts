@@ -24,7 +24,9 @@
  *   POST /api/account/recover   { email }       (idem)
  *   POST /api/account/password  { password }    (session requise, après le lien de récupération)
  *   POST /api/account/profile   { displayName }
- *   GET  /auth/confirm?token_hash=…&type=email|signup|recovery   lien des e-mails, puis redirection
+ *   GET  /auth/confirm   lien des e-mails, puis redirection interne fixe :
+ *        ?f=…&code=…                      modèles par défaut de Supabase (flux PKCE, vérificateur gardé par le serveur)
+ *        ?token_hash=…&type=email|recovery   modèles personnalisés
  */
 
 import { createHash } from 'node:crypto';
@@ -33,6 +35,7 @@ import { isFailure, type AuthBackend, type AuthErrorCode, type AuthTokens } from
 import type { AccountState, AccountStatus, AccountStore } from './store';
 import { cleanDisplayName } from './store';
 import { TokenError, type AccessClaims, type VerifyAccessToken } from './tokens';
+import { FLOW_ID_PATTERN, FLOW_TTL_MS, newFlowId, type FlowKind, type PkceFlowStore, type PkceMaterial } from './pkceFlows';
 import { clientIp } from '../clientIp';
 import { createRateLimiter } from '../scoutReport';
 import { readBody } from '../scoutReportPlugin';
@@ -120,6 +123,8 @@ export interface AccountServiceOptions {
   sameOrigin: (req: IncomingMessage) => boolean;
   /** Origine de la requête (liens des e-mails sans origine publique configurée) */
   requestOrigin: (req: IncomingMessage) => string | null;
+  /** Flux PKCE des liens d'e-mail (vérificateurs chiffrés, usage unique) */
+  flows: PkceFlowStore;
   /** Durée du cache de l'état d'un compte (ms) */
   stateCacheMs?: number;
   now?: () => number;
@@ -160,6 +165,7 @@ export function createAccountService(opts: AccountServiceOptions) {
     mailEmail: createRateLimiter(3, 3600_000, now),
     password: createRateLimiter(5, 15 * 60_000, now),
     profile: createRateLimiter(30, 10 * 60_000, now),
+    confirm: createRateLimiter(30, 10 * 60_000, now),
   };
 
   /** Échecs de connexion par e-mail (5 par 15 minutes) ; une connexion réussie les efface */
@@ -289,7 +295,13 @@ export function createAccountService(opts: AccountServiceOptions) {
     : { authenticated: false, mode: opts.mode });
 
   const origin = (req: IncomingMessage) => opts.publicOrigin ?? opts.requestOrigin(req) ?? '';
-  const confirmUrl = (req: IncomingMessage) => `${origin(req)}${CONFIRM_PATH}`;
+  /** URL de retour d'un lien d'e-mail : identifiant de flux aléatoire, jamais d'autre paramètre */
+  const flowUrl = (req: IncomingMessage, flowId: string) => `${origin(req)}${CONFIRM_PATH}?f=${flowId}`;
+  /** Vérificateur PKCE gardé côté serveur ; un échec n'empêche pas l'envoi (le lien confirmera l'adresse sans session) */
+  async function keepFlow(flowId: string, kind: FlowKind, material: PkceMaterial | null) {
+    if (!material) return;
+    try { await opts.flows.save(flowId, kind, material, FLOW_TTL_MS[kind]); } catch { log('Comptes : flux PKCE non enregistré (base indisponible) ; le lien ne pourra pas ouvrir de session.'); }
+  }
 
   async function jsonBody(req: IncomingMessage, res: ServerResponse): Promise<Record<string, unknown> | null> {
     if (!String(req.headers['content-type'] ?? '').toLowerCase().startsWith('application/json')) { send(res, 415, { error: 'Content-Type application/json attendu.' }); return null; }
@@ -331,7 +343,9 @@ export function createAccountService(opts: AccountServiceOptions) {
         const problem = passwordProblem(body.password);
         if (problem) { send(res, 400, { error: problem }); return true; }
         if (String(body.password).toLowerCase().includes(email.split('@')[0]) && email.split('@')[0].length >= 4) { send(res, 400, { error: 'Le mot de passe ne doit pas contenir votre adresse.' }); return true; }
-        const result = await opts.backend.signUp(email, String(body.password), cleanDisplayName(body.displayName), confirmUrl(req));
+        const flowId = newFlowId();
+        const result = await opts.backend.signUp(email, String(body.password), cleanDisplayName(body.displayName), flowUrl(req, flowId));
+        if (!isFailure(result)) await keepFlow(flowId, 'signup', result.value.pkce);
         // Délai d'envoi par adresse de Supabase (429 amont) : il ne touche que les adresses déjà inscrites ; le signaler
         // révélerait leur existence, la réponse reste donc celle d'une inscription normale
         if (isFailure(result) && result.code === 'rate_limited') log('Comptes : envoi d\'e-mail retardé par Supabase Auth (délai par adresse) ; réponse neutre.');
@@ -385,9 +399,12 @@ export function createAccountService(opts: AccountServiceOptions) {
         const email = cleanEmail(body.email);
         if (!email) { send(res, 400, { error: 'Adresse e-mail invalide.' }); return true; }
         if (!limits.mailIp(ip) || !limits.mailEmail(`${action}:${hashKey(email)}`)) { failure(res, 'rate_limited', ''); return true; }
+        const flowId = newFlowId();
+        const kind: FlowKind = action === 'resend' ? 'signup' : 'recovery';
         const result = action === 'resend'
-          ? await opts.backend.resendConfirmation(email, confirmUrl(req))
-          : await opts.backend.requestPasswordReset(email, confirmUrl(req));
+          ? await opts.backend.resendConfirmation(email, flowUrl(req, flowId))
+          : await opts.backend.requestPasswordReset(email, flowUrl(req, flowId));
+        if (!isFailure(result)) await keepFlow(flowId, kind, result.value.pkce);
         // Jamais d'indication sur l'existence du compte : le délai d'envoi par adresse de Supabase (429 amont) ne
         // concerne que les adresses connues et reçoit donc la réponse neutre ; seule une panne du service est signalée.
         // Les limites propres à Tessera (par adresse IP et par e-mail, ci-dessus) restent des 429.
@@ -428,20 +445,62 @@ export function createAccountService(opts: AccountServiceOptions) {
     }
   }
 
-  /** Lien d'un e-mail : vérifié par le serveur, session posée en cookies, puis redirection interne fixe */
+  /**
+   * Lien d'un e-mail : vérifié par le serveur, session posée en cookies, puis redirection interne fixe.
+   * Chaque redirection se termine par un fragment vide (`#`) : le navigateur n'hérite jamais du fragment de l'URL
+   * d'arrivée (un ancien lien en flux implicite y porterait des jetons), et aucun paramètre de destination n'est lu
+   * (pas de redirection ouverte).
+   */
   async function confirm(req: IncomingMessage, res: ServerResponse) {
     if (req.method !== 'GET') { res.statusCode = 405; res.setHeader('Allow', 'GET'); res.end(); return; }
+    const go = (location: string) => redirect(res, `${location}#`);
+    const LOGIN = ACCOUNT_LOGIN_PAGE;
+    const FORGOT = `${ACCOUNT_PAGES_PREFIX}/mot-de-passe-oublie`;
+    if (!limits.confirm(clientIp(req, opts.trustProxy))) return go(`${LOGIN}?lien=indisponible`);
     const url = new URL(req.url ?? '/', 'http://local');
-    const tokenHash = url.searchParams.get('token_hash') ?? '';
-    const rawType = url.searchParams.get('type') ?? '';
+    const q = (k: string) => url.searchParams.get(k) ?? '';
+    const flowId = q('f');
+    const validFlow = FLOW_ID_PATTERN.test(flowId);
+
+    const openSession = async (tokens: AuthTokens, kind: FlowKind | 'email') => {
+      try { await opts.verify(tokens.accessToken); } catch { return go(`${LOGIN}?lien=invalide`); }
+      appendSetCookie(res, sessionCookies(tokens));
+      return go(kind === 'recovery' ? `${ACCOUNT_PAGES_PREFIX}/nouveau-mot-de-passe` : `${ACCOUNT_PAGES_PREFIX}?confirme=1`);
+    };
+
+    // Erreur renvoyée par Supabase (lien expiré, déjà utilisé…) : le flux éventuel est retiré, rien n'est échangé
+    if (q('error') || q('error_code')) {
+      const flow = validFlow ? await opts.flows.take(flowId).catch(() => null) : null;
+      return go(flow?.kind === 'recovery' ? `${FORGOT}?lien=expire` : `${LOGIN}?lien=invalide`);
+    }
+
+    // Modèles par défaut (flux PKCE) : code d'autorisation + identifiant de flux, vérificateur gardé par le serveur
+    const code = q('code');
+    if (code || flowId) {
+      if (!validFlow || !/^[A-Za-z0-9_-]{8,256}$/.test(code)) return go(`${LOGIN}?lien=invalide`);
+      let flow;
+      try { flow = await opts.flows.take(flowId); } catch { return go(`${LOGIN}?lien=indisponible`); }
+      // Inconnu ou déjà utilisé : aucun appel au service
+      if (!flow) return go(`${LOGIN}?lien=utilise`);
+      if (flow.expired) return go(flow.kind === 'recovery' ? `${FORGOT}?lien=expire` : `${LOGIN}?lien=utilise`);
+      const result = await opts.backend.exchangeCode(code, flow.material);
+      if (isFailure(result)) {
+        if (result.code === 'unavailable') return go(`${LOGIN}?lien=indisponible`);
+        // Code authentique mais flux trop ancien (Supabase : 5 minutes) : l'adresse est confirmée, la session non
+        if (result.code === 'link_expired') return go(flow.kind === 'recovery' ? `${FORGOT}?lien=expire` : `${LOGIN}?confirme=1`);
+        return go(flow.kind === 'recovery' ? `${FORGOT}?lien=expire` : `${LOGIN}?lien=invalide`);
+      }
+      return openSession(result.value, flow.kind);
+    }
+
+    // Modèles personnalisés : token_hash vérifié par le serveur
+    const tokenHash = q('token_hash');
+    const rawType = q('type');
     const type = rawType === 'recovery' ? 'recovery' : rawType === 'email' || rawType === 'signup' ? 'email' : null;
-    if (!type || !/^[A-Za-z0-9_-]{8,256}$/.test(tokenHash)) return redirect(res, `${ACCOUNT_LOGIN_PAGE}?lien=invalide`);
+    if (!type || !/^[A-Za-z0-9_-]{8,256}$/.test(tokenHash)) return go(`${LOGIN}?lien=invalide`);
     const result = await opts.backend.verifyEmailLink(tokenHash, type);
-    if (isFailure(result)) return redirect(res, `${ACCOUNT_LOGIN_PAGE}?lien=${result.code === 'unavailable' ? 'indisponible' : 'invalide'}`);
-    try { await opts.verify(result.value.accessToken); } catch { return redirect(res, `${ACCOUNT_LOGIN_PAGE}?lien=invalide`); }
-    appendSetCookie(res, sessionCookies(result.value));
-    // Destinations fixes : aucun paramètre de redirection accepté (pas de redirection ouverte)
-    return redirect(res, type === 'recovery' ? `${ACCOUNT_PAGES_PREFIX}/nouveau-mot-de-passe` : `${ACCOUNT_PAGES_PREFIX}?confirme=1`);
+    if (isFailure(result)) return go(`${LOGIN}?lien=${result.code === 'unavailable' ? 'indisponible' : 'invalide'}`);
+    return openSession(result.value, type);
   }
 
   return { identify, handle, clearCookies };
