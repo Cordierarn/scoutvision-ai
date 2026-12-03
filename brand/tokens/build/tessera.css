@@ -1,6 +1,6 @@
 /* Généré par brand/scripts/build.ts depuis tokens/tessera.tokens.json. Ne pas modifier à la main.
- * Thèmes : .ts-theme-dark (application, par défaut), .ts-theme-light, .ts-theme-paper (rapports et PDF).
- * Non chargé par l'application avant la phase 5C. */
+ * Thèmes : sombre (application, par défaut), clair (:root[data-theme="light"]), papier (.ts-theme-paper : rapports et PDF).
+ * Chargé par l'application depuis la phase 5C.1 (styles/index.css). */
 :root {
   --ts-font-wordmark: Archivo;
   --ts-font-serif: Newsreader, Georgia, "Times New Roman", serif;
@@ -172,10 +172,23 @@
   --ts-data-seq-7: #A2C6E6;
   --ts-data-seq-7-rgb: 162 198 230;
   --ts-data-interval-alpha: 0.22;
+  --ts-data-heat-1: #1D2935;
+  --ts-data-heat-1-on: #FFFFFF;
+  --ts-data-heat-2: #22394F;
+  --ts-data-heat-2-on: #FFFFFF;
+  --ts-data-heat-3: #2A4C6B;
+  --ts-data-heat-3-on: #FFFFFF;
+  --ts-data-heat-4: #376389;
+  --ts-data-heat-4-on: #FFFFFF;
+  --ts-data-heat-5: #6E9FC8;
+  --ts-data-heat-5-on: #121416;
+  --ts-data-heat-6: #A2C6E6;
+  --ts-data-heat-6-on: #121416;
+  --ts-icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23958F86' stroke-width='1.5'/%3E%3C/svg%3E");
   --ts-shadow-overlay: 0px 8px 24px 0px rgb(0 0 0 / 0.45);
   color-scheme: dark;
 }
-.ts-theme-light {
+.ts-theme-light, :root[data-theme="light"] {
   --ts-color-bg-canvas: #F4F2ED;
   --ts-color-bg-canvas-rgb: 244 242 237;
   --ts-color-bg-surface: #FFFFFF;
@@ -259,6 +272,19 @@
   --ts-data-seq-7: #1A426B;
   --ts-data-seq-7-rgb: 26 66 107;
   --ts-data-interval-alpha: 0.18;
+  --ts-data-heat-1: #EEF3F8;
+  --ts-data-heat-1-on: #121416;
+  --ts-data-heat-2: #D3E1EE;
+  --ts-data-heat-2-on: #121416;
+  --ts-data-heat-3: #AFC8DF;
+  --ts-data-heat-3-on: #121416;
+  --ts-data-heat-4: #82A8CB;
+  --ts-data-heat-4-on: #121416;
+  --ts-data-heat-5: #2F6497;
+  --ts-data-heat-5-on: #FFFFFF;
+  --ts-data-heat-6: #1A426B;
+  --ts-data-heat-6-on: #FFFFFF;
+  --ts-icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2362666A' stroke-width='1.5'/%3E%3C/svg%3E");
   --ts-shadow-overlay: 0px 6px 20px 0px rgb(18 20 22 / 0.12);
   color-scheme: light;
 }
@@ -346,6 +372,19 @@
   --ts-data-seq-7: #1A426B;
   --ts-data-seq-7-rgb: 26 66 107;
   --ts-data-interval-alpha: 0.18;
+  --ts-data-heat-1: #EEF3F8;
+  --ts-data-heat-1-on: #121416;
+  --ts-data-heat-2: #D3E1EE;
+  --ts-data-heat-2-on: #121416;
+  --ts-data-heat-3: #AFC8DF;
+  --ts-data-heat-3-on: #121416;
+  --ts-data-heat-4: #82A8CB;
+  --ts-data-heat-4-on: #121416;
+  --ts-data-heat-5: #2F6497;
+  --ts-data-heat-5-on: #FFFFFF;
+  --ts-data-heat-6: #1A426B;
+  --ts-data-heat-6-on: #FFFFFF;
+  --ts-icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%235C5F60' stroke-width='1.5'/%3E%3C/svg%3E");
   --ts-shadow-overlay: 0px 6px 20px 0px rgb(18 20 22 / 0.12);
   color-scheme: light;
 }

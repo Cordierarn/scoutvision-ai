@@ -207,7 +207,7 @@ footer{padding:48px 0 64px;color:var(--ink3);font-size:13px}
 <button type="button" id="mode" aria-label="Switch colour theme">Theme</button></div></div>
 <main id="top">
 <header class="cover"><div class="in">
-<div class="status">Brand book ${BOOK_VERSION} · reference only · not active in the product before phase 5C</div>
+<div class="status">Brand book ${BOOK_VERSION} · reference · tokens, type and themes active in the product since phase 5C.1</div>
 <div style="max-width:520px">${fig(horizontalSvg('onLight').replace(/#121416/g, 'currentColor').replace(/#9A5730/g, 'var(--copper)'), 'Tessera logo', 'width:100%;height:auto;color:var(--ink)')}</div>
 <h1>Evidence, assembled.</h1>
 <p class="lead">Every data point is a piece. Together, those pieces reveal a larger picture. This book fixes how Tessera looks, writes and shows numbers, so that every screen, report and post reads as the same instrument.</p>

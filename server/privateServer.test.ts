@@ -52,9 +52,13 @@ beforeAll(async () => {
   writeFileSync(path.join(root, 'dist/assets/login-1.js'), 'console.log("login")');
   writeFileSync(path.join(root, 'dist/assets/shared-1.js'), 'console.log("react")');
   writeFileSync(path.join(root, 'dist/assets/style-1.css'), 'body{}');
+  // Fichiers du thème et des polices (phase 5C.1) : déclarés par la page de connexion dans le manifeste
+  writeFileSync(path.join(root, 'dist/assets/boot-1.js'), 'document.documentElement.dataset.theme="dark"');
+  writeFileSync(path.join(root, 'dist/assets/PoliceFixture-1.woff2'), Buffer.from('wOF2-fixture'));
+  writeFileSync(path.join(root, 'dist/assets/PoliceHorsManifeste-1.woff2'), Buffer.from('wOF2-fixture'));
   writeFileSync(path.join(root, 'dist/.vite/manifest.json'), JSON.stringify({
     'index.html': { file: 'assets/main-1.js', src: 'index.html', isEntry: true, imports: ['_shared'] },
-    'login.html': { file: 'assets/login-1.js', src: 'login.html', isEntry: true, imports: ['_shared'] },
+    'login.html': { file: 'assets/login-1.js', src: 'login.html', isEntry: true, imports: ['_shared'], assets: ['assets/boot-1.js', 'assets/PoliceFixture-1.woff2'] },
     _shared: { file: 'assets/shared-1.js', css: ['assets/style-1.css'] },
   }));
   writeFileSync(path.join(root, 'data/players/2026-27.json'), DATA);
@@ -172,6 +176,18 @@ describe('garde d\'accès', () => {
     expect((await get('/.vite/manifest.json')).status).toBe(401);
   });
 
+  it('thème et polices avant la connexion : seuls les fichiers déclarés par la page de connexion, servis par l\'application', async () => {
+    const boot = await get('/assets/boot-1.js');
+    expect(boot.status).toBe(200);
+    expect(boot.headers.get('content-type')).toContain('javascript');
+    const font = await get('/assets/PoliceFixture-1.woff2');
+    expect(font.status).toBe(200);
+    expect(font.headers.get('content-type')).toBe('font/woff2');
+    // Une police absente du manifeste de la page de connexion reste privée, comme tout autre fichier du build
+    expect((await get('/assets/PoliceHorsManifeste-1.woff2')).status).toBe(401);
+    expect((await get('/assets/PoliceHorsManifeste-1.woff2', { Cookie: await cookie() })).status).toBe(200);
+  });
+
   it('données JSON sans cookie : 401 sans le contenu ; avec cookie : 200', async () => {
     const anon = await get('/data/players/2026-27.json');
     expect(anon.status).toBe(401);
@@ -228,6 +244,12 @@ describe('garde d\'accès', () => {
     const res = await get('/login', { 'X-Forwarded-Proto': 'https' });
     expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
     expect(res.headers.get('content-security-policy')).toContain("script-src 'self'");
+    // Polices auto-hébergées : plus aucune origine tierce pour les styles ni les polices
+    const csp = Object.fromEntries(res.headers.get('content-security-policy')!.split('; ').map(d => [d.split(' ')[0], d.split(' ').slice(1)]));
+    expect(csp['font-src']).toEqual(["'self'"]);
+    expect(csp['style-src']).toEqual(["'self'", "'unsafe-inline'"]);
+    expect(csp['script-src']).toEqual(["'self'"]);
+    expect(res.headers.get('content-security-policy')).not.toMatch(/googleapis|gstatic/);
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('referrer-policy')).toBe('same-origin');
     expect(res.headers.get('permissions-policy')).toContain('camera=()');

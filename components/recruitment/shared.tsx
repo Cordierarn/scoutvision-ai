@@ -85,7 +85,7 @@ export const NeedChip: React.FC<{ level: NeedLevel }> = ({ level }) => {
 
 export const FlagChip: React.FC<{ label: string; title: string; icon: React.ElementType; tone?: 'default' | 'pos' | 'warn' }> = ({ label, title, icon: Icon, tone = 'default' }) => (
   <span title={title} className={`inline-flex items-center gap-1 h-5 px-1.5 rounded border text-2xs whitespace-nowrap ${
-    tone === 'pos' ? 'border-accent/40 text-accent' : tone === 'warn' ? 'border-warn/40 text-warn' : 'border-line-strong text-ink-2'}`}>
+    tone === 'pos' ? 'border-pos/40 text-pos' : tone === 'warn' ? 'border-warn/40 text-warn' : 'border-line-strong text-ink-2'}`}>
     <Icon className={`w-3 h-3 ${tone === 'default' ? 'text-ink-3' : ''}`} aria-hidden />
     {label}
   </span>

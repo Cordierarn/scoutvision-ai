@@ -1,50 +1,73 @@
 /**
- * ScoutVision - identité des graphiques (Recharts et visualisations maison)
+ * Tessera - couche de présentation des graphiques (Recharts et visualisations maison)
+ *
+ * Aucune couleur n'est écrite ici : chaque constante est une référence à une variable CSS générée depuis les
+ * jetons de marque (brand/tokens/build/tessera.css). Passée telle quelle à un attribut SVG ou à un style, elle
+ * suit le thème (sombre, clair, papier) sans rendu React supplémentaire. Ce qui ne lit pas le CSS (canvas 2D)
+ * prend les valeurs concrètes avec chartValues(thème).
  *
  * Chaque couleur a un seul rôle :
- * - SERIES : identité (joueur 1, 2, 3, 4), ordre fixe, jamais réattribué selon le rang.
- *   Validé daltonisme sur la surface #101721 en « toutes paires » (radar superposé, nuages de points) :
- *   écart CVD le plus faible 18,8 (OKLab ×100, cible ≥ 8), vision normale ≥ 24. Le cyan de la marque
- *   est volontairement plus lumineux que les autres séries : la série 1 est le joueur de référence.
+ * - REFERENCE, SERIES : identité (joueur 1, 2, 3, 4), ordre fixe, jamais réattribué selon le rang.
+ *   La série 1 est le joueur de référence. Les séries restent distinguables sans la couleur : libellé direct,
+ *   légende, forme du repère (SERIES_MARKS).
  * - CONTEXT : tout ce qui sert de comparaison (moyenne, autres candidats, témoins).
- * - DIVERGING : de part et d'autre d'une référence (médiane, zéro) ; le milieu est gris.
- * - SEQUENTIAL : intensité (cartes de chaleur), une seule teinte, du sombre au clair sur fond sombre.
- * - STATUS : états réservés (verdicts, niveaux de besoin), toujours avec icône et libellé.
+ * - DIVERGING : de part et d'autre d'une référence (médiane, zéro) ; ce sont les paliers « au-dessus » et
+ *   « en dessous » de l'échelle de percentile, le milieu est neutre.
+ * - SEQUENTIAL : intensité (cartes de chaleur), une seule teinte, sept pas.
+ * - HEAT : les pas de SEQUENTIAL qui peuvent porter un nombre, chacun avec son encre (≥ 4,5:1).
+ * - STATUS : états réservés (verdicts), toujours avec icône et libellé.
+ * - SELECTION : élément sélectionné ou survolé. C'est le cuivre de la marque : il ne code jamais une performance.
+ * - MISSING : valeur absente, contour pointillé et libellé « N/D », jamais une valeur nulle.
  */
 
 import type React from 'react';
+import { CHART_VALUES } from './tokens.generated';
 
-export const BRAND = '#00E5FF';
+const token = (name: string) => `var(--ts-${name})`;
 
-export const SERIES = ['#00E5FF', '#d95926', '#9085e9', '#e8d44d'] as const;
+export const SERIES = [token('data-series-1'), token('data-series-2'), token('data-series-3'), token('data-series-4')] as const;
+/** Forme du repère de chaque série, pour ne pas dépendre de la couleur seule */
+export const SERIES_MARKS = ['circle', 'square', 'triangle', 'diamond'] as const;
 
-export const CONTEXT = '#6B7788';
+/** Série de référence (le joueur, l'équipe ou le modèle étudié) */
+export const REFERENCE = SERIES[0];
 
-export const DIVERGING = { above: '#00C8E0', below: '#E66767', mid: '#303E50' } as const;
+export const CONTEXT = token('data-context');
 
-// Rampe cyan : du fond vers la marque puis vers le clair (12 pas)
-export const SEQUENTIAL = [
-  '#08303b', '#0a3f4d', '#0b4f60', '#0b6074', '#0a7289', '#07859f',
-  '#0399b5', '#00adcb', '#00c1e0', '#3dd3ee', '#85e5f6', '#c6f4fc',
-] as const;
+export const DIVERGING = { above: token('data-pct-4'), below: token('data-pct-2'), mid: token('color-border-strong') } as const;
 
-// Statuts fixes (repris des verdicts du laboratoire, inchangés)
-export const STATUS = { good: '#0ca30c', warning: '#fab219', serious: '#ec835a', critical: '#d03b3b', neutral: '#94a3b8' } as const;
+/** Paliers de percentile, du plus faible au plus fort (bornes : theme/percentile.ts) */
+export const PERCENTILE = [token('data-pct-1'), token('data-pct-2'), token('data-pct-3'), token('data-pct-4'), token('data-pct-5')] as const;
 
-// Résultat d'un tir : but (accent), cadré arrêté, non cadré ou contré
-export const SHOT = { goal: '#00E5FF', saved: '#e8d44d', missed: '#6B7788' } as const;
+export const SEQUENTIAL = [1, 2, 3, 4, 5, 6, 7].map(i => token(`data-seq-${i}`)) as readonly string[];
 
-// Encre et structure des graphiques (alignées sur les tokens CSS)
+export const HEAT = [1, 2, 3, 4, 5, 6].map(i => ({ fill: token(`data-heat-${i}`), ink: token(`data-heat-${i}-on`) })) as readonly { fill: string; ink: string }[];
+
+export const STATUS = { good: token('color-positive'), warning: token('color-warning'), serious: token('color-negative'), critical: token('color-negative'), neutral: token('color-neutral') } as const;
+
+// Résultat d'un tir : but (série de référence), cadré arrêté, non cadré ou contré
+export const SHOT = { goal: SERIES[0], saved: SERIES[2], missed: CONTEXT } as const;
+
+export const SELECTION = token('color-selected');
+
+/** Valeur absente : contour pointillé, jamais de remplissage ; opacité des intervalles de confiance */
+export const MISSING = { stroke: token('color-border-control'), dash: '4 3', label: 'N/D' } as const;
+export const INTERVAL_OPACITY = token('data-interval-alpha');
+
+// Encre et structure des graphiques
 export const INK = {
-  primary: '#F8FAFC',
-  secondary: '#C4CDD8',
-  muted: '#8996A7',
-  faint: '#7B8899',
-  grid: '#1E2938',
-  axis: '#303E50',
-  surface: '#101721',
-  canvas: '#0B111A',
+  primary: token('color-text-primary'),
+  secondary: token('color-text-secondary'),
+  muted: token('color-text-tertiary'),
+  faint: token('color-text-tertiary'),
+  grid: token('color-border-subtle'),
+  axis: token('color-border-strong'),
+  surface: token('color-bg-surface'),
+  canvas: token('color-bg-canvas'),
 } as const;
+
+/** Valeurs concrètes d'un thème, pour un canvas 2D ou un export (le CSS n'y est pas lu) */
+export const chartValues = (theme: keyof typeof CHART_VALUES) => CHART_VALUES[theme];
 
 // Props communes des axes Recharts
 export const axisProps = {
@@ -58,14 +81,15 @@ export const gridProps = { stroke: INK.grid, vertical: false } as const;
 // Infobulle Recharts par défaut (contentStyle / labelStyle / itemStyle)
 export const tooltipProps = {
   contentStyle: {
-    backgroundColor: '#1E2938',
-    border: '1px solid #303E50',
+    backgroundColor: token('color-bg-overlay'),
+    border: `1px solid ${token('color-border-strong')}`,
     borderRadius: 4,
     fontSize: 12,
     padding: '6px 10px',
-    boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
+    boxShadow: token('shadow-overlay'),
   } as React.CSSProperties,
-  labelStyle: { color: INK.muted, fontSize: 11, marginBottom: 2 } as React.CSSProperties,
+  // Fond overlay : l'encre tertiaire y passe sous 4,5:1, le libellé prend l'encre secondaire
+  labelStyle: { color: INK.secondary, fontSize: 11, marginBottom: 2 } as React.CSSProperties,
   itemStyle: { color: INK.primary, padding: 0 } as React.CSSProperties,
   cursor: { stroke: INK.axis, strokeWidth: 1 },
 } as const;

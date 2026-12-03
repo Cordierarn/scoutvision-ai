@@ -1,0 +1,94 @@
+{
+  "$comment": "Généré par brand/scripts/fonts.py. Empreintes vérifiées par brand/fonts.test.ts.",
+  "tool": {
+    "fonttools": "4.69.1"
+  },
+  "sources": {
+    "plex-sans": {
+      "package": "@ibm/plex-sans",
+      "version": "2.0.0",
+      "integrity": "sha512-iGvuyYd1nBw5ojlspC+uMKvQNd1rlbPR4LX9bzn6KsnXULPemANYmHyZPlrDGDBWaJb84crU/A4rNoH5dl3/Wg=="
+    },
+    "plex-mono": {
+      "package": "@ibm/plex-mono",
+      "version": "2.5.0",
+      "integrity": "sha512-STBJIPxPomOYPmBMO7z5TKPJUotAF9u3gAUumTqVgwgrAO+K4FRNh0MlhsoJjKhJKsMbBJR10/bk4inkj/wc1w=="
+    },
+    "newsreader": {
+      "repository": "google/fonts",
+      "path": "ofl/newsreader/Newsreader[opsz,wght].ttf",
+      "version": "1.003",
+      "sha256": "8a08d13f8a6c0d51be379a60af84f945f65369a67e509ee3c3bdcc421254d7c1"
+    }
+  },
+  "files": {
+    "IBMPlexMono-Regular-Latin1.woff2": {
+      "sha256": "e8993d946649b9d01abb1ed06d574b19d8ea3e66b5c3948602db335c44c18e56",
+      "bytes": 17544
+    },
+    "IBMPlexMono-Regular-Latin2.woff2": {
+      "sha256": "8c5e48e4c6ee60346744db62fd8bbf530c21e531e1a1498c3a410ed8f7d3986e",
+      "bytes": 13260
+    },
+    "IBMPlexMono-Regular-Pi.woff2": {
+      "sha256": "b8002770aa636f544ba43e124da6a227301769754f295eae26e16475b469c767",
+      "bytes": 13780
+    },
+    "IBMPlexSans-Medium-Latin1.woff2": {
+      "sha256": "668a0d9eabbfac0925f431988f56222b8b989ad66a0a78e91bc5889f73fe274a",
+      "bytes": 22304
+    },
+    "IBMPlexSans-Medium-Latin2.woff2": {
+      "sha256": "c683e49d0110eeca722ec0d97e6ed96282a4b14c257ec0140af169db13652e4d",
+      "bytes": 15340
+    },
+    "IBMPlexSans-Medium-Latin3.woff2": {
+      "sha256": "5b958ecd0b02d3909e3b218148d739bfe92a05fce42ebd16ce25c94a4d4cd795",
+      "bytes": 8820
+    },
+    "IBMPlexSans-Medium-Pi.woff2": {
+      "sha256": "61c22214682a80c430458cda6a1b7f8c32fd46bb2bc03b405fb50fa6fdd58a2c",
+      "bytes": 9600
+    },
+    "IBMPlexSans-Regular-Latin1.woff2": {
+      "sha256": "bdb53f2af84b15e0a742428f5e199dacc3e6fd60776f0aebd9f700e2c97c960f",
+      "bytes": 21300
+    },
+    "IBMPlexSans-Regular-Latin2.woff2": {
+      "sha256": "2fac6fc2f7e8436eee0d86a14f753e0382f27cb303eda6e92c247b9ffde2c52d",
+      "bytes": 15028
+    },
+    "IBMPlexSans-Regular-Latin3.woff2": {
+      "sha256": "5f1b417aaca4f058081fe7d828522becd4e6060c0ffcb2b72ce233ce60377d01",
+      "bytes": 8520
+    },
+    "IBMPlexSans-Regular-Pi.woff2": {
+      "sha256": "3b52c2fd8715cb8526823a8d425ebc369b716c8232f5092cf38dce305b73676a",
+      "bytes": 9324
+    },
+    "IBMPlexSans-SemiBold-Latin1.woff2": {
+      "sha256": "8251b7fc61b580c2f52550fa69b3c49fb94fc333815ad301ca6b1f6d15420f85",
+      "bytes": 22736
+    },
+    "IBMPlexSans-SemiBold-Latin2.woff2": {
+      "sha256": "d32864469edfe58b5f5b5b4d8a31a80779a93a26fddb545b60a0774291a98df5",
+      "bytes": 15428
+    },
+    "IBMPlexSans-SemiBold-Latin3.woff2": {
+      "sha256": "747963ba7905ecafa3b7d232e04b089d016a99ca9f3fcfa1ab1bdf96ce6f4238",
+      "bytes": 8792
+    },
+    "IBMPlexSans-SemiBold-Pi.woff2": {
+      "sha256": "1beaaee0bfa91cf0d77e4f0b43f9bf12a1364f7cc3af05fa14f857297f2552e6",
+      "bytes": 9664
+    },
+    "Newsreader-Medium-Latin1.woff2": {
+      "sha256": "8b44e14dad67db53be3b22794866d8a43c639a4d83ab5305e941fa4479325a57",
+      "bytes": 24204
+    },
+    "Newsreader-Medium-Latin2.woff2": {
+      "sha256": "4a72c9bf25a4ffb4ca2503dffe7ffa4e426ebdb8c4c5f7bb9c402f8e128f0bc6",
+      "bytes": 14676
+    }
+  }
+}

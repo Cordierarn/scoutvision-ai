@@ -32,7 +32,7 @@ const FunnelLine: React.FC<{ funnel: CandidateFunnel; hasMarket: boolean; classN
         {steps.map(([n, label], i) => (
           <React.Fragment key={label}>
             {i > 0 && <ArrowRight className="w-3 h-3 text-ink-4" aria-hidden />}
-            <span className="whitespace-nowrap"><span className={`num font-semibold ${i === steps.length - 1 ? 'text-accent' : 'text-ink-2'}`}>{INTEGER.format(n)}</span> {label}</span>
+            <span className="whitespace-nowrap"><span className={`num font-semibold ${i === steps.length - 1 ? 'text-ink' : 'text-ink-2'}`}>{INTEGER.format(n)}</span> {label}</span>
           </React.Fragment>
         ))}
       </p>

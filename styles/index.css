@@ -1,84 +1,65 @@
 /*
- * ScoutVision - design system
- * Tokens (variables CSS en canaux RGB, lus par tailwind.config.js) et classes de base.
- * Référence visuelle : le logo (fond #0B111A, blanc #F8FAFC, cyan #00E5FF, formes anguleuses).
+ * Tessera - feuille de style de l'application
  *
- * Base visuelle
- *   Fonds      canvas (page) · surface (barre latérale, panneaux, en-têtes de tableau) · raised (champs, survol)
- *              · overlay (menus, infobulles, segment actif)
- *   Bordures   line (séparateurs, panneaux) · line-strong (contrôles)
- *   Texte      ink (principal) · ink-2 (secondaire) · ink-3 (libellés) · ink-4 (discret, valeurs nulles)
- *   Accent     accent #00E5FF : sélection, focus, valeur de marché, série de référence
- *   Sens       pos (progression) · warn (vigilance, liste de suivi) · neg (recul, alerte)
- *   Rayons     2 px repères · 3 px étiquettes · 4 px contrôles (rounded-md) · 6 px panneaux (rounded-lg)
- *   Hauteurs   20 px étiquette · 28 px contrôle compact · 32 px contrôle, en-tête de tableau · 36 px onglet
- *   Espaces    page 20 px · panneau 16 × 12 px · cellule 12 × 6 px · écart entre contrôles 8 px
- *   États      survol : un plan plus clair (raised sur surface/canvas, line-strong sur overlay)
- *              focus : contour cyan 2 px (clavier) ; champs : bordure cyan et halo 1 px
- *              sélection : fond cyan 6 à 10 % et repère cyan de 2 px à gauche (nav, lignes) ou bordure cyan (puces)
+ * Les couleurs, les polices, les rayons et les durées viennent des jetons de marque :
+ *   brand/tokens/tessera.tokens.json -> npm run brand:build -> brand/tokens/build/tessera.css (variables --ts-*)
+ * Ce fichier ne déclare aucune couleur : il importe les variables générées et définit les classes de base .sv-*.
+ * tailwind.config.js lit la même source (tessera.tailwind.json) : bg-surface, text-ink-2, border-line… gardent
+ * leurs noms et prennent les valeurs Tessera.
+ *
+ * Thèmes    sombre par défaut ; clair avec <html data-theme="light"> (theme/boot.js avant le premier rendu,
+ *           theme/theme.ts ensuite) ; papier sur un sous-arbre avec la classe .ts-theme-paper (rapports, exports).
+ * Fonds     canvas (page) · surface (barre latérale, panneaux, en-têtes de tableau) · raised (champs, survol)
+ *           · overlay (menus, infobulles, segment actif)
+ * Bordures  line (séparateurs, panneaux) · line-strong (reliefs) · line-control (contour des champs et boutons,
+ *           ≥ 3:1 sur canvas, surface et raised)
+ * Texte     ink (principal) · ink-2 (secondaire) · ink-3 et ink-4 (libellés, discret : même jeton, ≥ 4,5:1 sur
+ *           canvas, surface et raised) · ink-disabled (contrôles désactivés seulement)
+ * Accent    cuivre : marque, action principale, sélection, focus. Jamais une performance : les données ont leurs
+ *           propres jetons (pct-1…5, series-1…4, context ; theme/charts.ts et theme/percentile.ts).
+ *           Texte cuivre sur fond teinté ou raised : accent-strong (plus contrasté dans les deux thèmes).
+ * Sens      pos (progression) · warn (vigilance, liste de suivi) · neg (recul, alerte) · info
+ * Rayons    2 px repères · 3 px étiquettes · 4 px contrôles (rounded-md) · 6 px panneaux (rounded-lg)
+ * Hauteurs  20 px étiquette · 28 px contrôle compact · 32 px contrôle, en-tête de tableau · 36 px onglet
+ * Espaces   page 20 px · panneau 16 × 12 px · cellule 12 × 6 px · écart entre contrôles 8 px
+ * États     survol : un plan plus clair (raised sur surface/canvas, line-control sur overlay)
+ *           focus : contour de 2 px, écart de 2 px (clavier) ; champs : bordure et halo d'accent
+ *           sélection : fond d'accent 6 à 10 % et repère de 2 px à gauche (nav, lignes) ou bordure d'accent (puces)
+ *           désactivé : opacité 40 %, curseur interdit ; chargement : aria-busy et indicateur, largeur conservée
  */
+
+@import '../brand/tokens/build/tessera.css';
+@import './fonts.css';
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
-  :root {
-    color-scheme: dark;
-
-    /* Plans */
-    --sv-canvas: 11 17 26;        /* #0B111A fond de l'application (logo) */
-    --sv-surface: 16 23 33;       /* #101721 panneaux */
-    --sv-raised: 23 32 44;        /* #17202C champs, lignes survolées, tuiles internes */
-    --sv-overlay: 30 41 56;       /* #1E2938 menus, infobulles, état actif */
-    --sv-line: 34 45 59;          /* #222D3B séparateurs, bordures de panneaux */
-    --sv-line-strong: 48 62 80;   /* #303E50 bordures de contrôles */
-
-    /* Encre */
-    --sv-ink: 248 250 252;        /* #F8FAFC texte principal (logo) */
-    --sv-ink-2: 196 205 216;      /* #C4CDD8 texte secondaire */
-    --sv-ink-3: 137 150 167;      /* #8996A7 libellés, métadonnées */
-    --sv-ink-4: 123 136 153;      /* #7B8899 discret, placeholders : ≥ 4,5:1 sur canvas, surface et raised (WCAG AA) */
-
-    /* Accent ScoutVision */
-    --sv-accent: 0 229 255;       /* #00E5FF */
-    --sv-accent-strong: 102 239 255;
-    --sv-accent-deep: 0 150 173;  /* #0096AD bordures et fonds d'accent atténués */
-    --sv-accent-ink: 11 17 26;    /* texte posé sur l'accent */
-
-    /* Sens des valeurs : progression, recul, vigilance */
-    --sv-pos: 61 214 140;         /* #3DD68C */
-    --sv-neg: 240 96 93;          /* #F0605D */
-    --sv-warn: 242 179 61;        /* #F2B33D */
-
-    /* Ligne sélectionnée : accent à 6 % sur le canvas, opaque (cellules collantes) */
-    --sv-selected: 10 30 40;      /* #0A1E28 */
-  }
-
   html, body {
     @apply bg-canvas text-ink-2 antialiased;
   }
 
   body {
-    font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
-    font-feature-settings: 'cv11', 'ss01';
-    /* Données : chiffres de largeur fixe pour que les colonnes s'alignent */
-    font-variant-numeric: tabular-nums;
+    @apply font-sans;
+    /* Données : chiffres de largeur fixe pour que les colonnes s'alignent (IBM Plex Sans : chiffres tabulaires
+       par défaut ; la déclaration couvre aussi la police de repli) */
+    font-variant-numeric: tabular-nums lining-nums;
     overflow: hidden;
-    accent-color: rgb(var(--sv-accent));
+    accent-color: var(--ts-color-accent);
   }
 
-  ::selection { background: rgb(var(--sv-accent) / 0.3); color: rgb(var(--sv-ink)); }
+  ::selection { background: rgb(var(--ts-color-accent-rgb) / 0.3); color: var(--ts-color-text-primary); }
 
   ::-webkit-scrollbar { width: 8px; height: 8px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: rgb(var(--sv-line-strong)); border-radius: 2px; border: 2px solid transparent; background-clip: padding-box; }
-  ::-webkit-scrollbar-thumb:hover { background: rgb(var(--sv-ink-4)); background-clip: padding-box; }
-  * { scrollbar-color: rgb(var(--sv-line-strong)) transparent; scrollbar-width: thin; }
+  ::-webkit-scrollbar-thumb { background: var(--ts-color-border-strong); border-radius: 2px; border: 2px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--ts-color-border-control); background-clip: padding-box; }
+  * { scrollbar-color: var(--ts-color-border-strong) transparent; scrollbar-width: thin; }
 
-  :focus-visible { outline: 2px solid rgb(var(--sv-accent) / 0.7); outline-offset: 1px; }
+  :focus-visible { outline: 2px solid var(--ts-color-focus-ring); outline-offset: 2px; }
 
-  select option { background: rgb(var(--sv-raised)); color: rgb(var(--sv-ink)); }
+  select option { background: var(--ts-color-bg-raised); color: var(--ts-color-text-primary); }
 }
 
 @layer components {
@@ -90,15 +71,17 @@
 
   /* Champs */
   .sv-input {
-    @apply h-8 w-full bg-raised border border-line-strong rounded-md px-2.5 text-sm text-ink
+    @apply h-8 w-full bg-raised border border-line-control rounded-md px-2.5 text-sm text-ink
       placeholder:text-ink-4 transition-colors
-      focus:outline-none focus:border-accent/70 focus:ring-1 focus:ring-accent/30;
+      focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus/40
+      disabled:opacity-40 disabled:cursor-not-allowed aria-[invalid=true]:border-neg;
   }
   .sv-input-sm { @apply h-7 px-2 text-xs; }
   .sv-select {
-    @apply h-8 bg-raised border border-line-strong rounded-md pl-2.5 pr-7 text-sm text-ink cursor-pointer
-      focus:outline-none focus:border-accent/70 focus:ring-1 focus:ring-accent/30 appearance-none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238996A7' stroke-width='1.5'/%3E%3C/svg%3E");
+    @apply h-8 bg-raised border border-line-control rounded-md pl-2.5 pr-7 text-sm text-ink cursor-pointer
+      focus:outline-none focus:border-focus focus:ring-1 focus:ring-focus/40 appearance-none
+      disabled:opacity-40 disabled:cursor-not-allowed;
+    background-image: var(--ts-icon-chevron);
     background-repeat: no-repeat;
     background-position: right 0.6rem center;
   }
@@ -107,12 +90,18 @@
   /* Boutons */
   .sv-btn {
     @apply inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-md text-sm font-medium whitespace-nowrap
-      transition-colors disabled:opacity-40 disabled:cursor-not-allowed;
+      transition-colors disabled:opacity-40 disabled:cursor-not-allowed
+      aria-busy:cursor-progress;
   }
   .sv-btn-sm { @apply h-7 px-2.5 text-xs; }
-  .sv-btn-primary { @apply bg-accent text-accent-ink font-semibold hover:bg-accent-strong; }
-  .sv-btn-secondary { @apply bg-raised border border-line-strong text-ink-2 hover:text-ink hover:border-ink-4; }
-  .sv-btn-ghost { @apply text-ink-3 hover:text-ink hover:bg-raised; }
+  .sv-btn-primary { @apply bg-accent text-accent-ink font-semibold hover:bg-accent-strong active:bg-accent-deep; }
+  .sv-btn-secondary { @apply bg-raised border border-line-control text-ink-2 hover:text-ink hover:border-ink-3 active:bg-overlay; }
+  .sv-btn-ghost { @apply text-ink-3 hover:text-ink hover:bg-raised active:bg-overlay; }
+  .sv-btn-danger { @apply bg-raised border border-neg/60 text-neg hover:bg-neg/10 active:bg-neg/20; }
+  /* Désactivé : aucun retour de survol ni d'appui */
+  .sv-btn:disabled { pointer-events: none; }
+  /* Indicateur de chargement (bouton, zone en attente) : tourne sauf en mouvement réduit, où il reste visible */
+  .sv-spinner { @apply inline-block w-3.5 h-3.5 shrink-0 rounded-full border-2 border-current border-r-transparent animate-spin; }
   .sv-icon-btn {
     @apply inline-flex items-center justify-center w-7 h-7 rounded-md text-ink-3 transition-colors
       hover:text-ink hover:bg-raised disabled:opacity-40;
@@ -121,9 +110,9 @@
   /* Puces de filtre (choix multiples sur une ligne) */
   .sv-chip {
     @apply inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border text-xs whitespace-nowrap transition-colors
-      border-line-strong text-ink-3 hover:text-ink hover:border-ink-4 disabled:opacity-40;
+      border-line-control text-ink-3 hover:text-ink hover:border-ink-3 disabled:opacity-40;
   }
-  .sv-chip-on { @apply border-accent/60 bg-accent/10 text-accent hover:text-accent hover:border-accent/60; }
+  .sv-chip-on { @apply border-accent bg-accent/10 text-accent-strong hover:text-accent-strong hover:border-accent; }
 
   /* Étiquette compacte (poste, saison, statut neutre) */
   .sv-tag {
@@ -160,19 +149,29 @@
   .sv-table tbody tr:hover > td { @apply bg-raised/70; }
 
   /* Infobulle (graphiques, survol) */
-  .sv-tooltip { @apply bg-overlay border border-line-strong rounded-md px-2.5 py-1.5 text-xs text-ink-2 shadow-lg shadow-black/40; }
+  .sv-tooltip { @apply bg-overlay border border-line-strong rounded-md px-2.5 py-1.5 text-xs text-ink-2; box-shadow: var(--ts-shadow-overlay); }
 
   /* Menu déroulant (résultats de recherche) */
-  .sv-menu { @apply bg-overlay border border-line-strong rounded-md shadow-xl shadow-black/40 overflow-hidden; }
+  .sv-menu { @apply bg-overlay border border-line-strong rounded-md overflow-hidden; box-shadow: var(--ts-shadow-overlay); }
   .sv-menu-item { @apply w-full text-left px-3 py-1.5 text-sm text-ink-2 hover:bg-line-strong/50 hover:text-ink transition-colors; }
 
   /* Ligne de tableau sélectionnée (dernier joueur consulté, focus clavier) */
-  .sv-row-selected > td { background-color: rgb(var(--sv-selected)) !important; }
-  .sv-row-selected > td:first-child { box-shadow: inset 2px 0 0 rgb(var(--sv-accent)); }
+  /* Fond opaque (cellules collantes) : sélection à 8 % sur le fond de page */
+  .sv-row-selected > td { background-color: var(--ts-color-bg-raised) !important; background-color: color-mix(in srgb, var(--ts-color-selected) 8%, var(--ts-color-bg-canvas)) !important; }
+  .sv-row-selected > td:first-child { box-shadow: inset 2px 0 0 var(--ts-color-selected); }
 
   /* Barre d'outils : contrôles alignés sur 32 px, écart de 8 px */
   .sv-toolbar { @apply flex flex-wrap items-center gap-2; }
 }
+
+/* Sur le fond overlay (segment actif, infobulle, menu), l'encre tertiaire passe sous 4,5:1 : elle y devient l'encre
+ * secondaire. Sélecteurs d'attribut : écrite avec .text-ink-3, la règle serait recopiée par Tailwind dans chaque classe
+ * qui fait @apply text-ink-3 (boutons, libellés). */
+:is(.sv-seg-on, .sv-tooltip, .sv-menu) :is([class~="text-ink-3"], [class~="text-ink-4"]) { color: var(--ts-color-text-secondary); }
+
+/* Légende Recharts (hors couche Tailwind : la classe vient de la bibliothèque) : le libellé reste en encre
+ * lisible, la pastille porte la couleur de la série. */
+.recharts-legend-item-text { color: var(--ts-color-text-secondary) !important; }
 
 /*
  * Infobulle d'interface : data-tip="texte" sur un bouton ou un lien (survol et focus clavier).
@@ -189,9 +188,9 @@
   transform: translateX(-50%);
   padding: 3px 7px;
   border-radius: 4px;
-  border: 1px solid rgb(var(--sv-line-strong));
-  background: rgb(var(--sv-overlay));
-  color: rgb(var(--sv-ink));
+  border: 1px solid var(--ts-color-border-strong);
+  background: var(--ts-color-bg-overlay);
+  color: var(--ts-color-text-primary);
   font-size: 11px;
   font-weight: 500;
   line-height: 16px;
@@ -201,7 +200,7 @@
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.1s ease-out;
-  box-shadow: 0 6px 16px rgb(0 0 0 / 0.35);
+  box-shadow: var(--ts-shadow-overlay);
 }
 [data-tip]:hover::after, [data-tip]:focus-visible::after { opacity: 1; transition-delay: 0.25s; }
 [data-tip-pos="left"]::after { bottom: auto; top: 50%; left: auto; right: calc(100% + 6px); transform: translateY(-50%); }
@@ -213,7 +212,7 @@
 [data-tip-wide]::after { white-space: pre-line; width: max-content; max-width: 300px; text-align: left; font-weight: 400; padding: 6px 9px; }
 
 @layer utilities {
-  .num { font-variant-numeric: tabular-nums; }
+  .num { font-variant-numeric: tabular-nums lining-nums; }
 }
 
 /* Apparition discrète des vues */

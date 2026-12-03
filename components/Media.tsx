@@ -88,7 +88,7 @@ export const CountryFlag: React.FC<{
   if (!url) return null;
   // Drapeau indisponible : le code pays reste lisible (distingue Serie A italienne et brésilienne)
   if (failed) {
-    return <span title={code} className="inline-flex items-center h-3 px-0.5 rounded-sm border border-line-strong text-[8px] leading-none font-semibold text-ink-3 shrink-0">{code}</span>;
+    return <span title={code} className="inline-flex items-center h-3 px-0.5 rounded-sm border border-line-strong text-[8px] leading-none font-semibold text-ink shrink-0">{code}</span>;
   }
   return (
     <img
@@ -214,7 +214,7 @@ export const PlayerAvatar: React.FC<{
  */
 export const BrandMark: React.FC<{ className?: string }> = ({ className = 'w-5 h-6' }) => (
   <svg viewBox="0 0 80 96" className={className} aria-hidden>
-    <polygon points="0,0 40,0 80,48 54,48 26,16 0,16" fill="#F8FAFC" />
-    <polygon points="80,96 40,96 0,48 26,48 54,80 80,80" fill="#00E5FF" />
+    <polygon points="0,0 40,0 80,48 54,48 26,16 0,16" className="fill-ink" />
+    <polygon points="80,96 40,96 0,48 26,48 54,80 80,80" className="fill-accent" />
   </svg>
 );

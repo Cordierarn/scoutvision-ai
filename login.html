@@ -3,13 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0B111A" />
+    <meta name="theme-color" content="#121416" />
     <meta name="robots" content="noindex, nofollow" />
     <title>Connexion · ScoutVision</title>
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <!-- Thème enregistré posé avant le premier rendu : script classique de même origine. Le lien déclare le fichier
+         au build (nom haché, fichier public de la page) ; vite.config.ts donne ce nom à la balise script. -->
+    <link rel="preload" as="script" href="/theme/boot.js" />
+    <script vite-ignore src="/theme/boot.js"></script>
+    <!-- Polices servies par l'application : la graisse courante est préchargée, les autres suivent à la demande -->
+    <link rel="preload" href="/styles/fonts/IBMPlexSans-Regular-Latin1.woff2" as="font" type="font/woff2" crossorigin />
   </head>
   <body>
     <div id="root"></div>

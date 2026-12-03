@@ -11,7 +11,7 @@ import { dataLoader, ForecastMatch, ForecastFile, MarketEvaluation, MarketSummar
 import { MarketBenchmark, SuggestionProfile, SuggestionsIndex, replayData } from '../services/replayData';
 import { TeamLogo, CompetitionBadge } from './Media';
 import { EmptyState, InfoTip, LegendItem, LoadError, PageHeader, Panel, Skeleton, Stat, StatStrip } from './ui';
-import { SERIES } from '../theme/charts';
+import { CONTEXT, SERIES } from '../theme/charts';
 import SeasonSimulator from './forecast/SeasonSimulator';
 import MethodPanel from './forecast/MethodPanel';
 import { SuggestionsBlock, SuggestionsControls } from './forecast/Suggestions';
@@ -26,7 +26,7 @@ import { userStorage } from '../services/userStorage';
 // Séries ScoutVision (theme/charts) : domicile, extérieur ; nul en gris neutre
 const HOME = SERIES[0];
 const AWAY = SERIES[1];
-const DRAW = '#4A586B';
+const DRAW = CONTEXT;
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 

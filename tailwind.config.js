@@ -1,10 +1,18 @@
 /**
- * ScoutVision - design tokens Tailwind
- * Les couleurs pointent vers les variables CSS de styles/index.css (canaux RGB),
- * ce qui garde les modificateurs d'opacité (bg-accent/10, border-line/60...).
+ * Tessera - jetons Tailwind
+ *
+ * Couleurs et polices viennent du fichier généré par `npm run brand:build` depuis les jetons de marque
+ * (brand/tokens/tessera.tokens.json) : aucune valeur n'est recopiée ici. Chaque couleur pointe vers une variable
+ * CSS de brand/tokens/build/tessera.css (canaux RGB), ce qui garde les modificateurs d'opacité (bg-accent/10,
+ * border-line/60…) et laisse le thème (sombre, clair, papier) changer sans régénérer les classes.
+ * Les noms de classes sont ceux d'avant la phase 5C.1 ; s'y ajoutent line-control, ink-disabled, info, pct-*,
+ * series-*, context, focus et selected.
  */
+import { readFileSync } from 'node:fs';
 
-const token = name => `rgb(var(--sv-${name}) / <alpha-value>)`;
+const brand = JSON.parse(readFileSync('./brand/tokens/build/tessera.tailwind.json', 'utf8'));
+/** Police de repli ajustée aux métriques d'IBM Plex Sans (styles/fonts.css), placée juste après elle. */
+const [sans, ...sansFallbacks] = brand.fontFamily.sans;
 
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -16,40 +24,28 @@ export default {
     './utils/**/*.{ts,tsx}',
     './services/**/*.{ts,tsx}',
     './theme/**/*.{ts,tsx}',
+    './hooks/**/*.{ts,tsx}',
   ],
   theme: {
     extend: {
-      colors: {
-        // Plans : fond de l'application, panneaux, éléments posés sur un panneau
-        canvas: token('canvas'),
-        surface: token('surface'),
-        raised: token('raised'),
-        overlay: token('overlay'),
-        line: { DEFAULT: token('line'), strong: token('line-strong') },
-        // Encre : principal, secondaire, atténué, discret
-        ink: { DEFAULT: token('ink'), 2: token('ink-2'), 3: token('ink-3'), 4: token('ink-4') },
-        // Accent ScoutVision (cyan du logo) et texte posé sur l'accent
-        accent: { DEFAULT: token('accent'), strong: token('accent-strong'), deep: token('accent-deep'), ink: token('accent-ink') },
-        // Sens des valeurs
-        pos: token('pos'),
-        neg: token('neg'),
-        warn: token('warn'),
-      },
+      colors: brand.colors,
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        sans: [sans, 'Tessera Sans Fallback', ...sansFallbacks],
+        serif: brand.fontFamily.serif,
+        mono: brand.fontFamily.mono,
       },
       fontSize: {
         '2xs': ['0.625rem', { lineHeight: '0.875rem' }],
       },
       borderRadius: {
-        // Formes anguleuses (logo) : rayons courts partout
+        // Rayons courts : mêmes valeurs que les jetons dimension.radius (2, 3, 4, 6 px), sous les noms déjà utilisés
         sm: '2px',
         DEFAULT: '3px',
         md: '4px',
         lg: '6px',
         xl: '8px',
       },
+      transitionDuration: brand.transitionDuration,
     },
   },
   plugins: [],

@@ -23,7 +23,7 @@ import { TeamLogo, CompetitionBadge, CountryFlag, PlayerAvatar } from './Media';
 import { Panel, Stat, PercentileRow, PercentileValue, PercentileLegend, LegendItem, EmptyState, Delta, PolarTick, InfoTip, LoadError, SkeletonBlock, IndexBar } from './ui';
 import { groupMetrics } from '../utils/metricCategories';
 import { isSeasonInProgress, MIN_NETWORK_MATCHES, MIN_RAPM_MINUTES, PIPELINE_PERCENTILE_HELP, RATING_HELP, roleIndexHelp } from '../utils/sampleContext';
-import { BRAND, CONTEXT, INK, polarGridProps } from '../theme/charts';
+import { REFERENCE, CONTEXT, INK, polarGridProps } from '../theme/charts';
 import ShotPitch, { ShotLegend } from './ShotPitch';
 import { formatEuro } from '../utils/format';
 import ReliabilitySummary from './ReliabilitySummary';
@@ -585,12 +585,12 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, onBack, allPlayers }) =
                 }} />
                 <PolarRadiusAxis angle={90} domain={[0, 100]} tickCount={5} tick={false} axisLine={false} />
                 <Radar name="Médiane du groupe" dataKey="median" stroke={CONTEXT} strokeDasharray="3 3" strokeWidth={1} fill="none" isAnimationActive={false} />
-                <Radar name={player.Player} dataKey="A" stroke={BRAND} strokeWidth={2} fill={BRAND} fillOpacity={0.14}
+                <Radar name={player.Player} dataKey="A" stroke={REFERENCE} strokeWidth={2} fill={REFERENCE} fillOpacity={0.14}
                   dot={(props: { cx?: number; cy?: number; index?: number }) => {
                     const on = props.index !== undefined && radarData[props.index]?.fullSubject === focusMetric;
-                    return <circle key={`dot-${props.index}`} cx={props.cx} cy={props.cy} r={on ? 4.5 : 2.5} fill={BRAND} stroke={on ? INK.surface : 'none'} strokeWidth={on ? 2 : 0} />;
+                    return <circle key={`dot-${props.index}`} cx={props.cx} cy={props.cy} r={on ? 4.5 : 2.5} fill={REFERENCE} stroke={on ? INK.surface : 'none'} strokeWidth={on ? 2 : 0} />;
                   }}
-                  activeDot={{ r: 4, fill: BRAND, stroke: INK.surface, strokeWidth: 2 }} isAnimationActive={false} />
+                  activeDot={{ r: 4, fill: REFERENCE, stroke: INK.surface, strokeWidth: 2 }} isAnimationActive={false} />
                 <Tooltip
                   cursor={false}
                   content={({ payload }) => {
@@ -611,7 +611,7 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, onBack, allPlayers }) =
           )}
           <div className="flex items-center justify-between gap-3">
             <div className="flex gap-3">
-              <LegendItem color={BRAND} shape="line">{player.Player.split(' ').pop()}</LegendItem>
+              <LegendItem color={REFERENCE} shape="line">{player.Player.split(' ').pop()}</LegendItem>
               <LegendItem color={CONTEXT} shape="line">Médiane du groupe</LegendItem>
             </div>
             <span className="text-2xs text-ink-3" title="Moyenne des percentiles des métriques du radar">
@@ -637,7 +637,7 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, onBack, allPlayers }) =
             metrics={chartData.map(d => ({ key: d.fullSubject, label: d.subject, value: typeof d.rawValue === 'number' ? d.rawValue : undefined }))} />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3 mt-3 pt-3 border-t border-line">
-            {[{ title: 'Forces', icon: <TrendingUp className="w-3 h-3 text-accent" />, items: strengths, none: 'Aucune métrique au 70e percentile ou plus.' },
+            {[{ title: 'Forces', icon: <TrendingUp className="w-3 h-3 text-pos" />, items: strengths, none: 'Aucune métrique au 70e percentile ou plus.' },
               { title: 'Faiblesses', icon: <TrendingDown className="w-3 h-3 text-neg" />, items: weaknesses, none: 'Aucune métrique au 30e percentile ou moins.' }].map(block => (
               <div key={block.title}>
                 <div className="sv-label flex items-center gap-1.5 mb-1.5">

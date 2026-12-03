@@ -142,7 +142,7 @@ const ElevatorTab: React.FC<{ lab: LabExperiments; images: Map<string, string> }
                   <td className="py-2 pr-2 text-xs text-ink-3 tabular-nums">{i + 1}</td>
                   <td className="py-2 pr-3">
                     <div className="flex items-center gap-2.5 min-w-[12rem]">
-                      <div className="relative overflow-hidden w-8 h-8 rounded-full bg-overlay flex items-center justify-center text-2xs font-bold text-ink-3 shrink-0">
+                      <div className="relative overflow-hidden w-8 h-8 rounded-full bg-overlay flex items-center justify-center text-2xs font-bold text-ink-2 shrink-0">
                         {r.Player.substring(0, 2).toUpperCase()}
                         <PhotoOverlay src={images.get(r['Player ID'])} alt={r.Player} />
                       </div>

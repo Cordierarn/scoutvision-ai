@@ -6,6 +6,7 @@
 
 import React from 'react';
 import { AlertCircle, Info, RotateCw } from 'lucide-react';
+import { INK, SELECTION } from '../../theme/charts';
 import { PERCENTILE_TIERS, percentileTier } from '../../theme/percentile';
 
 // ============================================
@@ -25,7 +26,7 @@ export const PageHeader: React.FC<{
 }> = ({ title, description, icon: Icon, actions, meta, className = '' }) => (
   <div className={`flex flex-wrap items-end justify-between gap-x-6 gap-y-3 ${className}`}>
     <div className="min-w-0">
-      <h1 className="flex items-center gap-2 text-lg font-semibold text-ink tracking-tight">
+      <h1 className="flex items-center gap-2 font-serif text-[22px] leading-7 font-medium text-ink tracking-[-0.01em]">
         {Icon && <Icon className="w-[18px] h-[18px] text-accent" aria-hidden />}
         {title}
       </h1>
@@ -79,13 +80,13 @@ export const Stat: React.FC<{
   label: React.ReactNode;
   value: React.ReactNode;
   sub?: React.ReactNode;
-  tone?: 'default' | 'accent' | 'pos' | 'warn' | 'neg';
+  tone?: 'default' | 'reference' | 'pos' | 'warn' | 'neg';   // reference : couleur de la série de référence des graphiques
   title?: string;
   help?: string;             // aide détaillée : icône (i) à côté du libellé
   wrapSub?: boolean;         // précision sur deux lignes au lieu d'être tronquée
   className?: string;
 }> = ({ label, value, sub, tone = 'default', title, help, wrapSub = false, className = '' }) => {
-  const color = tone === 'accent' ? 'text-accent' : tone === 'pos' ? 'text-pos' : tone === 'warn' ? 'text-warn' : tone === 'neg' ? 'text-neg' : 'text-ink';
+  const color = tone === 'reference' ? 'text-series-1' : tone === 'pos' ? 'text-pos' : tone === 'warn' ? 'text-warn' : tone === 'neg' ? 'text-neg' : 'text-ink';
   return (
     <div className={`min-w-0 ${className}`} title={title}>
       {/* Sous 1280 px les tuiles sont étroites : libellé et précision passent à la ligne entre les mots au lieu d'être coupés.
@@ -202,14 +203,14 @@ export const PercentileBar: React.FC<{ value: number; className?: string; height
 };
 
 /**
- * Barre d'un indice 0-100 (indice du rôle) : remplissage neutre, sans paliers ni repère de médiane,
+ * Barre d'un indice 0-100 (indice du rôle) : couleur de la série de référence, sans paliers ni repère de médiane,
  * pour ne pas le lire comme un percentile
  */
 export const IndexBar: React.FC<{ value: number; className?: string }> = ({ value, className = '' }) => {
   const v = Math.max(0, Math.min(100, value));
   return (
     <div className={`relative h-1.5 bg-raised rounded-sm overflow-hidden ${className}`} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v)} aria-label={`Indice ${Math.round(v)} sur 100`}>
-      <div className="absolute inset-y-0 left-0 rounded-sm bg-accent/60" style={{ width: `${Math.max(v, 1.5)}%` }} />
+      <div className="absolute inset-y-0 left-0 rounded-sm bg-series-1/70" style={{ width: `${Math.max(v, 1.5)}%` }} />
     </div>
   );
 };
@@ -247,7 +248,7 @@ export const PercentileRow: React.FC<{
   className?: string;
 } & Pick<React.HTMLAttributes<HTMLDivElement>, 'onMouseEnter' | 'onMouseLeave' | 'onFocus' | 'onBlur' | 'tabIndex'>> = ({ label, value, percentile, title, active = false, className = '', ...events }) => (
   <div className={`grid grid-cols-[minmax(0,1fr)_3rem_2.75rem] sm:grid-cols-[minmax(0,1fr)_3.5rem_minmax(4rem,7rem)_2.75rem] items-center gap-2 sm:gap-2.5 h-6 text-xs rounded-sm ${active ? 'bg-raised' : ''} ${className}`} title={title} {...events}>
-    <span className={`truncate ${active ? 'text-accent' : 'text-ink-2'}`}>{label}</span>
+    <span className={`truncate ${active ? 'text-accent-strong' : 'text-ink-2'}`}>{label}</span>
     <span className="text-right text-ink-3 num">{value}</span>
     {percentile === undefined
       ? <div className="hidden sm:block h-1.5 bg-raised rounded-sm" aria-hidden />
@@ -318,7 +319,7 @@ export const PolarTick: React.FC<{
   const anchor = Math.abs(x - cx) < 4 ? 'middle' : x > cx ? 'start' : 'end';
   const dy = y < cy - 4 ? -(shown.length - 1) * 11 : y > cy + 4 ? 4 : -((shown.length - 1) * 11) / 2;
   return (
-    <text x={x} y={y + dy} textAnchor={anchor} fill={active ? '#00E5FF' : '#C4CDD8'} fontSize={10} fontWeight={active ? 600 : 500}
+    <text x={x} y={y + dy} textAnchor={anchor} fill={active ? SELECTION : INK.secondary} fontSize={10} fontWeight={active ? 600 : 500}
       onMouseEnter={onHover ? () => onHover(String(payload?.value ?? '')) : undefined}
       onMouseLeave={onHover ? () => onHover(null) : undefined}
       style={onHover ? { cursor: 'default' } : undefined}>

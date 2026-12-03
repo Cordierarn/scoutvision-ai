@@ -9,7 +9,7 @@ import { CartesianGrid, ReferenceLine, Scatter, ScatterChart, Tooltip, XAxis, YA
 import { Candidate, displayIndex } from '../../utils/recruitment';
 import { formatEuro } from '../../utils/format';
 import { useElementWidth } from '../Pitch';
-import { BRAND, CONTEXT, INK } from '../../theme/charts';
+import { REFERENCE, CONTEXT, INK } from '../../theme/charts';
 import { candidateKey } from './CandidateTable';
 
 const HEIGHT = 300;
@@ -59,7 +59,7 @@ const ValueScatter: React.FC<{
   return (
     <figure className="m-0">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-2xs text-ink-3 mb-2">
-        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: BRAND }} aria-hidden /> Efficient valeur-performance</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: REFERENCE }} aria-hidden /> Efficient valeur-performance</span>
         <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: CONTEXT }} aria-hidden /> Autres candidats</span>
         {baseline !== undefined && (
           <span className="inline-flex items-center gap-1.5"><span className="w-4 border-t border-dashed border-ink-3" aria-hidden /> {baselineName ?? 'Titulaire'}, projeté</span>
@@ -87,8 +87,8 @@ const ValueScatter: React.FC<{
               );
             }} />
             <Scatter data={others} fill={CONTEXT} isAnimationActive={false} onClick={pick} shape={(props: unknown) => <Dot {...(props as DotProps)} color={CONTEXT} />} />
-            <Scatter data={frontier} fill={BRAND} line={{ stroke: BRAND, strokeWidth: 2 }} lineType="joint" isAnimationActive={false} onClick={pick}
-              shape={(props: unknown) => <Dot {...(props as DotProps)} color={BRAND} />} />
+            <Scatter data={frontier} fill={REFERENCE} line={{ stroke: REFERENCE, strokeWidth: 2 }} lineType="joint" isAnimationActive={false} onClick={pick}
+              shape={(props: unknown) => <Dot {...(props as DotProps)} color={REFERENCE} />} />
           </ScatterChart>
         )}
       </div>

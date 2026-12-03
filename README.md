@@ -267,8 +267,9 @@ See [AI reports](docs/ai-reports.md).
 
 ## Design system
 
-ScoutVision uses a compact dark analyst interface with a shared design system for tables,
-percentiles and charts. See [design system](docs/design-system.md).
+A compact analyst interface (dark by default, light on request) built on the Tessera brand tokens: one
+canonical token file in `brand/`, generated CSS variables and Tailwind names, self-hosted fonts, and a shared
+design system for tables, percentiles and charts. See [design system](docs/design-system.md).
 
 ## Tests
 

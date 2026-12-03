@@ -2,7 +2,7 @@
 # Généré par brand/scripts/build.ts depuis tokens/tessera.tokens.json. Ne pas modifier à la main.
 version: alpha
 name: Tessera
-description: "Football intelligence. Evidence, assembled. Generated from brand/tokens/tessera.tokens.json; not active in the application before phase 5C."
+description: "Football intelligence. Evidence, assembled. Generated from brand/tokens/tessera.tokens.json; colours, type and themes are loaded by the application since phase 5C.1."
 colors:
   primary: "#C58A64"
   primary-on-light: "#9A5730"
@@ -334,9 +334,11 @@ components:
 
 # Tessera — DESIGN.md
 
-> **Status: reference only.** This file describes the Tessera identity approved in phase 5B. It is not loaded by the
-> application, and nothing here is active in production before phase 5C (product redesign). The YAML front matter is
-> generated from `brand/tokens/tessera.tokens.json` by `npm run brand:build`; edit the tokens, never the front matter.
+> **Status: reference, partly active.** This file describes the Tessera identity approved in phase 5B. Since phase
+> 5C.1 the application loads the generated tokens (colours, type, themes, chart mappings; see
+> [`docs/design-system.md`](../docs/design-system.md)); logo placement, navigation and page layouts follow in later
+> phases, so the layout rules below are not all applied yet. The YAML front matter is generated from
+> `brand/tokens/tessera.tokens.json` by `npm run brand:build`; edit the tokens, never the front matter.
 
 Rule levels: **MUST** (mandatory; a deviation is a defect), **MUST NOT** (forbidden in every context),
 **SHOULD** (recommended; deviate only with a stated reason), **MAY** (context-dependent exception, allowed where described).
@@ -410,7 +412,7 @@ tabular figures), statistics (`stat-xl`, `stat-m`), labels, footnotes, PDF sizes
 - **SHOULD** step display sizes down below 768 px (64 → 40, 48 → 34, 32 → 26); body sizes do not change.
 - **MUST NOT** set statistics in Newsreader or in the mono face.
 - Fallbacks: Newsreader → Georgia, Times New Roman, serif; IBM Plex Sans → Segoe UI, Helvetica Neue, Arial, sans-serif; IBM Plex Mono → SFMono-Regular, Menlo, Consolas, monospace.
-- Hosting: in 5C, self-host WOFF2 from the unmodified upstream releases. A Plex subset **MUST NOT** keep the name "Plex".
+- Hosting: self-hosted WOFF2 in `styles/fonts/` (built by `brand/scripts/fonts.py`, hashes in `fonts.lock.json`), never a third-party font host. IBM Plex files are IBM's own split files, copied unmodified; a Plex subset made here **MUST NOT** keep the name "Plex".
 
 ## Layout & Spacing
 

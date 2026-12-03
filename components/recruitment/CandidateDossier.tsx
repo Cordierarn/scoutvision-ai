@@ -16,7 +16,7 @@ import { Candidate, CandidateView, RoleForecast, displayIndex, leagueLevel, CONT
 import { metricLabel, positionName } from '../../utils/labels';
 import { PlayerAvatar, TeamLine } from '../Media';
 import { Delta, InfoTip, Stat } from '../ui';
-import { BRAND, CONTEXT, DIVERGING } from '../../theme/charts';
+import { REFERENCE, CONTEXT, DIVERGING } from '../../theme/charts';
 import {
   CANDIDATE_FLAGS, COMPLEMENT_TIP, EFFICIENT_TIP, FlagChip, GAIN_TIP, INTEGER, SCOUTVISION_ESTIMATE_TIP, UncertaintyNote, decimal, formatEuros,
   formatMonth, signedDecimal,
@@ -77,7 +77,7 @@ const Cascade: React.FC<{ view: CandidateView; noContext: boolean }> = ({ view, 
         );
       })}
       <Row label="Projeté chez nous" strong value={<span className="text-ink font-semibold">{decimal(cascade.next)}</span>}>
-        <div className="absolute inset-y-0 left-0 rounded-sm" style={{ width: `${cascade.next}%`, backgroundColor: BRAND }} />
+        <div className="absolute inset-y-0 left-0 rounded-sm" style={{ width: `${cascade.next}%`, backgroundColor: REFERENCE }} />
       </Row>
       <p className="text-2xs text-ink-4 mt-1.5 num" aria-label="Somme de la cascade">
         {decimal(cascade.now)}{cascade.steps.map(st => ` ${signedDecimal(st.shown)}`).join('')} = {decimal(cascade.next)} → indice {cascade.rounded}
@@ -96,7 +96,7 @@ const Dumbbells: React.FC<{ candidate: Candidate; preset: RolePreset; incumbent?
   return (
     <div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-2xs text-ink-3 mb-2">
-        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: BRAND }} aria-hidden /> {candidate.player.Player}, chez nous</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: REFERENCE }} aria-hidden /> {candidate.player.Player}, chez nous</span>
         {incumbent && <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: CONTEXT }} aria-hidden /> {incumbentName}, titulaire</span>}
       </div>
       <ul className="space-y-1.5">
@@ -110,7 +110,7 @@ const Dumbbells: React.FC<{ candidate: Candidate; preset: RolePreset; incumbent?
                 <div className="absolute top-1/2 inset-x-0 h-px bg-line-strong" /><div className="absolute top-0 bottom-0 left-1/2 w-px bg-line-strong" />
                 {c !== undefined && i !== undefined && <div className="absolute top-1/2 h-px bg-ink-4" style={{ left: `${Math.min(c, i)}%`, width: `${Math.abs(c - i)}%` }} />}
                 {i !== undefined && <span className="absolute top-1/2 w-2.5 h-2.5 -ml-[5px] -mt-[5px] rounded-full ring-2 ring-surface" style={{ left: `${i}%`, backgroundColor: CONTEXT }} />}
-                {c !== undefined && <span className="absolute top-1/2 w-2.5 h-2.5 -ml-[5px] -mt-[5px] rounded-full ring-2 ring-surface" style={{ left: `${c}%`, backgroundColor: BRAND }} />}
+                {c !== undefined && <span className="absolute top-1/2 w-2.5 h-2.5 -ml-[5px] -mt-[5px] rounded-full ring-2 ring-surface" style={{ left: `${c}%`, backgroundColor: REFERENCE }} />}
               </div>
               <span className="text-right text-ink-3 num">{c === undefined ? '–' : Math.round(c)}{incumbent && <> / {i === undefined ? '–' : Math.round(i)}</>}</span>
             </li>
@@ -198,7 +198,7 @@ const CandidateDossier: React.FC<CandidateDossierProps> = ({
       <Section letter="B" title="Projection sportive" help="Indice du rôle projeté la saison prochaine chez nous (projection centrale), comparé au titulaire projeté dans le même rôle sans changer de club.">
         <div className="grid grid-cols-2 gap-3">
           <Stat label="Actuel" value={displayIndex(sport.now)} sub="indice du rôle" wrapSub />
-          <Stat label="Projection centrale" value={displayIndex(sport.next)} tone="accent" sub="chez nous" wrapSub />
+          <Stat label="Projection centrale" value={displayIndex(sport.next)} tone="reference" sub="chez nous" wrapSub />
           <Stat label="Titulaire projeté" value={sport.incumbentNext !== undefined ? displayIndex(sport.incumbentNext) : '–'}
             sub={incumbentPlayer && sport.incumbentNext !== undefined ? incumbentPlayer.Player : 'pas de référence'} wrapSub />
           <Stat label={<span className="inline-flex items-center gap-1">Gain central <InfoTip text={GAIN_TIP} align="end" /></span>}
