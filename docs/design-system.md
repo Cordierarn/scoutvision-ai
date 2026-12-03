@@ -4,6 +4,11 @@ ScoutVision uses a compact dark analyst interface built from the logo: backgroun
 ink `#F8FAFC`, accent cyan `#00E5FF`, short angular radii. Tables, percentiles and charts share
 one set of tokens and primitives.
 
+> **Next identity (not active).** The Tessera identity approved in phase 5B lives in [`brand/`](../brand/README.md):
+> canonical DTCG tokens, [`brand/DESIGN.md`](../brand/DESIGN.md) and a planned mapping onto the Tailwind names below
+> (`brand/tokens/build/tessera.tailwind.json`). This document describes the interface as it runs today; it changes
+> when phase 5C applies the new identity.
+
 ## Where things live
 
 | Where | What |

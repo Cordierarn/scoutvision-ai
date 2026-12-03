@@ -31,7 +31,7 @@ PitchAPI. Vue d'ensemble : [README](README.md). État des chantiers et décision
 - **Langue.** Interface, commits, PR et docs de travail en français ; nombres au format `fr-FR`.
   Docs de travail = `docs/roadmap.md`, `docs/betting-lab.md`, `CLAUDE.md`, les skills de `.claude/`. Le README et
   les docs de méthodologie (`docs/methodology.md`, `tactical-roles.md`, `recruitment-model.md`, `forecast-research.md`,
-  `ai-reports.md`, `deployment.md`, `data-*.md`, `design-system.md`, `laboratory.md`, `player-value-index.md`) restent en anglais. On ne traduit
+  `ai-reports.md`, `deployment.md`, `data-*.md`, `design-system.md`, `laboratory.md`, `player-value-index.md`, les docs de `brand/`) restent en anglais. On ne traduit
   pas un document existant d'une langue vers l'autre.
 
 ## Méthode de travail (une page ou un module)
@@ -61,6 +61,7 @@ explicitement demandée. Liste à jour : [`.claude/skills/frontend-quality/SKILL
 | `server/billing/` | Facturation Stripe en mode essai seulement (souscription, portail, webhooks vérifiés, état relu chez Stripe, règle des statuts `policy.ts`), derrière `TESSERA_BILLING` (désactivée par défaut) ; seul `stripeGateway.ts` importe le SDK ; [docs/billing.md](docs/billing.md) |
 | `scripts/` | Pipeline Python : `prepare_data.py`, `models.py`, `lab.py`, `backtest/` (prévisions), `betting/` (Labo paris), `tpvi.py` + `plus_minus.py` + `prepare_tpvi.py` (indice de valeur sportive, réservé au propriétaire, sans donnée Transfermarkt ni WhoScored ; [docs/player-value-index.md](docs/player-value-index.md)), `tpvi_hybrid.py` + `prepare_tpvi_hybrid.py` (étude de l'hybride indice + note du fournisseur : rapport de recherche seulement, l'indice v1.0 n'y est jamais modifié), `tests/` (unittest) |
 | `docs/` | Méthodologie, modèles, déploiement, Labo paris |
+| `brand/` | Identité Tessera (phase 5B), isolée et inactive jusqu'à la phase 5C : jetons DTCG canoniques (`tokens/tessera.tokens.json`), `DESIGN.md`, logos, livre de marque, modèles ; fichiers dérivés générés par `npm run brand:build`, jamais modifiés à la main ; [brand/README.md](brand/README.md) |
 | `.github/workflows/` | Données (lundi et vendredi), cotes de recherche, cycle quotidien du Labo paris, `ci.yml` (audit npm de production, types, Vitest, build et unittest à chaque PR) ; `.github/dependabot.yml` : mises à jour npm et Actions groupées |
 
 ## Commandes
@@ -73,6 +74,7 @@ npm test                   # Vitest
 npm run test:data          # Python (unittest)
 npm run data:tpvi          # indice de valeur sportive : public/data/lab/tpvi (après les données ; archives PitchAPI en cache)
 npm run research:tpvi-hybrid   # étude de l'hybride indice + note du fournisseur : public/data/lab/tpvi-hybrid/research.json (à la demande, environ quatre minutes)
+npm run brand:build        # identité Tessera : régénère brand/ depuis les jetons (-- --check en contrôle)
 npm run build              # client + serveur SSR ; supprimer dist/ et dist-server/ ensuite
 npm run verify:entitlements -- https://<instance> --expect <off|free|pro|owner>   # contrôle d'une instance avec un compte (identifiants sur l'entrée standard)
 npm run db:migrate         # migrations sur DATABASE_URL (base locale ou de test, jamais la production à la main)
