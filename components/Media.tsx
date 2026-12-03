@@ -82,13 +82,16 @@ export const TeamLogo: React.FC<{
 export const CountryFlag: React.FC<{
   code?: string;
   className?: string;
-}> = ({ code, className = 'w-5 h-3.5' }) => {
+  /** Repli quand le drapeau ne charge pas : classes du code pays, ou `null` si un texte voisin le donne déjà */
+  fallbackClassName?: string | null;
+}> = ({ code, className = 'w-5 h-3.5', fallbackClassName = 'h-3 px-0.5 text-[8px]' }) => {
   const [failed, setFailed] = useState(false);
   const url = getFlagUrl(code);
   if (!url) return null;
   // Drapeau indisponible : le code pays reste lisible (distingue Serie A italienne et brésilienne)
   if (failed) {
-    return <span title={code} className="inline-flex items-center h-3 px-0.5 rounded-sm border border-line-strong text-[8px] leading-none font-semibold text-ink shrink-0">{code}</span>;
+    if (fallbackClassName === null) return null;
+    return <span title={code} className={`inline-flex items-center ${fallbackClassName} rounded-sm border border-line-strong leading-none font-semibold text-ink shrink-0`}>{code}</span>;
   }
   return (
     <img
@@ -115,7 +118,8 @@ export const CompetitionBadge: React.FC<{
   competition?: string;
   showName?: boolean;
   className?: string;
-}> = ({ competition, showName = true, className = '' }) => {
+  flagFallbackClassName?: string | null;
+}> = ({ competition, showName = true, className = '', flagFallbackClassName }) => {
   if (!competition) return null;
   const info = dataLoader.getCompetition(competition);
   const name = info?.name ?? competition;
@@ -124,7 +128,7 @@ export const CompetitionBadge: React.FC<{
     <span className={`inline-flex items-center gap-1.5 min-w-0 ${className}`} title={name}>
       {isCup
         ? <Trophy className={`w-3.5 h-3.5 shrink-0 ${CUP_COLORS[competition] ?? 'text-ink-2'}`} />
-        : <CountryFlag code={info?.country} className="w-4 h-3 shrink-0" />}
+        : <CountryFlag code={info?.country} className="w-4 h-3 shrink-0" fallbackClassName={flagFallbackClassName} />}
       {showName && <span className="truncate">{name}</span>}
     </span>
   );
