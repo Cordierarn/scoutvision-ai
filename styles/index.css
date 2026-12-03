@@ -154,6 +154,9 @@
   /* Infobulle (graphiques, survol) */
   .sv-tooltip { @apply bg-overlay border border-line-strong rounded-md px-2.5 py-1.5 text-xs text-ink-2; box-shadow: var(--ts-shadow-overlay); }
 
+  /* Touche de clavier (raccourcis affichés : palette de commandes) */
+  .sv-kbd { @apply inline-flex items-center justify-center min-w-[20px] h-5 px-1 rounded-sm border border-line-strong bg-raised text-xs font-medium leading-none text-ink-2; }
+
   /* Menu déroulant (résultats de recherche) */
   .sv-menu { @apply bg-overlay border border-line-strong rounded-md overflow-hidden; box-shadow: var(--ts-shadow-overlay); }
   .sv-menu-item { @apply w-full text-left px-3 py-1.5 text-sm text-ink-2 hover:bg-line-strong/50 hover:text-ink transition-colors; }
@@ -239,4 +242,9 @@
 .sv-drawer[open]::backdrop { animation: sv-fade-in var(--ts-duration-base) ease-out both; }
 .sv-sheet[open] { animation: sv-sheet-in var(--ts-duration-base) ease-out both; }
 .sv-sheet[open]::backdrop { animation: sv-fade-in var(--ts-duration-base) ease-out both; }
+.sv-palette[open] { animation: sv-palette-in var(--ts-duration-fast) ease-out both; box-shadow: var(--ts-shadow-overlay); }
+.sv-palette[open]::backdrop { animation: sv-fade-in var(--ts-duration-fast) ease-out both; }
+@keyframes sv-palette-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+/* Boîte de dialogue modale ouverte (tiroir, palette, feuille de filtres) : la page derrière ne défile pas */
+html:has(dialog:modal) { overflow: hidden; }
 @keyframes sv-sheet-in { from { transform: translateY(100%); } to { transform: none; } }

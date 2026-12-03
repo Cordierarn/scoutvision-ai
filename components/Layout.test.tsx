@@ -10,7 +10,8 @@ const render = (role: Role) => renderToStaticMarkup(
     <Layout onNavigate={() => {}} currentView="TEAM_ANALYSIS" hasData><div /></Layout>
   </AuthContext.Provider>,
 );
-const navTitles = (html: string) => [...html.matchAll(/<button[^>]*title="([^"]+)"/g)].map(m => m[1].replace(/&#x27;/g, '\''));
+// Libellés des entrées de navigation, dans l'ordre (le nom accessible vient du libellé, plus d'infobulle native)
+const navTitles = (html: string) => [...html.matchAll(/<span class="[^"]*" data-nav-label="">([^<]+)<\/span>/g)].map(m => m[1].replace(/&#x27;/g, '\''));
 
 describe('Layout : entrées de navigation selon le rôle', () => {
   it.each(['pro', 'member'] as const)('compte %s : ni Pronostics ni Laboratoire, toutes les autres entrées', role => {
@@ -39,6 +40,7 @@ describe('Layout : entrées de navigation selon le rôle', () => {
 import { afterEach, vi } from 'vitest';
 import { NavDrawer } from './shell/NavDrawer';
 import { accountStatus, ShellNav } from './shell/ShellNav';
+import { AccountMenu } from './shell/AccountMenu';
 import { visibleGroups } from './shell/navigation';
 import { SIDEBAR_KEY } from './shell/shellState';
 import { setStorageNamespace } from '../services/userStorage';
@@ -46,7 +48,8 @@ import type { SessionState } from '../services/authService';
 import type { ClientEntitlements } from '../services/entitlements';
 
 const entitlements = (plan: 'free' | 'pro'): ClientEntitlements => ({
-  plan, label: plan === 'pro' ? 'Pro' : 'Free', features: {}, data: { seasons: null, competitions: null }, quotas: null,
+  // Pro : Recrutement compris (comme le catalogue) ; Free : aucune fonction, Recrutement verrouillé
+  plan, label: plan === 'pro' ? 'Pro' : 'Free', features: plan === 'pro' ? { 'recruitment.use': true } : {}, data: { seasons: null, competitions: null }, quotas: null,
   upgrade: plan === 'pro' ? { eligible: false, plan: null, label: null } : { eligible: true, plan: 'pro', label: 'Pro' }, pending: [],
 });
 const session = (over: Partial<SessionState> = {}): SessionState => ({ user: 'camille', open: false, role: 'member', provider: 'supabase', storageNamespace: 's-fictif', entitlements: entitlements('free'), ...over });
@@ -79,20 +82,20 @@ describe('Coque : marque et repères', () => {
   it('une seule entrée porte aria-current="page" dans la navigation, et c\'est la vue affichée', () => {
     const nav = tag(html, /<nav[^>]*aria-label="Navigation principale"[\s\S]*?<\/nav>/);
     expect(count(nav, 'aria-current="page"')).toBe(1);
-    expect(nav).toMatch(/<button[^>]*title="Analyse d&#x27;équipe"[^>]*aria-current="page"/);
+    expect(nav).toMatch(/<button[^>]*data-view="TEAM_ANALYSIS"[^>]*aria-current="page"/);
   });
 
   it('fiche joueur : Base joueurs reste l\'entrée active, le fil d\'Ariane propose le retour', () => {
     const detail = renderShell({}, 'PLAYER_DETAIL');
     const nav = tag(detail, /<nav[^>]*aria-label="Navigation principale"[\s\S]*?<\/nav>/);
-    expect(nav).toMatch(/<button[^>]*title="Base joueurs"[^>]*aria-current="page"/);
+    expect(nav).toMatch(/<button[^>]*data-view="DASHBOARD"[^>]*aria-current="page"/);
     const crumbs = tag(detail, /<nav[^>]*aria-label="Fil d&#x27;Ariane"[\s\S]*?<\/nav>/);
     expect(crumbs).toMatch(/<button type="button"[^>]*>Base joueurs<\/button>/);
     expect(crumbs).toMatch(/aria-current="page">Fiche joueur</);
   });
 
   it('chaque groupe est nommé par son intitulé', () => {
-    for (const id of ['nav-joueurs', 'nav-equipes', 'nav-rapports']) {
+    for (const id of ['nav-analyse', 'nav-equipes', 'nav-scouting']) {
       expect(html).toContain(`role="group" aria-labelledby="${id}"`);
       expect(html).toContain(`id="${id}"`);
     }
@@ -117,7 +120,7 @@ describe('Coque : barre latérale développée, réduite, responsive', () => {
     expect(aside).toContain('data-collapsed="false"');
     expect(aside).toMatch(/class="hidden md:flex [^"]*\bw-16 lg:w-60"/);
     expect(aside).toContain('overflow-y-auto');
-    expect(renderShell()).toMatch(/<button[^>]*aria-expanded="true"[^>]*aria-controls="tessera-sidebar"[^>]*title="Réduire la navigation"/);
+    expect(renderShell()).toMatch(/<button[^>]*aria-expanded="true"[^>]*aria-controls="tessera-sidebar"[^>]*data-shell="collapse"[\s\S]*?<span class="truncate">Réduire la navigation<\/span>/);
   });
 
   it('réduite (préférence du compte) : rail à toutes les largeurs, libellés gardés pour les lecteurs d\'écran', () => {
@@ -128,8 +131,8 @@ describe('Coque : barre latérale développée, réduite, responsive', () => {
     const aside = tag(html, /<aside[^>]*>/);
     expect(aside).toContain('data-collapsed="true"');
     expect(aside).not.toContain('lg:w-60');
-    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*aria-controls="tessera-sidebar"[^>]*title="Développer la navigation"/);
-    expect(html).toContain('<span class="sr-only">Base joueurs</span>');
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*aria-controls="tessera-sidebar"[^>]*data-shell="collapse"[\s\S]*?<span class="sr-only">Développer la navigation<\/span>/);
+    expect(html).toContain('<span class="sr-only" data-nav-label="">Base joueurs</span>');
     expect(html).toContain('data-logo="symbol"');
   });
 
@@ -166,8 +169,8 @@ describe('Tiroir de navigation ouvert', () => {
     expect(drawer).toContain('aria-label="Menu de navigation"');
     expect(drawer).toContain('aria-label="Fermer le menu"');
     expect(drawer).toContain('aria-label="Navigation principale"');
-    expect(drawer).toContain('<span class="truncate">Chasseur de pépites</span>');
-    expect(drawer).toMatch(/<button[^>]*title="Liste de suivi"[^>]*aria-current="page"[^>]*class="[^"]*\bh-11\b/);
+    expect(drawer).toContain('<span class="truncate" data-nav-label="">Chasseur de pépites</span>');
+    expect(drawer).toMatch(/<button[^>]*data-view="WATCHLIST"[^>]*aria-current="page"[^>]*class="[^"]*\bh-11\b/);
     expect(drawer).not.toContain('sr-only">Chasseur');
   });
 
@@ -198,23 +201,44 @@ describe('Coque : compte, offre et déconnexion', () => {
     expect(accountStatus({ role: 'pro', entitlements: null })).toBeNull();
   });
 
-  it.each([['free', 'Free'], ['pro', 'Pro']] as const)('compte client actif, offre %s : lien vers le compte, offre dans l\'en-tête, mêmes entrées', (plan, label) => {
+  it.each([['free', 'Free'], ['pro', 'Pro']] as const)('compte client actif, offre %s : menu du compte, offre dans l\'en-tête, mêmes entrées', (plan, label) => {
     const html = renderShell({ entitlements: entitlements(plan) });
-    expect(html).toMatch(new RegExp(`<a href="/compte" title="Mon compte · Offre ${label}"`));
+    const account = tag(html, /<div class="relative" data-shell="account">[\s\S]*?<\/button>/);
+    expect(account).toMatch(/aria-haspopup="menu" aria-expanded="false"/);
+    expect(account).toContain('<span class="sr-only">Compte : </span>');
+    expect(account).toContain(`>Offre ${label}<`);
     expect(html).toMatch(new RegExp(`<a href="/compte"[^>]*data-shell="plan">Offre ${label}</a>`));
     expect(html).toContain('>Camille<');
     expect(html).not.toMatch(/Pronostics|Laboratoire|Labo paris|Modèles/);
     for (const t of ['Base joueurs', 'Chasseur de pépites', 'Comparaison', 'Joueurs similaires', 'Liste de suivi', 'Analyse d\'équipe', 'Recrutement', 'Rapports de scouting']) expect(navTitles(html)).toContain(t);
   });
 
-  it('offres Free et Pro : la coque ne diffère que par le libellé de l\'offre', () => {
+  it('offres Free et Pro : la coque ne diffère que par le libellé de l\'offre et le verrou de Recrutement', () => {
     const free = renderShell({ entitlements: entitlements('free') }), pro = renderShell({ entitlements: entitlements('pro') });
-    expect(free.replace(/Offre Free/g, 'Offre X')).toBe(pro.replace(/Offre Pro/g, 'Offre X'));
+    const unlocked = free
+      .replace(/<svg[^>]*data-shell="lock(-rail)?"[^>]*>[\s\S]*?<\/svg>/g, '')
+      .replace('<span class="sr-only">, offre Pro</span>', '');
+    expect(unlocked.replace(/Offre Free/g, 'Offre X')).toBe(pro.replace(/Offre Pro/g, 'Offre X'));
+  });
+
+  it('Free : Recrutement reste dans la navigation, marqué verrouillé (icône et texte pour les lecteurs d\'écran) ; Pro : aucun verrou', () => {
+    const free = renderShell({ entitlements: entitlements('free') });
+    const entry = tag(free, /<button[^>]*data-view="RECRUITMENT"[\s\S]*?<\/button>/);
+    expect(entry).toContain('data-nav-label="">Recrutement</span>');
+    expect(entry).toContain('<span class="sr-only">, offre Pro</span>');
+    expect(entry).toMatch(/data-shell="lock"/);
+    expect(count(free, 'data-shell="lock"')).toBe(1);
+    const pro = renderShell({ entitlements: entitlements('pro') });
+    expect(pro).not.toMatch(/data-shell="lock/);
+    // Propriétaire ou offres non appliquées (aucun droit remis) : rien n'est verrouillé, comme dans App.tsx
+    expect(renderShell({ role: 'owner', entitlements: null })).not.toMatch(/data-shell="lock/);
+    expect(renderShell({ provider: 'legacy', role: 'pro', entitlements: null })).not.toMatch(/data-shell="lock/);
   });
 
   it('propriétaire (compte Supabase) : mention Propriétaire, aucune offre affichée, entrées réservées présentes', () => {
     const html = renderShell({ role: 'owner', entitlements: entitlements('pro') });
-    expect(html).toContain('title="Mon compte · Propriétaire"');
+    expect(tag(html, /<div class="relative" data-shell="account">[\s\S]*?<\/button>/)).toContain('>Propriétaire<');
+    expect(html).toContain('data-shell="owner-tag">Propriétaire</span>');
     expect(html).not.toContain('data-shell="plan"');
     expect(html).not.toContain('Offre Pro');
     expect(navTitles(html)).toContain('Pronostics');
@@ -225,7 +249,9 @@ describe('Coque : compte, offre et déconnexion', () => {
     const html = renderShell({ provider: 'legacy', role: 'pro', entitlements: null });
     expect(html).not.toContain('href="/compte"');
     expect(html).toContain('>Camille<');
-    expect(navTitles(html)).toContain('Se déconnecter');
+    const menu = renderToStaticMarkup(<AccountMenu auth={session({ provider: 'legacy', role: 'pro', entitlements: null })} labels="visible" defaultOpen />);
+    expect(menu).not.toContain('href="/compte"');
+    expect(menu).toMatch(/<button role="menuitem" tabindex="-1" type="button"[^>]*>[\s\S]*?Se déconnecter<\/button>/);
   });
 
   it('un rôle ou une offre ne se déduit jamais d\'un libellé : un membre dont l\'offre s\'appelle « Propriétaire » reste sans entrée réservée', () => {
@@ -234,11 +260,10 @@ describe('Coque : compte, offre et déconnexion', () => {
     expect(html).toContain('Offre Propriétaire');
   });
 
-  it('déconnexion : un bouton nommé, dans le bloc du compte', () => {
-    const html = renderShell();
-    const account = tag(html, /<div[^>]*data-shell="account"[\s\S]*?<\/aside>/);
-    expect(account).toMatch(/<button type="button" title="Se déconnecter"/);
-    expect(account).toMatch(/<span class="[^"]*">Se déconnecter<\/span>/);
+  it('déconnexion : une entrée nommée du menu du compte', () => {
+    const menu = renderToStaticMarkup(<AccountMenu auth={session()} labels="visible" defaultOpen />);
+    expect(menu).toMatch(/<div id="[^"]+-menu" role="menu" aria-labelledby="[^"]+-bouton"/);
+    expect(menu).toMatch(/<button role="menuitem" tabindex="-1" type="button"[^>]*>[\s\S]*?Se déconnecter<\/button>/);
   });
 
   it('mode local ouvert (sans session) : ni compte, ni offre, ni déconnexion', () => {
@@ -248,7 +273,47 @@ describe('Coque : compte, offre et déconnexion', () => {
     expect(html).not.toContain('Se déconnecter');
   });
 
-  it('bascule de thème présente dans la barre latérale, état annoncé', () => {
-    expect(renderShell()).toMatch(/<button type="button" aria-pressed="false" aria-label="Passer au thème clair"/);
+  it('bascule de thème : dans le menu du compte avec une session, dans la barre latérale sans session (état annoncé)', () => {
+    expect(renderShell()).not.toContain('aria-pressed');
+    expect(renderToStaticMarkup(<AccountMenu auth={session()} labels="visible" defaultOpen />)).toMatch(/role="menuitem"[^>]*>[\s\S]*?Passer au thème clair<\/button>/);
+    expect(renderShell({ user: null, open: true, role: 'owner', provider: 'legacy', entitlements: null }))
+      .toMatch(/<button type="button" aria-pressed="false" aria-label="Passer au thème clair"/);
+  });
+});
+
+describe('Coque : palette de commandes, titre et annonces (phase 5C.2)', () => {
+  const html = renderShell();
+
+  it('bouton de la palette dans l\'en-tête : nommé, lié à la boîte de dialogue, raccourci déclaré ; absent sous 640 px (titre de la page gardé)', () => {
+    const button = tag(html, /<button[^>]*data-shell="palette"[^>]*>/);
+    expect(button).toContain('aria-haspopup="dialog"');
+    expect(button).toContain('aria-expanded="false"');
+    expect(button).toContain('aria-controls="tessera-palette"');
+    expect(button).toContain('aria-keyshortcuts="Control+K Meta+K"');
+    expect(button).toContain('aria-label="Aller à une page ou une commande"');
+    expect(button).toMatch(/class="hidden sm:inline-flex /);
+    expect(html).toContain('<kbd class="sv-kbd hidden md:inline-flex" aria-hidden="true">Ctrl K</kbd>');
+  });
+
+  it('palette fermée au départ : boîte de dialogue vide, aucun champ de saisie dans la page', () => {
+    expect(html).toMatch(/<dialog id="tessera-palette" aria-label="Palette de commandes"[^>]*><\/dialog>/);
+    expect(html).not.toContain('role="combobox"');
+  });
+
+  it('zone d\'annonce du changement de page, vide au premier affichage', () => {
+    expect(html).toContain('<span role="status" aria-live="polite" class="sr-only" data-shell="announce"></span>');
+  });
+
+  it('le groupe réservé au propriétaire est signalé comme tel, et seulement pour lui', () => {
+    expect(renderShell({ role: 'owner', entitlements: null })).toContain('data-shell="owner-tag">Propriétaire</span>');
+    expect(html).not.toContain('data-shell="owner-tag"');
+  });
+
+  it('entrée active : trait d\'icône plus épais, pas seulement la couleur', () => {
+    const active = tag(html, /<button[^>]*aria-current="page"[\s\S]*?<\/button>/);
+    expect(active).toContain('stroke-width="2.25"');
+    expect(active).toContain('font-medium');
+    const idle = tag(html, /<button[^>]*data-view="DASHBOARD"[\s\S]*?<\/button>/);
+    expect(idle).toContain('stroke-width="1.75"');
   });
 });
