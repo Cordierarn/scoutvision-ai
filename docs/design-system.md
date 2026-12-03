@@ -311,7 +311,7 @@ metric rows, percentile rows, role indices, projections, shot totals and impact 
 
 | Section | Content |
 |---|---|
-| Identity (hero) | Name (Newsreader, the page `h1`), photo or initials, club and logo or neutral crest, competition, nationality, season, "season in progress" with its sample note, team style; facts: position, main role and its index, age, minutes, and height and foot only for accounts with Transfermarkt rights; actions: watchlist, PDF export (or its plan note), link to the report |
+| Identity (hero) | Name (Newsreader, the page `h1`), photo or initials, club and logo or neutral crest, competition, nationality, season, "season in progress" with its sample note, team style; facts: position, main role and its index, age, minutes, height and preferred foot (every plan; `N/D` when absent); actions: watchlist, PDF export (or its plan note), link to the report |
 | Section bar | Sticky links to the sections below the hero; the visible section carries `aria-current="location"` and a copper underline (selection). A link scrolls only the content area, by an explicit offset, then focuses the section heading; instant when reduced motion is requested |
 | Overview | Matches, goals · xG, assists · xA, rating with its pipeline percentile; value, estimate and contract only with `market.values`, otherwise one sentence from `lockedMessage` |
 | Statistical analysis | Radar and percentile bars (comparison group chosen by the user, unchanged), impact models, shot map, action zones |
@@ -325,10 +325,13 @@ metric rows, percentile rows, role indices, projections, shot totals and impact 
 - **Text**: nothing below 12 px. Shared components drawn inside the card (`.sv-label`, `.sv-tag`, legends, the
   shot map and heatmap) keep their size on other pages; the card scope (`.sv-profile` in `styles/index.css`) raises
   them to 12 px. Recharts tick labels (SVG) and media fallbacks (competition and flag codes) keep their size.
-- **Transfermarkt fields**: market value, estimated value, contract, height and foot come from Transfermarkt
-  (`scripts/prepare_data.py`). Without `market.values` they are not drawn at all, and the "Value and performance"
-  impact card says the function is unavailable. The server already nulls value, estimate and contract for such
-  accounts; it does not yet withhold height and foot, so hiding them is display comfort, not protection.
+- **Market fields**: market value, estimated value and contract come from Transfermarkt and depend on
+  `market.values`. Without it they are not drawn at all, and the "Value and performance" impact card says the
+  function is unavailable; the server nulls these fields for such accounts.
+- **Biographical fields**: height, preferred foot, age and birth date are shown on every plan whenever the data
+  exists (product decision, phase 5C.3B-S). They are not tied to any entitlement. Their provenance is Transfermarkt
+  for height and foot, and mostly Transfermarkt for birth dates; commercial redistribution rights are not
+  established (see the 5C.3B-S entry in `docs/roadmap.md`).
 - **Missing values**: `N/D` in facts and tiles. In the one-year evolution, a metric missing from either season now
   shows `N/D` without a delta and is left out of the "improving" count; the calculation still counts it as 0, but
   that 0 is no longer displayed (542 player-seasons of 2026/27 showed such a false 0).
