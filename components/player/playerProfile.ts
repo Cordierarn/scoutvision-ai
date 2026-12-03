@@ -35,11 +35,12 @@ export function frenchDate(value: unknown): string | undefined {
 const capitalize = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
 /**
- * Faits d'identité de l'en-tête : poste, meilleur rôle, âge, minutes, taille, pied ; jamais de valeur inventée.
- * Taille et pied viennent de Transfermarkt (scripts/prepare_data.py) : sans droit sur ces données (`transfermarkt`
- * faux), ils ne sont pas affichés du tout, plutôt que « N/D » qui ferait croire à une donnée manquante.
+ * Faits d'identité de l'en-tête : poste, meilleur rôle, âge, minutes, taille, pied ; jamais de valeur inventée
+ * (valeur absente : « N/D »). Mêmes faits pour toutes les offres : la taille et le pied restent affichés quelle que
+ * soit l'offre, comme avant la phase 5C.3B (décision produit, phase 5C.3B-S). Leur provenance (Transfermarkt) et le
+ * risque de licence non résolu sont décrits dans docs/roadmap.md ; ils ne relèvent d'aucune règle d'offre.
  */
-export function heroFacts(player: PlayerData, bestRole: { name: string; index: number } | undefined, transfermarkt: boolean): HeroFact[] {
+export function heroFacts(player: PlayerData, bestRole: { name: string; index: number } | undefined): HeroFact[] {
   const minutes = typeof player['Minutes played'] === 'number' ? player['Minutes played'] as number : null;
   const share = typeof player['Minutes share'] === 'number' ? player['Minutes share'] as number : null;
   const age = typeof player.Age === 'number' ? player.Age : null;
@@ -48,10 +49,8 @@ export function heroFacts(player: PlayerData, bestRole: { name: string; index: n
     { id: 'role', label: 'Rôle principal', value: bestRole?.name ?? null, sub: bestRole ? `Indice du rôle ${bestRole.index}/100` : undefined },
     { id: 'age', label: 'Âge', value: age !== null ? `${age} ans` : null, sub: frenchDate(player['Birth date']) },
     { id: 'minutes', label: 'Minutes', value: minutes !== null ? minutes.toLocaleString('fr-FR') : null, sub: share !== null ? `${Math.round(share * 100)} % des minutes de l'équipe` : undefined },
-    ...(transfermarkt ? [
-      { id: 'taille', label: 'Taille', value: typeof player.Height === 'number' ? `${player.Height} cm` : null },
-      { id: 'pied', label: 'Pied fort', value: player.Foot ? capitalize(footLabel(player.Foot)) : null },
-    ] : []),
+    { id: 'taille', label: 'Taille', value: typeof player.Height === 'number' ? `${player.Height} cm` : null },
+    { id: 'pied', label: 'Pied fort', value: player.Foot ? capitalize(footLabel(player.Foot)) : null },
   ];
 }
 

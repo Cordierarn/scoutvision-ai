@@ -123,20 +123,20 @@ describe('tessellation : rendu accessible', () => {
 });
 
 describe('en-tête : identité et faits', () => {
-  it('faits sans valeur inventée ; taille et pied (Transfermarkt) absents sans le droit', () => {
-    const facts = heroFacts(player(), { name: 'Relayeur fictif', index: 72 }, true);
+  it('faits sans valeur inventée ; taille et pied toujours présents, « N/D » si absents', () => {
+    const facts = heroFacts(player(), { name: 'Relayeur fictif', index: 72 });
     expect(facts.map(f => f.id)).toEqual(['poste', 'role', 'age', 'minutes', 'taille', 'pied']);
     expect(facts.find(f => f.id === 'age')).toMatchObject({ value: '24 ans', sub: '09/05/2001' });
     expect(facts.find(f => f.id === 'pied')?.value).toBe('Gauche');
-    expect(heroFacts(player(), undefined, false).map(f => f.id)).toEqual(['poste', 'role', 'age', 'minutes']);
-    const sparse = heroFacts(player({ Age: undefined, Position: undefined, 'Minutes played': undefined } as Partial<PlayerData>), undefined, true);
-    expect(sparse.filter(f => f.value === null).map(f => f.id)).toEqual(['poste', 'role', 'age', 'minutes']);
+    expect(facts.find(f => f.id === 'taille')?.value).toBe('181 cm');
+    const sparse = heroFacts(player({ Age: undefined, Position: undefined, 'Minutes played': undefined, Height: undefined, Foot: undefined } as Partial<PlayerData>), undefined);
+    expect(sparse.filter(f => f.value === null).map(f => f.id)).toEqual(['poste', 'role', 'age', 'minutes', 'taille', 'pied']);
     expect(frenchDate('1999-12-31')).toBe('31/12/1999');
     expect(frenchDate(undefined)).toBeUndefined();
   });
 
   it('nom en titre de page, poste en encre neutre, photo et logo absents remplacés', () => {
-    const html = renderToStaticMarkup(<PlayerHero player={player({ Image: undefined, 'Team logo': undefined } as Partial<PlayerData>)} facts={heroFacts(player({ Age: undefined } as Partial<PlayerData>), undefined, true)} inProgress={null} actions={null} />);
+    const html = renderToStaticMarkup(<PlayerHero player={player({ Image: undefined, 'Team logo': undefined } as Partial<PlayerData>)} facts={heroFacts(player({ Age: undefined } as Partial<PlayerData>), undefined)} inProgress={null} actions={null} />);
     expect(html).toMatch(/<h1 id="fiche-nom" class="font-serif[^"]*">Élian Marchetti<\/h1>/);
     expect(html).toContain('>ÉM<');
     expect(html).toContain('lucide-shield');
@@ -183,24 +183,35 @@ describe('fiche complète : sections, actions et droits', () => {
   it('propriétaire ou offres non appliquées : valeur, estimation, contrat, taille et pied ; export proposé', () => {
     const html = render();
     expect(html).toContain('data-profile="market"');
-    expect(html).toContain('data-fact="taille"');
+    expect(html).toMatch(/data-fact="taille"[\s\S]*?181 cm/);
+    expect(html).toMatch(/data-fact="pied"[\s\S]*?Gauche/);
     expect(html).toContain('data-action="export"');
     expect(html).toContain('data-action="watch"');
     expect(html).toContain('data-action="generate"');
   });
 
-  it('compte client sans droit Transfermarkt ni export : aucune donnée Transfermarkt affichée, verrous expliqués', () => {
+  it('compte client sans droit Transfermarkt ni export : valeur, estimation et contrat verrouillés ; taille et pied affichés', () => {
     setEntitlements(entitlements({ 'export.pdf': false, 'market.values': false, 'recruitment.use': false }));
     const html = render();
     expect(html).not.toContain('data-profile="market"');
     expect(html).toContain('data-profile="market-locked"');
     expect(html).toContain('Valeur marché, valeur estimée et contrat : fonction indisponible pour le moment.');
-    expect(html).not.toContain('data-fact="taille"');
-    expect(html).not.toContain('181 cm');
-    expect(html).not.toContain('Gauche');
+    // Non-régression 5C.3B-S : la taille et le pied ne dépendent d'aucune offre
+    expect(html).toMatch(/data-fact="taille"[\s\S]*?181 cm/);
+    expect(html).toMatch(/data-fact="pied"[\s\S]*?Gauche/);
     expect(html).not.toContain('data-action="export"');
     expect(html).toContain('Export PDF : fonction incluse dans l&#x27;offre Pro');
     expect(html).toContain('Valeur de marché et estimation : fonction indisponible pour le moment.');
+  });
+
+  it('compte Pro (export permis, droit Transfermarkt en attente) : taille et pied affichés, valeur et contrat verrouillés', () => {
+    setEntitlements(entitlements({ 'export.pdf': true, 'market.values': false, 'recruitment.use': false }));
+    const html = render();
+    expect(html).toMatch(/data-fact="taille"[\s\S]*?181 cm/);
+    expect(html).toMatch(/data-fact="pied"[\s\S]*?Gauche/);
+    expect(html).toContain('data-profile="market-locked"');
+    expect(html).not.toContain('data-profile="market"');
+    expect(html).toContain('data-action="export"');
   });
 
   it('le cuivre ne code ni le poste ni une performance', () => {
