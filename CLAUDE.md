@@ -21,7 +21,9 @@ PitchAPI. Vue d'ensemble : [README](README.md). État des chantiers et décision
 - **Le serveur décide des droits.** L'offre d'un compte se lit en base, jamais dans une requête ; ce qu'une offre
   ne permet pas n'est pas remis par le serveur (fichier, ligne, champ, appel IA). Masquer un bouton ne protège
   rien. Toute règle modifiée incrémente `ENTITLEMENTS_VERSION`. Les fonctions du propriétaire ne figurent dans
-  aucune offre.
+  aucune offre. Une fonction qui dépend d'une source tierce (`rights` du catalogue) reste retenue pour tout
+  compte client tant que `TESSERA_DATA_RIGHTS` ne déclare pas le droit confirmé : pouvoir remettre une donnée
+  n'est pas pouvoir la revendre.
 - **Aucun score n'est un verdict.** Un résultat négatif est un résultat valide et reste documenté. Le marché
   de clôture est la référence des prévisions ; la validation est hors échantillon et point-in-time.
 - **Langue.** Interface, commits, PR et docs de travail en français ; nombres au format `fr-FR`.
@@ -67,6 +69,7 @@ npx tsc --noEmit -p .
 npm test                   # Vitest
 npm run test:data          # Python (unittest)
 npm run build              # client + serveur SSR ; supprimer dist/ et dist-server/ ensuite
+npm run verify:entitlements -- https://<instance> --expect <off|free|pro|owner>   # contrôle d'une instance avec un compte (identifiants sur l'entrée standard)
 npm run db:migrate         # migrations sur DATABASE_URL (base locale ou de test, jamais la production à la main)
 node dist-server/admin.js show <e-mail|uuid>   # comptes : activate / suspend / grant-owner <uuid> --by <nom> ; offres : plan <uuid> <free|pro> --by <nom>, plan-clear <uuid> (heroku run en production)
 ```

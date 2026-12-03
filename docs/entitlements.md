@@ -48,7 +48,7 @@ Rules of the engine:
 Adding a plan (Scout, Club) is one entry in `PLANS`; a data scope can already express "the last N
 seasons" and "these competitions". Organisations and seats are not modelled.
 
-## Feature matrix (catalog version 1)
+## Feature matrix (catalog version 2)
 
 Enforcement says where the rule is real:
 
@@ -65,8 +65,8 @@ Enforcement says where the rule is real:
 | `prospects.small_samples` Small samples | yes, in scope | yes | yes | dataset | Chasseur de pépites → `/data/small_samples/<season>.json` | `403` |
 | `teams.analyze` Team analysis | yes, in scope | yes | yes | dataset | Analyse d'équipe → `/data/teams/<season>.json`, `/data/lineups/<season>/<competition>.json` | `403` |
 | `teams.networks` Pass networks | yes, in scope | yes | yes | dataset | Analyse d'équipe → `/data/networks/<season>/<competition>.json` | `403` |
-| `recruitment.use` Recruitment | **no** | yes | yes | dataset | Recrutement → `/data/models/transfer.json` | `403`; the view is replaced by an explanation |
-| `market.values` Market values, contracts | **no** | yes | yes | dataset | cards, lists, recruitment → `/data/market.json` **and** three fields of every player row | `403` on the file; the fields are `null` in player files |
+| `recruitment.use` Recruitment | **no** | yes, once [data rights](#data-rights) are confirmed | yes | dataset | Recrutement → `/data/models/transfer.json` | `403`; the view is replaced by an explanation |
+| `market.values` Market values, contracts | **no** | yes, once [data rights](#data-rights) are confirmed | yes | dataset | cards, lists, recruitment → `/data/market.json` **and** three fields of every player row | `403` on the file; the fields are `null` in player files |
 | `comparison.use` Comparison | yes | yes | yes | client | Comparaison | none (data scope applies) |
 | `similarity.use` Similar players | yes | yes | yes | client | Joueurs similaires | none |
 | `prospects.use` Gem Hunter | yes | yes | yes | client | Chasseur de pépites | none |
@@ -89,6 +89,30 @@ Enforcement says where the rule is real:
 | AI requests | 0 | 20 per day, 200 per month | unlimited, outside the global cap |
 
 The Free and Pro contents are **provisional product choices**, written in one place (`PLANS`).
+
+## Data rights
+
+Being able to deliver a dataset is not the same as being allowed to redistribute it to paying
+customers. A feature of the catalog can therefore declare the third-party source it depends on
+(`rights` in `FEATURES`), and the server withholds it from **every customer account, whatever the
+plan**, until that right is declared confirmed on the server.
+
+| Right | Features withheld until confirmed | What a customer account gets meanwhile |
+|---|---|---|
+| `transfermarkt` | `market.values`, `recruitment.use` | `403 not_available` on `/data/market.json` and `/data/models/transfer.json`; `Market value`, `Contract expires` and `Estimated value` are `null` in every player row; the Recruitment view says the function is unavailable for now, without pointing to another plan |
+
+- `TESSERA_DATA_RIGHTS` lists the confirmed rights, comma-separated. **Default: none.** An unknown
+  value stops the server at startup rather than being ignored.
+- Setting it is a **product-owner decision** taken once the redistribution rights for the source are
+  confirmed; it is not a technical step of the activation. The startup log states the confirmed rights.
+- The owner is not concerned: the owner's own use is not redistribution.
+- The session summary lists the withheld features in `pending`, so the interface says "unavailable for
+  now" instead of proposing an upgrade that would not unlock anything.
+- Nothing is removed or recomputed: the pipeline, the artifacts and the frozen models are unchanged.
+
+Consequence to know before activation: with `TESSERA_ENTITLEMENTS=off` every active account receives
+market values and Recruitment as before; with `enforce` and no confirmed right, **no customer account
+does, Pro included**.
 
 ## Data access
 
@@ -113,7 +137,8 @@ restriction is **what the server delivers**, so that is where the plan applies.
   to a restricted scope.
 - **Manifest.** `/data/index.json` is rewritten to the seasons and competitions of the plan, with
   counts taken from the filtered files, so the interface only offers what can be loaded.
-- **Owner and unrestricted plans**: files are served by the original static path, unchanged.
+- **Owner and unrestricted plans**: files are served by the original static path, unchanged (a Pro
+  account without a confirmed data right still gets the copy with the withheld fields).
 
 The football pipeline, its artifacts and every calculation are untouched; no football data moved to
 PostgreSQL.
@@ -196,6 +221,7 @@ assigned to the owner's account is ignored, the owner override wins.
 | `TESSERA_ENTITLEMENTS` | `off` (default) | Behaviour identical to the previous release: every active account is served as before |
 | | `enforce` | Plans, data scope and quotas apply to Supabase customer accounts. Requires `TESSERA_AUTH_MODE=supabase` and the database; otherwise a startup warning and no effect |
 | `TESSERA_AI_GLOBAL_DAILY_CAP` | integer ≥ 0, default 500 | Daily ceiling of customer AI calls |
+| `TESSERA_DATA_RIGHTS` | empty (default) or `transfermarkt` | Confirmed [data rights](#data-rights); without it, market values, contracts and Recruitment are withheld from customer accounts |
 
 The startup log states the mode (`Offres : …`). Deploying this phase changes nothing until the
 variable is set. With `enforce`, an active account **without an assignment is Free**: assign `pro` to
@@ -203,9 +229,66 @@ existing customer accounts *before* switching, if they must keep their current a
 `TESSERA_ENTITLEMENTS=off`; no data is removed.
 
 `GET /api/auth/session` then carries `entitlementsEnforced: true` and `entitlements`
-(`plan`, `label`, `features`, `data`, `quotas`, `upgrade`). Owner-only feature names are sent to the
+(`plan`, `label`, `features`, `pending`, `data`, `quotas`, `upgrade`). Owner-only feature names are sent to the
 owner only. If enforcement is on and the summary is missing, the interface shows an error instead of
 assuming full access.
+
+### Activation procedure
+
+Switching `TESSERA_ENTITLEMENTS` is a production configuration change: it is done by an operator with
+access to the Heroku Config Vars, on an explicit decision, never as a side effect of a deployment.
+`npm run verify:entitlements` checks an instance from the outside with one account: it only reads,
+takes the credentials on standard input (nothing is printed or stored), prints statuses and counts
+only, and logs out at the end.
+
+```bash
+printf '%s\n%s\n' "<e-mail>" "<password>" | npm run verify:entitlements -- https://<app>.herokuapp.com --expect <off|free|pro|owner>
+```
+
+| `--expect` | Account | Verifies |
+|---|---|---|
+| `off` | any active account | no plan in the session, files served as before, owner-only files still refused to a customer |
+| `owner` | the owner | `owner` plan, unlimited quotas, every file including Pronostics and the Laboratory, market fields present |
+| `free` | a customer (refuses to run with the owner) | one season, five competitions, filtered rows, market fields `null`, older seasons and other competitions `403`, AI `403 plan_required`, owner-only files and calls `403`, forged headers and parameters ignored, no route writes a plan, encoded and alternative paths refused |
+| `pro` | a customer | every season, exports and AI allowed with finite quotas, market files according to the confirmed rights, an incomplete AI call counts no unit, owner-only files and calls `403` |
+
+1. **Preconditions.** `/readyz` is `ready` with `database: ok`; `GET /api/account/config` answers
+   `mode: supabase`, `signupOpen: false`; the release contains migration `0004`.
+2. **Test customer** (never the owner's account, never a row written by hand). Create the user in the
+   Supabase dashboard (Authentication → Users) with a dedicated address, marked as confirmed, and a
+   password kept by the operator. Then:
+   ```bash
+   heroku run --app <app> -- node dist-server/admin.js show <e-mail>      # uuid, status
+   heroku run --app <app> -- node dist-server/admin.js activate <uuid>
+   ```
+   No plan is assigned: the account resolves to Free. Registration stays closed.
+3. **Before the switch**: `--expect off` with the test customer and `--expect owner` with the owner.
+   Assign `pro` to any existing customer account that must keep its current access.
+4. **Switch**: `heroku config:set TESSERA_ENTITLEMENTS=enforce --app <app>` (the dyno restarts). The
+   log must state `Offres : appliquées aux comptes clients (enforce)` followed by the confirmed data
+   rights; `(off)` or a warning means the switch had no effect.
+5. **After the switch**: `--expect free` with the test customer, `--expect owner` with the owner, and
+   the owner opens Pronostics and the Laboratory in the browser.
+6. **Free → Pro → Free**:
+   ```bash
+   heroku run --app <app> -- node dist-server/admin.js plan <uuid> pro --by <name> --note "validation"
+   # 30 seconds later (rights cache): --expect pro ; in the browser, one AI report, one CSV and one PDF export
+   heroku run --app <app> -- node dist-server/admin.js plan-clear <uuid>
+   # 30 seconds later: --expect free
+   ```
+7. **Rollback**, at any step: `heroku config:set TESSERA_ENTITLEMENTS=off --app <app>`, then
+   `--expect off`. Assignments and counters are kept; authentication and the rest of the configuration
+   are not touched.
+
+The whole sequence, including quotas (20 per day, concurrent calls, restart, provider failure, global
+cap, isolation between accounts, day change) was rehearsed on the production build with a local
+Supabase Auth server, PostgreSQL and a stand-in AI provider. Two details of the checks:
+
+- An AI call that does not succeed is given back **just after** the response is sent: a counter read
+  in the same instant may still show the unit (the script waits for it).
+- The per-IP limiter (20 AI calls per 10 minutes) sits behind the quota: from a single address it
+  answers `429` before a Pro account reaches its daily limit in one burst; the call it refuses is not
+  counted.
 
 ## Billing later (not implemented)
 
@@ -225,8 +308,9 @@ No dependency was added and no code was copied.
 
 | File | Covers |
 |---|---|
-| `server/entitlements/plans.test.ts` | catalog invariants, resolution (missing, unknown, expired, in-progress assignment), owner, summary, Paris periods and DST |
+| `server/entitlements/plans.test.ts` | catalog invariants, resolution (missing, unknown, expired, in-progress assignment), owner, data rights (default withheld, confirmed), summary, Paris periods and DST |
 | `server/entitlements/datasets.test.ts` | allowlist, filters, withheld fields, future scopes, cache |
-| `server/entitlements/gate.test.ts` | the real HTTP gate: identities, direct file access, forged plan, quotas, concurrency, refund, global cap, isolation, database failure |
+| `server/entitlements/gate.test.ts` | the real HTTP gate: identities, direct file access, forged plan, unconfirmed data rights, quotas, concurrency, refund, global cap, isolation, database failure |
 | `server/entitlements/store.integration.test.ts` | PostgreSQL: privileges, constraints, concurrent reservations over several pools, rollback, restart, reset, administration tool |
 | `services/entitlements.test.ts` | browser summary, locked features, no export file, no request for locked datasets |
+| `scripts/verify_entitlements.mjs` | a running instance from the outside, one account at a time (`npm run verify:entitlements`), see [Activation procedure](#activation-procedure) |
