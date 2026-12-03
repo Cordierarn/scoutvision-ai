@@ -10,6 +10,9 @@
  * - Les fonctions `owner.*` (Pronostics, Labo paris, Laboratoire) ne figurent dans aucune offre : le type
  *   `PlanDefinition` ne les accepte pas et `resolveEntitlements` les force à faux pour tout compte client.
  * - Aucun prix ici : une offre est un identifiant, un libellé et des droits.
+ * - L'attribution d'une offre vient de l'outil d'administration (tessera.plan_assignments) ou, depuis la version 3,
+ *   d'un abonnement Stripe synchronisé (server/billing/policy.ts), si la facturation est active. Aucun abonnement
+ *   n'ouvre une fonction `owner.*` ni ne lève une retenue de droits de données.
  * - Toute modification d'une règle incrémente `ENTITLEMENTS_VERSION` et met à jour docs/entitlements.md.
  * - Droits de données (`rights`) : une fonction qui repose sur une source tierce dont la redistribution commerciale
  *   n'est pas confirmée reste retenue pour tout compte client, quelle que soit son offre, tant que le serveur ne
@@ -23,7 +26,7 @@
  *              pas une protection. Ce que le compte ne doit pas voir n'est jamais remis (périmètre de données).
  */
 
-export const ENTITLEMENTS_VERSION = 2;
+export const ENTITLEMENTS_VERSION = 3;
 
 export type Enforcement = 'dataset' | 'endpoint' | 'client';
 

@@ -102,7 +102,7 @@ export default defineConfig(({ mode, isSsrBuild }) => {
     // Variables lues par le serveur seulement : aucune n'est injectée dans le bundle.
     // Seules les variables préfixées VITE_ atteignent import.meta.env côté client.
     const env = loadEnv(mode, '.', '');
-    const exposed = Object.keys(env).filter(k => k.startsWith('VITE_') && /GEMINI|API_KEY|SECRET|TOKEN|PASSWORD|HASH|SESSION|AUTH|DATABASE|POSTGRES|SUPABASE|SENTRY|DSN/i.test(k));
+    const exposed = Object.keys(env).filter(k => k.startsWith('VITE_') && /GEMINI|API_KEY|SECRET|TOKEN|PASSWORD|HASH|SESSION|AUTH|DATABASE|POSTGRES|SUPABASE|SENTRY|DSN|STRIPE|BILLING|WEBHOOK/i.test(k));
     if (exposed.length > 0) {
       throw new Error(`Variables secrètes exposées au navigateur par le préfixe VITE_ : ${exposed.join(', ')}. Renommez-les sans VITE_.`);
     }

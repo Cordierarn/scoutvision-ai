@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigError, DEFAULT_POOL_MAX, loadSaasConfig, parseDatabaseConfig, resolveEnvironment, resolveRelease } from './config';
+import { parseBillingSettings, type AuthSettings, type DatabaseSetting, type EntitlementSettings } from './config';
 
 // Identifiants fictifs : le mot de passe ne doit jamais réapparaître dans un message
 const SECRET = 'mot-de-passe-fictif-9f3k';
@@ -189,3 +190,87 @@ describe('offres (TESSERA_ENTITLEMENTS)', () => {
   });
 });
 
+
+describe('facturation (TESSERA_BILLING)', () => {
+  // Valeurs fictives : aucune ne doit réapparaître dans un message
+  const KEY = 'sk_test_cleFictive0123456789';
+  const HOOK = 'whsec_secretFictif0123456789';
+  const ACCOUNT = '0b7e3c7e-2a55-4c8e-9d3f-5f0a6f3c1a11';
+  const ok = { TESSERA_BILLING: 'test', STRIPE_SECRET_KEY: KEY, STRIPE_WEBHOOK_SECRET: HOOK, TESSERA_BILLING_PRICE_PRO: 'price_proFictif', TESSERA_BILLING_TEST_ACCOUNTS: ACCOUNT };
+  const context = (patch: { auth?: string; entitlements?: string; database?: boolean; origin?: string | null } = {}) => ({
+    auth: { mode: patch.auth ?? 'supabase', ...(patch.origin === null ? {} : { supabase: { publicOrigin: patch.origin ?? 'https://tessera.exemple.invalid' } }) } as unknown as AuthSettings,
+    entitlements: { mode: patch.entitlements ?? 'enforce' } as unknown as EntitlementSettings,
+    database: (patch.database === false ? { status: 'disabled' } : { status: 'configured', config: {} }) as unknown as DatabaseSetting,
+  });
+  const problem = (env: Record<string, string>, ctx = context()) => {
+    const b = parseBillingSettings(env, ctx);
+    return b.status === 'misconfigured' ? b.problem : b.status;
+  };
+
+  it('désactivée par défaut : déployer le code n\'active rien, même avec des identifiants Stripe présents', () => {
+    expect(parseBillingSettings({}, context())).toEqual({ status: 'disabled' });
+    expect(parseBillingSettings({ ...ok, TESSERA_BILLING: 'off' }, context())).toEqual({ status: 'disabled' });
+    const { TESSERA_BILLING: _flag, ...withoutFlag } = ok;
+    expect(parseBillingSettings(withoutFlag, context())).toEqual({ status: 'disabled' });
+    expect(loadSaasConfig({ NODE_ENV: 'production' }).billing).toEqual({ status: 'disabled' });
+    expect(loadSaasConfig({ NODE_ENV: 'production' }).warnings).toEqual([]);
+  });
+
+  it('mode essai complet : configurée, comptes autorisés normalisés', () => {
+    const b = parseBillingSettings({ ...ok, TESSERA_BILLING: ' TEST ', TESSERA_BILLING_TEST_ACCOUNTS: ` ${ACCOUNT.toUpperCase()} , ${ACCOUNT},`, STRIPE_PORTAL_CONFIGURATION: 'bpc_fictif' }, context());
+    expect(b).toEqual({ status: 'configured', config: {
+      mode: 'test', secretKey: KEY, webhookSecret: HOOK, prices: { pro: 'price_proFictif' }, publicOrigin: 'https://tessera.exemple.invalid', portalConfiguration: 'bpc_fictif', testAccounts: [ACCOUNT],
+    } });
+    const { TESSERA_BILLING_TEST_ACCOUNTS: _accounts, ...closed } = ok;
+    const none = parseBillingSettings(closed, context());
+    expect(none.status === 'configured' && none.config.testAccounts).toEqual([]);
+  });
+
+  it('aucun mode réel : TESSERA_BILLING=live et toute clé de production sont refusés', () => {
+    expect(problem({ ...ok, TESSERA_BILLING: 'live' })).toMatch(/encaissement réel n'existe pas/);
+    expect(problem({ ...ok, TESSERA_BILLING: 'production' })).toMatch(/invalide/);
+    for (const live of ['sk_live_cleFictive0123456789', 'rk_live_cleFictive0123456789']) {
+      expect(problem({ ...ok, STRIPE_SECRET_KEY: live })).toMatch(/clé de production/);
+      expect(problem({ ...ok, STRIPE_SECRET_KEY: live })).not.toContain(live);
+    }
+    expect(parseBillingSettings({ ...ok, STRIPE_SECRET_KEY: 'rk_test_cleRestreinte0123456789' }, context()).status).toBe('configured');
+  });
+
+  it('réglage incomplet ou invalide : désactivée, sans jamais lever ni citer une valeur', () => {
+    const cases: [Record<string, string>, RegExp][] = [
+      [{ ...ok, STRIPE_SECRET_KEY: '' }, /STRIPE_SECRET_KEY absente/],
+      [{ ...ok, STRIPE_SECRET_KEY: 'pk_test_clePubliqueFictive012345' }, /STRIPE_SECRET_KEY invalide/],
+      [{ ...ok, STRIPE_SECRET_KEY: 'une valeur quelconque secrete' }, /STRIPE_SECRET_KEY invalide/],
+      [{ ...ok, STRIPE_WEBHOOK_SECRET: '' }, /STRIPE_WEBHOOK_SECRET absent/],
+      [{ ...ok, STRIPE_WEBHOOK_SECRET: 'secretSansPrefixe0123456789' }, /STRIPE_WEBHOOK_SECRET invalide/],
+      [{ ...ok, TESSERA_BILLING_PRICE_PRO: '' }, /TESSERA_BILLING_PRICE_PRO absent/],
+      [{ ...ok, TESSERA_BILLING_PRICE_PRO: 'prod_produitFictif' }, /TESSERA_BILLING_PRICE_PRO invalide/],
+      [{ ...ok, TESSERA_BILLING_PRICE_PRO: '4900' }, /TESSERA_BILLING_PRICE_PRO invalide/],
+      [{ ...ok, STRIPE_PORTAL_CONFIGURATION: 'portail' }, /STRIPE_PORTAL_CONFIGURATION invalide/],
+      [{ ...ok, TESSERA_BILLING_TEST_ACCOUNTS: `${ACCOUNT},alice@exemple.invalid` }, /TESSERA_BILLING_TEST_ACCOUNTS invalide/],
+    ];
+    for (const [env, expected] of cases) {
+      const message = problem(env);
+      expect(message, JSON.stringify(Object.keys(env))).toMatch(expected);
+      for (const value of Object.values(env)) if (value.length > 8) expect(message).not.toContain(value);
+    }
+  });
+
+  it('exige les comptes Supabase, les offres appliquées, une base et une origine publique', () => {
+    expect(problem(ok, context({ auth: 'legacy' }))).toMatch(/exige TESSERA_AUTH_MODE=supabase \(mode actuel : legacy\)/);
+    expect(problem(ok, context({ auth: 'supabase_test' }))).toMatch(/exige TESSERA_AUTH_MODE=supabase/);
+    expect(problem(ok, context({ entitlements: 'off' }))).toMatch(/exige TESSERA_ENTITLEMENTS=enforce/);
+    expect(problem(ok, context({ database: false }))).toMatch(/exige une base configurée/);
+    expect(problem(ok, context({ origin: null }))).toMatch(/exige TESSERA_PUBLIC_ORIGIN/);
+  });
+
+  it('un réglage de facturation invalide n\'empêche jamais l\'application de démarrer : avertissement seulement', () => {
+    const c = loadSaasConfig({ NODE_ENV: 'production', TESSERA_BILLING: 'test', STRIPE_SECRET_KEY: 'sk_live_cleFictive0123456789' });
+    expect(c.billing.status).toBe('misconfigured');
+    expect(c.warnings).toHaveLength(1);
+    expect(c.warnings[0]).toMatch(/^Facturation désactivée : /);
+    expect(c.warnings[0]).not.toContain('sk_live_cleFictive0123456789');
+    expect(c.auth.mode).toBe('legacy');
+    expect(loadSaasConfig({ NODE_ENV: 'production', TESSERA_BILLING: 'live' }).billing.status).toBe('misconfigured');
+  });
+});

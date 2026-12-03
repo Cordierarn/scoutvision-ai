@@ -23,6 +23,10 @@ import { DatabaseProbe, readinessReport } from './readiness';
 import { createAccountsFromConfig } from './account/factory';
 import { createEntitlementService } from './entitlements/service';
 import { postgresUsageStore } from './entitlements/usage';
+import { billingAwareUsageStore } from './billing/entitlements';
+import { createBillingService } from './billing/service';
+import { postgresBillingStore } from './billing/store';
+import { createStripeGateway } from './billing/stripeGateway';
 
 const env = process.env;
 const flag = (name: string, fallback: boolean) => (env[name] === undefined || env[name] === '' ? fallback : /^(1|true|yes)$/i.test(env[name]!));
@@ -76,11 +80,24 @@ const port = Number(env.PORT) || 10000;
 const accounts = createAccountsFromConfig(saas, database, { secureCookies, trustProxy, allowedOrigins });
 
 // Offres et quotas : appliqués aux comptes Supabase seulement, sur décision explicite (TESSERA_ENTITLEMENTS=enforce)
+// Facturation (TESSERA_BILLING=test, Stripe en mode essai) : état des abonnements synchronisé en base ; les droits
+// d'un compte s'en déduisent à la lecture. Désactivée ou mal configurée : aucune route, aucune lecture, aucun appel.
+const billingConfig = saas.billing.status === 'configured' && saas.entitlements.mode === 'enforce' && saas.auth.mode === 'supabase' && database ? saas.billing.config : null;
+const billingStore = billingConfig && database ? postgresBillingStore(database.sql) : null;
+
 const entitlements = saas.entitlements.mode === 'enforce' && saas.auth.mode === 'supabase' && database
   ? createEntitlementService({
-    store: postgresUsageStore(database.sql), dataDir,
+    store: billingStore ? billingAwareUsageStore(postgresUsageStore(database.sql), billingStore, { livemode: false }) : postgresUsageStore(database.sql), dataDir,
     ...(saas.entitlements.globalAiDailyCap !== undefined ? { globalAiDailyCap: saas.entitlements.globalAiDailyCap } : {}),
     dataRights: saas.entitlements.dataRights,
+  })
+  : null;
+
+const billing = billingConfig && billingStore && entitlements
+  ? createBillingService({
+    config: billingConfig, store: billingStore,
+    gateway: createStripeGateway({ secretKey: billingConfig.secretKey, webhookSecret: billingConfig.webhookSecret }, [billingConfig.prices.pro]),
+    onSynced: userId => entitlements.invalidate(userId),
   })
   : null;
 
@@ -90,6 +107,7 @@ const handler = createPrivateServer({
   authMode: saas.auth.mode,
   ...(accounts ? { accounts } : {}),
   ...(entitlements ? { entitlements } : {}),
+  ...(billing ? { billing } : {}),
   distDir,
   dataDir,
   secureCookies,
@@ -124,6 +142,9 @@ server.listen(port, '0.0.0.0', () => {
   console.log(`Offres : ${entitlements
     ? `appliquées aux comptes clients (enforce) ; droits de données confirmés : ${saas.entitlements.dataRights.join(', ') || 'aucun (valeurs de marché, contrats et Recrutement retenus pour les comptes clients)'}`
     : 'non appliquées (off)'}.`);
+  console.log(`Facturation : ${billing && billingConfig
+    ? `Stripe en mode essai (aucun encaissement réel) ; comptes autorisés à souscrire : ${billingConfig.testAccounts.length}`
+    : saas.billing.status === 'misconfigured' ? 'désactivée (réglage incomplet, voir l\'avertissement)' : 'désactivée (off)'}.`);
   if (!env.ANTHROPIC_API_KEY && !env.GEMINI_API_KEY) console.warn('ANTHROPIC_API_KEY et GEMINI_API_KEY absentes : les fonctions IA répondront « non configuré ».');
   else console.log(`Fonctions IA : ${env.ANTHROPIC_API_KEY ? `Claude (${env.CLAUDE_MODEL || 'claude-opus-5-5'})${env.GEMINI_API_KEY ? ', Gemini en secours' : ''}` : 'Gemini'}.`);
   console.log(`Environnement ${saas.environment}${saas.release ? `, version ${saas.release.slice(0, 12)}` : ''} ; base SaaS ${database ? `configurée (pool ${saas.database.status === 'configured' ? saas.database.config.poolMax : 0}, TLS ${saas.database.status === 'configured' ? saas.database.config.ssl : '-'}${saas.databaseRequired ? ', exigée' : ', facultative'})` : saas.database.status === 'misconfigured' ? 'mal configurée (désactivée)' : 'absente'} ; suivi des erreurs ${monitor.enabled ? 'actif' : 'inactif'}.`);
@@ -156,6 +177,13 @@ if (token) {
   setInterval(() => { void refresh(); }, hours * 3600_000).unref();
 } else if (!dataInstalled(dataDir)) {
   console.warn(`Aucune donnée dans ${dataDir} et PITCHAPI_DATA_TOKEN absente : /data répondra 503.`);
+}
+
+// Facturation : rapprochement périodique des abonnements dont la période est échue sans événement reçu
+if (billing) {
+  const reconcile = () => { void billing.reconcile('stale').then(r => { if (r.checked > 0) console.log(`Facturation : rapprochement de ${r.checked} client(s), ${r.failed} échec(s).`); }); };
+  setTimeout(reconcile, 2 * 60_000).unref();
+  setInterval(reconcile, 3600_000).unref();
 }
 
 // Arrêt (SIGTERM d'Heroku, 30 s de grâce) : plus de nouvelles connexions, sonde arrêtée, pool fermé,

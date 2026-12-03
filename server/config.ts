@@ -99,11 +99,46 @@ export interface EntitlementSettings {
   dataRights: DataRight[];
 }
 
+/**
+ * Facturation (server/billing), choisie par le serveur seul (TESSERA_BILLING) :
+ * - off (défaut) : aucune route de facturation, aucun appel à Stripe, tables de facturation jamais lues ;
+ * - test : Stripe en mode essai uniquement. Clé secrète `sk_test_…` ou `rk_test_…` exigée : une clé de production
+ *   est refusée, et tout objet ou événement Stripe marqué `livemode` l'est aussi. Paiement et portail ne sont ouverts
+ *   qu'aux comptes listés dans TESSERA_BILLING_TEST_ACCOUNTS (uuid) : sans liste, personne ne peut souscrire.
+ * Aucun mode réel n'existe dans cette version : l'encaissement demande une décision et une livraison séparées.
+ * La facturation ne fait jamais tomber l'application : réglage absent, incomplet ou invalide = facturation
+ * désactivée avec un avertissement (sans valeur), le reste du service inchangé.
+ * Retour arrière : TESSERA_BILLING=off (aucune donnée supprimée ; les droits reviennent aux attributions manuelles).
+ */
+export type BillingMode = 'off' | 'test';
+
+export interface BillingConfig {
+  mode: 'test';
+  /** Clé secrète Stripe (essai) ; jamais journalisée, jamais remise au navigateur */
+  secretKey: string;
+  /** Secret de signature du point d'entrée des webhooks (whsec_…) */
+  webhookSecret: string;
+  /** Prix Stripe de chaque offre payante (identifiants price_…), fixés ici et jamais par une requête */
+  prices: { pro: string };
+  /** Origine publique de Tessera pour les retours de paiement (https://…) */
+  publicOrigin: string;
+  /** Configuration du portail client (bpc_…) ; absente : configuration par défaut du compte Stripe */
+  portalConfiguration?: string;
+  /** Comptes autorisés à souscrire en mode essai (uuid Supabase Auth) */
+  testAccounts: string[];
+}
+
+export type BillingSetting =
+  | { status: 'disabled' }
+  | { status: 'misconfigured'; problem: string }
+  | { status: 'configured'; config: BillingConfig };
+
 export interface SaasConfig {
   environment: TesseraEnvironment;
   release?: string;
   auth: AuthSettings;
   entitlements: EntitlementSettings;
+  billing: BillingSetting;
   database: DatabaseSetting;
   /** Base indispensable au service (readiness et démarrage) ; faux en Phase 2 */
   databaseRequired: boolean;
@@ -284,6 +319,48 @@ export function parseEntitlementSettings(env: Env): EntitlementSettings {
   return { mode: raw as EntitlementsMode, ...(cap !== undefined ? { globalAiDailyCap: Number(cap) } : {}), dataRights: dataRights.filter(isDataRight) };
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Facturation : désactivée, mal configurée (désactivée avec un avertissement) ou prête. Ne lève jamais : un
+ * réglage de facturation ne doit pas empêcher l'application football de démarrer. Messages sans valeur.
+ */
+export function parseBillingSettings(env: Env, context: { auth: AuthSettings; entitlements: EntitlementSettings; database: DatabaseSetting }): BillingSetting {
+  const raw = (value(env, 'TESSERA_BILLING') ?? 'off').toLowerCase();
+  if (raw === 'off') return { status: 'disabled' };
+  const bad = (problem: string): BillingSetting => ({ status: 'misconfigured', problem });
+  if (raw === 'live') return bad('TESSERA_BILLING=live : l\'encaissement réel n\'existe pas dans cette version (valeurs : off, test).');
+  if (raw !== 'test') return bad('TESSERA_BILLING invalide (attendu : off, test).');
+  if (context.auth.mode !== 'supabase') return bad(`TESSERA_BILLING=test exige TESSERA_AUTH_MODE=supabase (mode actuel : ${context.auth.mode}).`);
+  if (context.entitlements.mode !== 'enforce') return bad('TESSERA_BILLING=test exige TESSERA_ENTITLEMENTS=enforce.');
+  if (context.database.status !== 'configured') return bad('TESSERA_BILLING=test exige une base configurée (DATABASE_URL).');
+
+  const secretKey = value(env, 'STRIPE_SECRET_KEY');
+  if (!secretKey) return bad('STRIPE_SECRET_KEY absente.');
+  if (/^(sk|rk)_live_/.test(secretKey)) return bad('STRIPE_SECRET_KEY est une clé de production : seule une clé d\'essai (sk_test_… ou rk_test_…) est acceptée.');
+  if (!/^(sk|rk)_test_[A-Za-z0-9]{8,250}$/.test(secretKey)) return bad('STRIPE_SECRET_KEY invalide (clé d\'essai sk_test_… ou rk_test_… attendue).');
+  const webhookSecret = value(env, 'STRIPE_WEBHOOK_SECRET');
+  if (!webhookSecret) return bad('STRIPE_WEBHOOK_SECRET absent.');
+  if (!/^whsec_[A-Za-z0-9+/=_-]{8,250}$/.test(webhookSecret)) return bad('STRIPE_WEBHOOK_SECRET invalide (whsec_… attendu).');
+  const pro = value(env, 'TESSERA_BILLING_PRICE_PRO');
+  if (!pro) return bad('TESSERA_BILLING_PRICE_PRO absent (identifiant du prix Stripe de l\'offre Pro).');
+  if (!/^price_[A-Za-z0-9_]{1,120}$/.test(pro)) return bad('TESSERA_BILLING_PRICE_PRO invalide (price_… attendu).');
+  const portalConfiguration = value(env, 'STRIPE_PORTAL_CONFIGURATION');
+  if (portalConfiguration !== undefined && !/^bpc_[A-Za-z0-9_]{1,120}$/.test(portalConfiguration)) return bad('STRIPE_PORTAL_CONFIGURATION invalide (bpc_… attendu).');
+
+  // Retours de paiement : origine fixée par le serveur, jamais lue dans une requête
+  const publicOrigin = context.auth.supabase?.publicOrigin;
+  if (!publicOrigin) return bad('TESSERA_BILLING=test exige TESSERA_PUBLIC_ORIGIN (adresses de retour du paiement).');
+
+  const testAccounts = [...new Set((value(env, 'TESSERA_BILLING_TEST_ACCOUNTS') ?? '').split(',').map(a => a.trim().toLowerCase()).filter(Boolean))];
+  if (testAccounts.some(a => !UUID.test(a))) return bad('TESSERA_BILLING_TEST_ACCOUNTS invalide (uuid de comptes séparés par des virgules).');
+
+  return {
+    status: 'configured',
+    config: { mode: 'test', secretKey, webhookSecret, prices: { pro }, publicOrigin, ...(portalConfiguration ? { portalConfiguration } : {}), testAccounts },
+  };
+}
+
 /**
  * Configuration SaaS complète. Lève ConfigError seulement pour un réglage explicite invalide
  * (TESSERA_ENV) ou pour une base exigée (TESSERA_DATABASE_REQUIRED=1) absente ou mal configurée.
@@ -306,5 +383,8 @@ export function loadSaasConfig(env: Env): SaasConfig {
   const monitoring = parseMonitoringConfig(env, environment, release, warnings);
   const entitlements = parseEntitlementSettings(env);
   if (entitlements.mode === 'enforce' && auth.mode !== 'supabase') warnings.push(`TESSERA_ENTITLEMENTS=enforce sans effet en mode d'authentification ${auth.mode} : les offres ne s'appliquent qu'aux comptes Supabase (mode supabase).`);
-  return { environment, ...(release ? { release } : {}), auth, entitlements, database, databaseRequired, monitoring, warnings };
+  const billing = parseBillingSettings(env, { auth, entitlements, database });
+  if (billing.status === 'misconfigured') warnings.push(`Facturation désactivée : ${billing.problem}`);
+  else if (billing.status === 'configured' && billing.config.testAccounts.length === 0) warnings.push('Facturation en mode essai sans compte autorisé (TESSERA_BILLING_TEST_ACCOUNTS vide) : personne ne peut souscrire.');
+  return { environment, ...(release ? { release } : {}), auth, entitlements, billing, database, databaseRequired, monitoring, warnings };
 }
