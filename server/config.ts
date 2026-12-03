@@ -75,10 +75,27 @@ export interface AuthSettings {
   supabase: SupabaseAuthConfig | null;
 }
 
+/**
+ * Offres et quotas (server/entitlements), choisis par le serveur seul :
+ * - off (défaut) : aucune restriction par offre ; comportement inchangé pour tous les comptes ;
+ * - enforce : droits de l'offre appliqués aux comptes clients Supabase (fichiers de données, appels IA, quotas
+ *   persistants). Sans effet hors du mode d'authentification `supabase`. Le propriétaire n'est jamais restreint.
+ * Retour arrière : TESSERA_ENTITLEMENTS=off (aucune donnée supprimée).
+ */
+export type EntitlementsMode = 'off' | 'enforce';
+const ENTITLEMENTS_MODES: EntitlementsMode[] = ['off', 'enforce'];
+
+export interface EntitlementSettings {
+  mode: EntitlementsMode;
+  /** Plafond quotidien des appels IA de tous les comptes clients (TESSERA_AI_GLOBAL_DAILY_CAP) ; absent : valeur du catalogue */
+  globalAiDailyCap?: number;
+}
+
 export interface SaasConfig {
   environment: TesseraEnvironment;
   release?: string;
   auth: AuthSettings;
+  entitlements: EntitlementSettings;
   database: DatabaseSetting;
   /** Base indispensable au service (readiness et démarrage) ; faux en Phase 2 */
   databaseRequired: boolean;
@@ -246,6 +263,15 @@ export function parseAuthSettings(env: Env): AuthSettings {
   };
 }
 
+/** Offres : mode et plafond global. Lève ConfigError pour une valeur explicite invalide. */
+export function parseEntitlementSettings(env: Env): EntitlementSettings {
+  const raw = value(env, 'TESSERA_ENTITLEMENTS') ?? 'off';
+  if (!ENTITLEMENTS_MODES.includes(raw as EntitlementsMode)) throw new ConfigError(`TESSERA_ENTITLEMENTS invalide (attendu : ${ENTITLEMENTS_MODES.join(', ')}).`);
+  const cap = value(env, 'TESSERA_AI_GLOBAL_DAILY_CAP');
+  if (cap !== undefined && !/^\d{1,7}$/.test(cap)) throw new ConfigError('TESSERA_AI_GLOBAL_DAILY_CAP invalide (entier positif ou nul attendu).');
+  return { mode: raw as EntitlementsMode, ...(cap !== undefined ? { globalAiDailyCap: Number(cap) } : {}) };
+}
+
 /**
  * Configuration SaaS complète. Lève ConfigError seulement pour un réglage explicite invalide
  * (TESSERA_ENV) ou pour une base exigée (TESSERA_DATABASE_REQUIRED=1) absente ou mal configurée.
@@ -266,5 +292,7 @@ export function loadSaasConfig(env: Env): SaasConfig {
   }
   if (database.status === 'misconfigured') warnings.push(`Base SaaS désactivée : ${database.problem}`);
   const monitoring = parseMonitoringConfig(env, environment, release, warnings);
-  return { environment, ...(release ? { release } : {}), auth, database, databaseRequired, monitoring, warnings };
+  const entitlements = parseEntitlementSettings(env);
+  if (entitlements.mode === 'enforce' && auth.mode !== 'supabase') warnings.push(`TESSERA_ENTITLEMENTS=enforce sans effet en mode d'authentification ${auth.mode} : les offres ne s'appliquent qu'aux comptes Supabase (mode supabase).`);
+  return { environment, ...(release ? { release } : {}), auth, entitlements, database, databaseRequired, monitoring, warnings };
 }

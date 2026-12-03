@@ -21,6 +21,8 @@ import { clientErrorsMiddleware } from './clientErrors';
 import { Database, createDatabase } from './db/client';
 import { DatabaseProbe, readinessReport } from './readiness';
 import { createAccountsFromConfig } from './account/factory';
+import { createEntitlementService } from './entitlements/service';
+import { postgresUsageStore } from './entitlements/usage';
 
 const env = process.env;
 const flag = (name: string, fallback: boolean) => (env[name] === undefined || env[name] === '' ? fallback : /^(1|true|yes)$/i.test(env[name]!));
@@ -73,11 +75,20 @@ const port = Number(env.PORT) || 10000;
 
 const accounts = createAccountsFromConfig(saas, database, { secureCookies, trustProxy, allowedOrigins });
 
+// Offres et quotas : appliqués aux comptes Supabase seulement, sur décision explicite (TESSERA_ENTITLEMENTS=enforce)
+const entitlements = saas.entitlements.mode === 'enforce' && saas.auth.mode === 'supabase' && database
+  ? createEntitlementService({
+    store: postgresUsageStore(database.sql), dataDir,
+    ...(saas.entitlements.globalAiDailyCap !== undefined ? { globalAiDailyCap: saas.entitlements.globalAiDailyCap } : {}),
+  })
+  : null;
+
 const handler = createPrivateServer({
   mode: 'production',
   auth: auth ?? null,
   authMode: saas.auth.mode,
   ...(accounts ? { accounts } : {}),
+  ...(entitlements ? { entitlements } : {}),
   distDir,
   dataDir,
   secureCookies,
@@ -109,6 +120,7 @@ server.requestTimeout = 120_000;
 server.listen(port, '0.0.0.0', () => {
   console.log(`ScoutVision en écoute sur le port ${port} (cookies ${secureCookies ? 'sécurisés' : 'non sécurisés'}, proxy ${trustProxy ? 'de confiance' : 'ignoré'}, compte pro ${auth?.pro ? 'configuré' : 'absent'}).`);
   console.log(`Authentification : mode ${saas.auth.mode}${saas.auth.mode !== 'legacy' ? `, inscription ${saas.auth.supabase?.signupOpen ? 'ouverte' : 'fermée'}` : ''}${auth ? '' : ', comptes historiques absents'}.`);
+  console.log(`Offres : ${entitlements ? 'appliquées aux comptes clients (enforce)' : 'non appliquées (off)'}.`);
   if (!env.ANTHROPIC_API_KEY && !env.GEMINI_API_KEY) console.warn('ANTHROPIC_API_KEY et GEMINI_API_KEY absentes : les fonctions IA répondront « non configuré ».');
   else console.log(`Fonctions IA : ${env.ANTHROPIC_API_KEY ? `Claude (${env.CLAUDE_MODEL || 'claude-opus-5-5'})${env.GEMINI_API_KEY ? ', Gemini en secours' : ''}` : 'Gemini'}.`);
   console.log(`Environnement ${saas.environment}${saas.release ? `, version ${saas.release.slice(0, 12)}` : ''} ; base SaaS ${database ? `configurée (pool ${saas.database.status === 'configured' ? saas.database.config.poolMax : 0}, TLS ${saas.database.status === 'configured' ? saas.database.config.ssl : '-'}${saas.databaseRequired ? ', exigée' : ', facultative'})` : saas.database.status === 'misconfigured' ? 'mal configurée (désactivée)' : 'absente'} ; suivi des erreurs ${monitor.enabled ? 'actif' : 'inactif'}.`);
