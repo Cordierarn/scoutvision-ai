@@ -2,6 +2,8 @@ import React, { useState, useMemo, useEffect, useRef, useLayoutEffect, useDeferr
 import { PlayerData, extractSeason, getPlayerSeasonId, getPlayerSeasonTag, getSeasonLabel } from '../types';
 import { Search, ChevronDown, ChevronUp, ChevronsUpDown, Eye, SlidersHorizontal, Plus, X, Download, Star, Columns3, RotateCcw, Users, Check } from 'lucide-react';
 import { exportToCSV } from '../utils/exportUtils';
+import { can } from '../services/entitlements';
+import { PlanLockNote } from './ui/PlanLock';
 import { getWatchlist, addToWatchlist, removeFromWatchlist } from '../services/storageService';
 import { getMetricKeys } from '../utils/positionMetrics';
 import { isRowActivation } from '../utils/rowKeys';
@@ -491,7 +493,7 @@ const PlayerList: React.FC<PlayerListProps> = ({ data, onSelectPlayer, selectedI
               <span className="text-ink font-semibold num">{filteredAndSortedData.length.toLocaleString('fr-FR')}</span>
               {filterCount > 0 && <span className="text-ink-4"> / {data.length.toLocaleString('fr-FR')}</span>} joueurs
             </span>
-            <button
+            {!can('export.csv') ? <PlanLockNote label="Export CSV" /> : <button
               onClick={() => exportToCSV(filteredAndSortedData.slice(0, 500), 'players')}
               disabled={filteredAndSortedData.length === 0}
               className="sv-btn sv-btn-secondary"
@@ -500,7 +502,7 @@ const PlayerList: React.FC<PlayerListProps> = ({ data, onSelectPlayer, selectedI
             >
               <Download className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Exporter CSV</span>
-            </button>
+            </button>}
           </div>
         </div>
 

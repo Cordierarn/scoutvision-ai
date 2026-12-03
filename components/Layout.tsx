@@ -150,7 +150,7 @@ const Layout: React.FC<LayoutProps> = ({ children, onNavigate, currentView, glob
             <div className="mt-1 pt-1 border-t border-line lg:flex lg:items-center lg:gap-2">
               {auth.provider === 'supabase' ? (
                 // Compte Supabase : le nom mène à la page du compte (profil, mot de passe, déconnexion partout)
-                <a href="/compte" title="Mon compte" className="hidden lg:block flex-1 min-w-0 truncate px-2 text-[13px] text-ink-3 hover:text-ink-2 rounded-md">{displayName(auth.user)}</a>
+                <a href="/compte" title={auth.entitlements && auth.role !== 'owner' ? `Mon compte · offre ${auth.entitlements.label}` : 'Mon compte'} className="hidden lg:block flex-1 min-w-0 truncate px-2 text-[13px] text-ink-3 hover:text-ink-2 rounded-md">{displayName(auth.user)}</a>
               ) : (
                 <span className="hidden lg:block flex-1 min-w-0 truncate px-2 text-[13px] text-ink-3">{displayName(auth.user)}</span>
               )}

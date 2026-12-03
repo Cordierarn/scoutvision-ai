@@ -17,6 +17,8 @@ import { PlayerData, TeamStats, ViewState, getPlayerSeasonId } from './types';
 import { dataLoader, DataIndex, LoadingState } from './services/dataLoader';
 import { queryService } from './services/queryService';
 import { resolveView, useAuth, viewAllowed } from './services/authService';
+import { can } from './services/entitlements';
+import { PlanLockedView } from './components/ui/PlanLock';
 
 const ALL_SEASONS = 'All';
 
@@ -165,14 +167,14 @@ const App: React.FC = () => {
       )}
 
       {/* Recrutement : page distincte, son propre état ; ouverte depuis l'Analyse d'équipe sur la même équipe */}
-      {view === ViewState.RECRUITMENT && (
+      {view === ViewState.RECRUITMENT && (can('recruitment.use') ? (
         <RecruitmentPage
           playerData={players}
           teamStats={teamStats}
           onSelectPlayer={handleSelectPlayer}
           onNavigate={handleNavigate}
         />
-      )}
+      ) : <PlanLockedView label="Recrutement" />)}
 
       {view === ViewState.PROSPECTS && (
         <Prospects

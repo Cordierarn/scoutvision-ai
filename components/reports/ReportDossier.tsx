@@ -26,6 +26,8 @@ import { Note, STATUS_META, SectionBlock, StatusChip, TYPE_LABELS, fmtDate, fmtD
 import { PdfMode } from '../../utils/scoutReportPdf';
 import { RATING_LABELS, gridGaps, isBlindHidden } from '../../utils/observationGrid';
 import { EyeOff } from 'lucide-react';
+import { can } from '../../services/entitlements';
+import { PlanLockNote } from '../ui/PlanLock';
 
 const INT = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 const D1 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -218,8 +220,10 @@ export const ReportDossier: React.FC<ReportDossierProps> = ({
           </label>
           <div className="flex flex-wrap gap-1.5 ml-auto">
             {onOpenPlayer && <button type="button" className="sv-btn sv-btn-ghost sv-btn-sm" onClick={onOpenPlayer}><ExternalLink className="w-3.5 h-3.5" aria-hidden /> Fiche</button>}
-            <button ref={exportRef} type="button" className="sv-btn sv-btn-secondary sv-btn-sm" onClick={() => exportPdf('synthese')} disabled={exporting} title="Rapport synthèse : quatre pages, dernière synthèse"><Download className="w-3.5 h-3.5" aria-hidden /> {exporting ? 'Export…' : 'PDF'}</button>
-            <button ref={exportFullRef} type="button" className="sv-btn sv-btn-ghost sv-btn-sm" onClick={() => exportPdf('complet')} disabled={exporting} title="Rapport complet : annexe avec l'historique des synthèses et toutes les métriques">PDF complet</button>
+            {!can('export.pdf') ? <PlanLockNote label="Export PDF" className="self-center" /> : <>
+              <button ref={exportRef} type="button" className="sv-btn sv-btn-secondary sv-btn-sm" onClick={() => exportPdf('synthese')} disabled={exporting} title="Rapport synthèse : quatre pages, dernière synthèse"><Download className="w-3.5 h-3.5" aria-hidden /> {exporting ? 'Export…' : 'PDF'}</button>
+              <button ref={exportFullRef} type="button" className="sv-btn sv-btn-ghost sv-btn-sm" onClick={() => exportPdf('complet')} disabled={exporting} title="Rapport complet : annexe avec l'historique des synthèses et toutes les métriques">PDF complet</button>
+            </>}
             {!confirmDelete
               ? <button type="button" className="sv-btn sv-btn-ghost sv-btn-sm" onClick={() => setConfirmDelete(true)}><Trash2 className="w-3.5 h-3.5" aria-hidden /> Supprimer</button>
               : (

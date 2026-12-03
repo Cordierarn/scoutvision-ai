@@ -16,6 +16,7 @@
 
 import { PlayerData, TeamStats, ShotEvent } from '../types';
 import type { ReliabilityModel, SmallSamplesFile } from '../utils/reliability';
+import { can } from './entitlements';
 
 // ============================================
 // TYPES
@@ -456,6 +457,8 @@ class DataLoader {
    * Modèle de transfert (mis en cache) ; null si le pipeline ne l'a pas produit
    */
   loadTransferModel(): Promise<TransferModel | null> {
+    // Hors de l'offre du compte : le fichier n'est pas demandé (le serveur le refuserait)
+    if (!can('recruitment.use')) return Promise.resolve(null);
     if (!this.transfer) {
       this.transfer = fetchOptionalJSON<TransferModel>('/data/models/transfer.json');
       this.transfer.catch(() => { this.transfer = null; });
@@ -491,6 +494,8 @@ class DataLoader {
    * Valeurs Transfermarkt actuelles par joueur (mises en cache) ; null sans données de marché
    */
   loadMarketValues(): Promise<MarketValues | null> {
+    // Hors de l'offre du compte : le fichier n'est pas demandé (le serveur le refuserait)
+    if (!can('market.values')) return Promise.resolve(null);
     if (!this.market) {
       this.market = fetchOptionalJSON<Columnar & { scrapedAt?: string | null }>('/data/market.json').then(data => {
         if (!data) return null;

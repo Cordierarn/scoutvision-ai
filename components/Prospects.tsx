@@ -24,6 +24,8 @@ import {
   Gem, Plus, Minus, RotateCcw, Save, Trash2, X, Download, Star, Eye, ListTree, SlidersHorizontal, ChevronDown, Search, ArrowRight,
 } from 'lucide-react';
 import { exportProspects } from '../utils/exportUtils';
+import { can } from '../services/entitlements';
+import { PlanLockNote } from './ui/PlanLock';
 import { metricLabel, positionLabel, positionName } from '../utils/labels';
 import { getWatchlist, addToWatchlist, removeFromWatchlist } from '../services/storageService';
 import { dataLoader } from '../services/dataLoader';
@@ -776,12 +778,12 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
           <button type="button" role="radio" aria-checked={view === 'small'} onClick={() => setView('small')} className={`sv-seg-btn ${view === 'small' ? 'sv-seg-on' : ''}`}>Petits temps de jeu</button>
         </div>
         {view === 'base' && <span className="hidden xl:inline text-2xs text-ink-4">Profil recherché → contraintes → joueurs correspondants → pourquoi ils ressortent → fiche</span>}
-        {view === 'base' && rows.length > 0 && (
+        {view === 'base' && rows.length > 0 && (!can('export.csv') ? <PlanLockNote label="Export CSV" className="ml-auto" /> : (
           <button onClick={() => exportProspects(rows, roleName, thresholdKeys)} className="sv-btn sv-btn-secondary ml-auto"
             data-tip="Rang, rôle et indice du rôle inclus" data-tip-pos="left">
             <Download className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Exporter</span> ({rows.length})
           </button>
-        )}
+        ))}
       </div>
 
       {view === 'small' && <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto"><SmallSamples /></div>}

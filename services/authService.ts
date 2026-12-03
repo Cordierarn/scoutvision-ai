@@ -8,6 +8,7 @@
  */
 
 import { createContext, useContext } from 'react';
+import { type ClientEntitlements, parseEntitlements } from './entitlements';
 
 /**
  * Rôle du compte, lu dans la réponse de /api/auth/session. Le serveur le tire de la session vérifiée et
@@ -23,6 +24,8 @@ export interface SessionState {
   provider: 'legacy' | 'supabase';
   /** Espace de stockage local propre au compte ('' : propriétaire historique, données existantes du navigateur) */
   storageNamespace: string;
+  /** Droits de l'offre calculés par le serveur ; null : offres non appliquées (toutes les fonctions client proposées) */
+  entitlements: ClientEntitlements | null;
 }
 
 /** Vues réservées au propriétaire (le serveur refuse leurs ressources à tout autre rôle) */
@@ -76,9 +79,12 @@ export async function checkSession(): Promise<SessionCheck> {
   try {
     const res = await fetch('/api/auth/session', { cache: 'no-store', credentials: 'same-origin' });
     if (!res.ok) return { status: 'error' };
-    const body = await res.json() as { authenticated?: boolean; user?: string | null; open?: boolean; role?: unknown; provider?: unknown; appAccess?: unknown; storageNamespace?: unknown };
+    const body = await res.json() as { authenticated?: boolean; user?: string | null; open?: boolean; role?: unknown; provider?: unknown; appAccess?: unknown; storageNamespace?: unknown; entitlementsEnforced?: unknown; entitlements?: unknown };
     if (!body.authenticated) return { status: 'anonymous' };
     if (body.appAccess === false) return { status: 'no_app_access' };
+    // Offres appliquées par le serveur : sans droits lisibles, l'application n'est pas montée (nouvel essai proposé)
+    const entitlements = body.entitlementsEnforced === true ? parseEntitlements(body.entitlements) : null;
+    if (body.entitlementsEnforced === true && !entitlements) return { status: 'error' };
     const role: Role = body.role === 'pro' || body.role === 'member' ? body.role : body.open === true || body.role === 'owner' ? 'owner' : 'member';
     return {
       status: 'authenticated',
@@ -86,6 +92,7 @@ export async function checkSession(): Promise<SessionCheck> {
         user: body.user ?? null, open: body.open === true, role,
         provider: body.provider === 'supabase' ? 'supabase' : 'legacy',
         storageNamespace: typeof body.storageNamespace === 'string' && /^[A-Za-z0-9_-]{0,40}$/.test(body.storageNamespace) ? body.storageNamespace : 'inconnu',
+        entitlements,
       },
     };
   } catch {
@@ -148,7 +155,7 @@ export function installSessionGuard(): void {
   });
 }
 
-export const AuthContext = createContext<SessionState>({ user: null, open: true, role: 'owner', provider: 'legacy', storageNamespace: '' });
+export const AuthContext = createContext<SessionState>({ user: null, open: true, role: 'owner', provider: 'legacy', storageNamespace: '', entitlements: null });
 export const useAuth = () => useContext(AuthContext);
 
 /** Nom affiché : identifiant avec une majuscule (« scout » → « Scout ») */

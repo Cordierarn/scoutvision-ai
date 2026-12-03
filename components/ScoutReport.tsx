@@ -25,6 +25,7 @@ import { PlayerPicker } from './reports/PlayerPicker';
 import { EMPTY_FILTERS, ListFilters, ReportList } from './reports/ReportList';
 import { ReportDossier } from './reports/ReportDossier';
 import { Note } from './reports/shared';
+import { can, lockedMessage } from '../services/entitlements';
 
 const WIDE = '(min-width: 1280px)';
 type Step = 'list' | 'dossier';
@@ -92,6 +93,8 @@ const ScoutReport: React.FC<{ data: PlayerData[]; onSelectPlayer?: (player: Play
   } : undefined;
 
   const onExportPdf = (record: ScoutReportRecord, mode: PdfMode = 'synthese') => {
+    // Export absent de l'offre du compte : aucun document n'est créé (les boutons ne sont pas proposés non plus)
+    if (!can('export.pdf')) { setExportError(lockedMessage('Export PDF')); return; }
     setExporting(true); setExportError(null);
     // Laisse le bouton afficher son état avant le calcul du PDF (photo chargée puis document écrit)
     setTimeout(async () => {

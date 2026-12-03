@@ -13,7 +13,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { safeNext } from '../../../services/authService';
 import { AuthShell, Field, Link, Notice, PasswordField, Submit } from './AuthShell';
-import { AccountConfig, AccountMe, accountApi, errorOf } from './accountApi';
+import { AccountConfig, AccountMe, accountApi, accountPlan, errorOf } from './accountApi';
+import { type ClientEntitlements, scopeSummary } from '../../../services/entitlements';
 
 const query = () => new URLSearchParams(window.location.search);
 const go = (path: string) => window.location.assign(path);
@@ -279,11 +280,15 @@ export const AccountProfile: React.FC = () => {
   const [busy, setBusy] = useState<'name' | 'local' | 'global' | null>(null);
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const confirmed = query().get('confirme') === '1';
+  const [plan, setPlan] = useState<ClientEntitlements | null>(null);
 
   useEffect(() => {
     void accountApi.me().then(r => {
-      if (r.ok && r.data.authenticated) { setMe(r.data); setName(r.data.displayName ?? ''); }
-      else go('/compte/connexion?next=%2Fcompte');
+      if (r.ok && r.data.authenticated) {
+        setMe(r.data); setName(r.data.displayName ?? '');
+        // Offre et quotas : seulement pour un compte qui accède à l'application
+        if (r.data.appAccess) void accountPlan().then(setPlan);
+      } else go('/compte/connexion?next=%2Fcompte');
     });
   }, []);
 
@@ -317,7 +322,18 @@ export const AccountProfile: React.FC = () => {
           <dt className="text-ink-3">Adresse</dt><dd className="text-ink break-all">{me.email}</dd>
           <dt className="text-ink-3">Statut</dt>
           <dd className="text-ink">{STATUS_LABELS[status]}{me.owner && <span className="ml-2 sv-label text-accent">Propriétaire</span>}</dd>
+          {plan && plan.plan !== 'owner' && <>
+            <dt className="text-ink-3">Offre</dt>
+            <dd className="text-ink">{plan.label}{scopeSummary(plan) && <span className="text-ink-3"> ({scopeSummary(plan)})</span>}</dd>
+            {plan.quotas?.filter(q => q.limit !== null && q.limit > 0).map(q => (
+              <React.Fragment key={`${q.id}-${q.period}`}>
+                <dt className="text-ink-3">{q.label}</dt>
+                <dd className="text-ink">{(q.remaining ?? 0).toLocaleString('fr-FR')} sur {(q.limit ?? 0).toLocaleString('fr-FR')} {q.period === 'day' ? 'restantes aujourd\'hui' : 'restantes ce mois-ci'}</dd>
+              </React.Fragment>
+            ))}
+          </>}
         </dl>
+        {plan && plan.plan !== 'owner' && plan.upgrade.eligible && <Notice kind="info">L'offre {plan.upgrade.label} n'est pas encore ouverte à la souscription.</Notice>}
         {status === 'pending' && <Notice kind="info">Votre compte est créé. L'accès aux données football est ouvert après validation par l'équipe.</Notice>}
         {status === 'suspended' && <Notice kind="error">Ce compte est suspendu : l'accès à l'application est fermé.</Notice>}
         {status === 'active' && me.mode === 'supabase_test' && <Notice kind="info">Comptes en phase d'essai : l'application reste accessible par la connexion habituelle.</Notice>}

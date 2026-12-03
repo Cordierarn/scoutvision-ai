@@ -1,4 +1,5 @@
 import { PlayerData } from '../types';
+import { can, lockedMessage } from '../services/entitlements';
 
 /** Début de cellule interprété comme une formule par les tableurs (=, +, -, @, tabulation, retour chariot) */
 const FORMULA_START = /^[=+\-@\t\r]/;
@@ -32,6 +33,11 @@ export function exportToCSV(
   filename: string = 'players_export',
   columns?: string[]
 ): void {
+  // Export absent de l'offre du compte : aucun fichier n'est créé (les boutons ne sont pas proposés non plus)
+  if (!can('export.csv')) {
+    alert(lockedMessage('Export CSV'));
+    return;
+  }
   if (players.length === 0) {
     alert('Aucun joueur à exporter');
     return;
