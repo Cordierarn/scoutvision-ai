@@ -6,7 +6,7 @@ competitions, 2021-22 → current season, updated twice a week). It is prepared 
 published to a **private** release; this public repository never contains it.
 
 ```
-PitchApi-big-5 releases ──► update-data.yml (prepare_data.py, prepare_lab.py)
+PitchApi-big-5 releases ──► update-data.yml (prepare_data.py, prepare_lab.py, prepare_tpvi.py)
                                    │
                                    ▼
           private release `scoutvision-data` (scoutvision-data.tar.gz) ──► npm run data:pull ──► public/data/
@@ -51,7 +51,8 @@ them to that workflow, before `publish-data`) to keep these indicators current.
 
 `.github/workflows/update-data.yml` runs every Monday and Friday at 10:30 UTC
 (after the PitchApi-big-5 update at 08:00) and on demand (*Actions* > *Run workflow*).
-It runs `scripts/prepare_data.py` then `scripts/prepare_lab.py` and uploads `scoutvision-data.tar.gz` to the
+It runs `scripts/prepare_data.py`, `scripts/prepare_lab.py` and `scripts/prepare_tpvi.py` (owner-only
+player value index; a failure of this last step does not block the publication) and uploads `scoutvision-data.tar.gz` to the
 **private** release `scoutvision-data` of PitchApi-big-5. Nothing is committed
 to this public repo, and no artifact or cache holds the data.
 
