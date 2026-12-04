@@ -5,13 +5,19 @@
  * puces retirables sous les champs (`activeConstraints`, composant `ActiveFilters` de la Base joueurs). Retirer
  * une puce remet le champ à sa valeur de départ : c'est le même changement de filtre qu'à la main, la recherche
  * (`searchCandidates`) n'est pas touchée.
+ *
+ * Phase 5C.5B.1 : l'âge se règle sur une tranche à deux poignées (AgeRange : le minimum ne peut plus dépasser le
+ * maximum, la recherche part à la fin du geste), les aides s'ouvrent au clic (HelpTip, accessibles au toucher).
+ * Les filtres, leurs bornes et leur ordre d'application sont ceux d'avant.
  */
 
 import React from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { LeagueScope, SearchFilters, AGE_RANGE } from '../../utils/recruitment';
 import { formatEuro } from '../../utils/format';
-import { InfoTip } from '../ui';
+import { HelpTip } from '../ui/Popover';
+import AgeRange from './AgeRange';
+import { CandidateOrder, ORDER_DIRECTION } from './candidateColumns';
 import { ActiveFilter, ActiveFilters } from '../players/ActiveFilters';
 
 export type SortKey = 'next' | 'efficient' | 'age' | 'value';
@@ -71,6 +77,23 @@ export function activeConstraints(
   return out;
 }
 
+/**
+ * En-tête de colonne cliqué : la préférence qu'il règle. Jamais un ordre nouveau : `projection`, `age` et `value`
+ * sont trois choix de la liste « Ordre », `complement` coche la préférence de complémentarité (même état qu'à la main).
+ */
+export const orderPatch = (order: CandidateOrder): { sort?: SortKey; preferComplement: boolean } => (order === 'complement'
+  ? { preferComplement: true }
+  : { sort: order === 'projection' ? 'next' : order, preferComplement: false });
+
+/** Colonne qui porte l'ordre affiché, et son sens ; « efficients d'abord » n'a pas de colonne */
+export const orderColumn = (sort: SortKey, byComplement: boolean): { column: CandidateOrder; direction: 'ascending' | 'descending' } | null => {
+  const column: CandidateOrder | null = byComplement ? 'complement' : sort === 'next' ? 'projection' : sort === 'age' ? 'age' : sort === 'value' ? 'value' : null;
+  return column ? { column, direction: ORDER_DIRECTION[column] } : null;
+};
+
+/** Retour au réglage de départ : le même changement que « Tout effacer » sous les champs */
+export const resetConstraints = (defaults: SearchFilters): Partial<SearchFilters> => ({ ...defaults, maxValue: undefined, contractWithinMonths: undefined });
+
 export interface SearchControlsProps {
   filters: SearchFilters;
   /** Réglage de départ de l'équipe (seuil de minutes abaissé en saison en cours) : référence des contraintes actives */
@@ -104,21 +127,11 @@ const SearchControls: React.FC<SearchControlsProps> = ({
         <div className="flex items-center gap-1.5 mb-1.5">
           <SlidersHorizontal className="w-3.5 h-3.5 text-ink-3" aria-hidden />
           <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-ink">Contraintes</h3>
-          <InfoTip text="Filtres éliminatoires, appliqués dans l'ordre de l'entonnoir : poste, minutes, âge, championnats, budget, contrat. Un joueur sans donnée (âge, valeur, contrat) est compté à part." />
+          <HelpTip label="contraintes" align="start" text="Filtres éliminatoires, appliqués dans l'ordre de l'entonnoir : poste, minutes, âge, championnats, budget, contrat. Un joueur sans donnée (âge, valeur, contrat) est compté à part." />
         </div>
         <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-          <fieldset className={label}>
-            <legend>Âge</legend>
-            <span className="flex items-center gap-1 mt-1">
-              <input type="number" min={AGE_RANGE[0]} max={AGE_RANGE[1]} value={filters.minAge} name="minAge"
-                onChange={e => onFilters({ minAge: Number(e.target.value) || AGE_RANGE[0] })}
-                className="sv-input sv-input-sm !w-14" aria-label="Âge minimum" />
-              <span className="text-ink-3" aria-hidden>–</span>
-              <input type="number" min={AGE_RANGE[0]} max={AGE_RANGE[1]} value={filters.maxAge} name="maxAge"
-                onChange={e => onFilters({ maxAge: Number(e.target.value) || AGE_RANGE[1] })}
-                className="sv-input sv-input-sm !w-14" aria-label="Âge maximum" />
-            </span>
-          </fieldset>
+          <AgeRange min={AGE_RANGE[0]} max={AGE_RANGE[1]} value={[filters.minAge, filters.maxAge]}
+            onCommit={([minAge, maxAge]) => onFilters({ minAge, maxAge })} />
           <label className={label}>
             Minutes min.
             <select name="minMinutes" value={filters.minMinutes} onChange={e => onFilters({ minMinutes: Number(e.target.value) })}
@@ -162,7 +175,7 @@ const SearchControls: React.FC<SearchControlsProps> = ({
             </label>
           )}
         </div>
-        <ActiveFilters filters={active} onReset={() => onFilters({ ...defaults, maxValue: undefined, contractWithinMonths: undefined })} className="mt-2.5" />
+        <ActiveFilters filters={active} onReset={() => onFilters(resetConstraints(defaults))} className="mt-2.5" />
         {(!fullAge || !hasValue) && (
           <p className="text-xs text-ink-3 mt-1.5">
             {!fullAge && 'Tranche d\'âge restreinte : joueur sans âge connu écarté. '}
@@ -174,7 +187,7 @@ const SearchControls: React.FC<SearchControlsProps> = ({
       <div className="pt-3 border-t border-line">
         <div className="flex items-center gap-1.5 mb-1.5">
           <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-ink">Préférences</h3>
-          <InfoTip text="Les préférences changent seulement l'ordre de la liste : la sélection reste les meilleures projections sportives, et aucune projection n'est modifiée. La complémentarité est indicative : elle n'entre pas dans la projection sportive et n'est pas couverte par la validation historique du modèle de transfert." />
+          <HelpTip label="préférences" align="start" text="Les préférences changent seulement l'ordre de la liste : la sélection reste les meilleures projections sportives, et aucune projection n'est modifiée. La complémentarité est indicative : elle n'entre pas dans la projection sportive et n'est pas couverte par la validation historique du modèle de transfert." />
         </div>
         <div className="flex flex-wrap items-end gap-x-5 gap-y-2">
           <label className={`${label} min-w-0 max-w-full`}>

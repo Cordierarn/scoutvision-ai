@@ -16,7 +16,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, List, ScatterChart as ScatterIcon, UserSearch, Users } from 'lucide-react';
+import { ChevronDown, ChevronRight, List, ScatterChart as ScatterIcon, UserSearch, Users, X } from 'lucide-react';
 import { PlayerData, TeamStats, ViewState, getPlayerSeason } from '../types';
 import { dataLoader } from '../services/dataLoader';
 import { queryService } from '../services/queryService';
@@ -39,9 +39,11 @@ import { EmptyState, LoadError, PercentileValue, Skeleton } from './ui';
 import { marketLockedText, marketVisible } from './analysis/AnalysisParts';
 import NeedsPanel from './recruitment/NeedsPanel';
 import NeedSummary from './recruitment/NeedSummary';
-import SearchControls, { SORT_LABELS, SortKey } from './recruitment/SearchControls';
+import SearchControls, { SORT_LABELS, SortKey, activeConstraints, orderColumn, orderPatch, resetConstraints } from './recruitment/SearchControls';
 import FunnelLine from './recruitment/FunnelLine';
-import CandidateTable, { SortedColumn, candidateKey, candidateLayout } from './recruitment/CandidateTable';
+import CandidateTable, { SortedColumn, candidateKey } from './recruitment/CandidateTable';
+import type { CandidateColumnId, CandidateOrder } from './recruitment/candidateColumns';
+import { readHiddenColumns, writeHiddenColumns } from './recruitment/columnPrefs';
 import ValueScatter from './recruitment/ValueScatter';
 import CandidateDossier from './recruitment/CandidateDossier';
 import MethodNote from './recruitment/MethodNote';
@@ -269,10 +271,7 @@ const RecruitmentPanel: React.FC<RecruitmentPanelProps> = ({ teamKey, playerData
   }, [candidates, sortKey, byComplement]);
 
   // Présentation : colonne qui porte l'ordre, réglage de départ des contraintes
-  const sortedColumn: SortedColumn = useMemo(() => (byComplement ? { column: 'complement', direction: 'descending' }
-    : sortKey === 'next' ? { column: 'projection', direction: 'descending' }
-      : sortKey === 'age' ? { column: 'age', direction: 'ascending' }
-        : sortKey === 'value' ? { column: 'value', direction: 'ascending' } : null), [byComplement, sortKey]);
+  const sortedColumn: SortedColumn = useMemo(() => orderColumn(sortKey, byComplement), [sortKey, byComplement]);
   const defaultFilters = useMemo(() => freshMemory(!!ready?.inProgress).filters, [ready?.inProgress]);
 
   const profile = useMemo(() => (ready ? squadProfile(ready.teamId, leagueAll) : []), [ready, leagueAll]);
@@ -319,8 +318,17 @@ const RecruitmentPanel: React.FC<RecruitmentPanelProps> = ({ teamKey, playerData
   const chooseManual = useCallback((pos: string) => update({ manualPosition: pos, role: null, candidate: null }), [update]);
   const chooseRole = useCallback((name: string) => update({ role: name, candidate: null }), [update]);
   const setFilters = useCallback((patch: Partial<SearchFilters>) => setState(s => ({ ...s, filters: { ...s.filters, ...patch } })), []);
+  // Contraintes qui s'écartent du réglage de départ : rappelées, retirables, quand la liste est vide
+  const activeList = useMemo(() => activeConstraints(state.filters, defaultFilters, { value: hasValue, contract: hasContract })
+    .map(c => ({ id: c.id, label: c.label, removeLabel: c.removeLabel, onRemove: () => setFilters(c.patch) })),
+  [state.filters, defaultFilters, hasValue, hasContract, setFilters]);
   const setSort = useCallback((sort: SortKey) => update({ sort }), [update]);
   const setPreferComplement = useCallback((on: boolean) => update({ preferComplement: on }), [update]);
+  // En-tête de colonne : l'un des ordres que les préférences proposent déjà (même état qu'un réglage à la main)
+  const orderBy = useCallback((order: CandidateOrder) => update(orderPatch(order)), [update]);
+  // Colonnes retirées de la liste : préférence d'affichage, gardée dans l'espace du compte
+  const [hiddenColumns, setHiddenColumns] = useState<CandidateColumnId[]>(readHiddenColumns);
+  const chooseColumns = useCallback((hidden: CandidateColumnId[]) => { setHiddenColumns(hidden); writeHiddenColumns(hidden); }, []);
   const selectCandidate = useCallback((id: string) => {
     // Sous 1 280 px le dossier est une étape : on y va et le focus suit
     if (isWide()) update({ candidate: id });
@@ -476,14 +484,33 @@ const RecruitmentPanel: React.FC<RecruitmentPanelProps> = ({ teamKey, playerData
                     projections ; aucune projection n'est modifiée et cette lecture n'est pas couverte par la validation historique.
                   </Note>
                 )}
+                <p className="sr-only" role="status" data-recruit="result-count">
+                  {candidates.length === 0 ? 'Aucun candidat ne répond aux contraintes.' : `${candidates.length} candidat${candidates.length > 1 ? 's' : ''} dans la liste.`}
+                </p>
                 <div ref={listRef} className="border-t border-line">
                   {candidates.length === 0 ? (
-                    <EmptyState title="Aucun joueur ne répond aux contraintes.">Élargissez l'âge, les minutes, le budget ou les championnats.</EmptyState>
+                    <EmptyState title="Aucun joueur ne répond aux contraintes.">
+                      {activeList.length > 0 ? (
+                        <>
+                          <span className="block">Retirez une contrainte, ou revenez au réglage de départ.</span>
+                          <ul className="mt-3 flex flex-wrap justify-center gap-1.5" aria-label="Contraintes actives" data-recruit="empty-constraints">
+                            {activeList.map(f => (
+                              <li key={f.id}>
+                                <button type="button" className="sv-chip sv-chip-on max-w-full" onClick={f.onRemove} aria-label={f.removeLabel} title={f.removeLabel}>
+                                  <span className="truncate">{f.label}</span> <X className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                          <button type="button" className="sv-btn sv-btn-secondary sv-btn-sm mt-3" onClick={() => setFilters(resetConstraints(defaultFilters))}>Revenir au réglage de départ</button>
+                        </>
+                      ) : 'Élargissez l\'âge, les minutes, le budget ou les championnats.'}
+                    </EmptyState>
                   ) : listView === 'list' ? measuredWidth.current > 0 && (
                     <CandidateTable key={`${slotIndex}-${roleName}`} candidates={sorted} selectedId={focusId} onSelect={selectCandidate}
                       incumbentNext={incumbent?.next} hasMarket={hasValue} hasComplements={complements.length > 0}
-                      partnerName={partnerName} fewMinutes={fewMinutes} sorted={sortedColumn}
-                      layout={candidateLayout(measuredWidth.current, hasValue)} />
+                      partnerName={partnerName} fewMinutes={fewMinutes} sorted={sortedColumn} onOrder={orderBy}
+                      width={measuredWidth.current} hiddenColumns={hiddenColumns} onHiddenColumns={chooseColumns} />
                   ) : (
                     <div className="p-4">
                       <ValueScatter candidates={candidates} baseline={incumbent?.next} baselineName={need?.starter?.Player} selectedId={focusId} onPick={selectCandidate} />

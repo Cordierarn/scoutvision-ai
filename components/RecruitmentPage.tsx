@@ -7,16 +7,19 @@
  * (RecruitmentHeader) ; sans équipe, le titre est « Recrutement » et la recherche est seule.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, UserSearch } from 'lucide-react';
 import { PlayerData, TeamStats, ViewState, getPlayerSeason, getSeasonLabel } from '../types';
 import { queryService } from '../services/queryService';
 import { resolveTeamLeague } from '../utils/teamContext';
-import { EmptyState } from './ui';
+import { EmptyState, Skeleton } from './ui';
 import TeamSearch from './TeamSearch';
-import RecruitmentPanel from './RecruitmentPanel';
 import RecruitmentHeader from './recruitment/RecruitmentHeader';
 import { openTeamAnalysis } from './team/teamMemory';
+
+// Panneau chargé à la demande (phase 5C.5B.1) : son code, TanStack Table et Radix Popover ne pèsent pas sur le
+// lot principal, que reçoivent aussi les comptes pour qui le Recrutement reste retenu.
+const RecruitmentPanel = lazy(() => import('./RecruitmentPanel'));
 
 const recruitmentMemory = { team: '' };
 
@@ -74,7 +77,9 @@ const RecruitmentPage: React.FC<{
           Besoins par poste du onze type, profil de l'effectif et joueurs projetés dans l'équipe la saison prochaine.
         </EmptyState>
       ) : (
-        <RecruitmentPanel key={team} teamKey={team} playerData={playerData} teamStats={teamStats} onSelectPlayer={onSelectPlayer} onNavigate={onNavigate} />
+        <Suspense fallback={<div className="p-4 sm:p-5" role="status" aria-label="Chargement du recrutement"><Skeleton /></div>}>
+          <RecruitmentPanel key={team} teamKey={team} playerData={playerData} teamStats={teamStats} onSelectPlayer={onSelectPlayer} onNavigate={onNavigate} />
+        </Suspense>
       )}
     </div>
   );
