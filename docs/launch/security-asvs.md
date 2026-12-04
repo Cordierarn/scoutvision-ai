@@ -24,7 +24,7 @@ Legend: ✅ met · ⚠️ partial or accepted residual · ❌ gap · — not app
 | V12 Secure communication | ✅ | HTTPS redirect (Host checked), HSTS one year with `includeSubDomains` (no `preload`: deliberate, a commitment to decide with the domain, TM-DOMAIN) |
 | V13 Configuration | ✅ | Secrets only in Config Vars; start-up refuses Supabase secret keys, Stripe live keys and live mode; configuration errors name the variable, never its value |
 | V14 Data protection | ⚠️ | Data minimised (see [privacy register](privacy-register.md)); `Cache-Control` on private responses; usage counters and webhook ids kept without purge |
-| V15 Secure coding and architecture | ✅ | Dependencies audited, SBOM, dependency review on PRs (5E); server free of framework; browser never computes models |
+| V15 Secure coding and architecture | ✅ | Dependencies audited (blocking on high), SBOM (5E), dependency review once the dependency graph is enabled; server free of framework; browser never computes models |
 | V16 Security logging and error handling | ⚠️ | Structured logs with request id and redaction (5E); generic error pages; **no dedicated security event log** (sign-in failures, lockouts and admin actions are not recorded as events) and **no admin audit trail** |
 | V17 WebRTC | — | Not used |
 
@@ -89,7 +89,7 @@ this is acceptable; scaling out needs a shared store (TECH-ASVS-RESIDUAL).
 |---|---|
 | `npm audit` (all dependencies) | **0 vulnerabilities** after 5E (was 3 in dev tooling: `tinypool` critical ×2 through Vitest 3, `@vitest/mocker` moderate — fixed by Vitest 4.1 and an explicit `vite-node`) |
 | `npm audit --omit=dev` | 0 (before and after) |
-| CI `supply-chain` job | secret scan with full history, `actions/dependency-review-action` on PRs (fails on high), `npm audit --audit-level=high`, CycloneDX SBOM uploaded as an artifact (90 days) |
+| CI `supply-chain` job | secret scan with full history, `npm audit --audit-level=high` (blocking), CycloneDX SBOM uploaded as an artifact (90 days); `actions/dependency-review-action` (fails on high) runs only once the owner enables the repository's dependency graph (Settings → Code security) and sets the repository variable `DEPENDENCY_REVIEW=on` — the first CI run showed the graph is disabled |
 | SBOM | `npm sbom --omit dev --sbom-format cyclonedx`: 223 components; licences MIT 194, ISC 13, Apache-2.0 7, BSD-3-Clause 2, Unlicense 2, others permissive; `rgbcolor@1.0.1` has no licence metadata (to check); no GPL/AGPL |
 | Dependabot | npm and Actions, grouped (existing) |
 | Lockfile | `npm ci` frozen install in every job |

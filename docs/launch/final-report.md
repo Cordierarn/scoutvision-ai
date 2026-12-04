@@ -14,7 +14,7 @@ with exit code 1 by design.
 
 | Area | Change |
 |---|---|
-| Supply chain | Vitest 4.1 and explicit `vite-node`: `npm audit` 3 → 0 (two critical in dev tooling); CI job `supply-chain`: secret scan over the full history, dependency review on PRs, `npm audit --audit-level=high`, CycloneDX SBOM artifact |
+| Supply chain | Vitest 4.1 and explicit `vite-node`: `npm audit` 3 → 0 (two critical in dev tooling); CI job `supply-chain`: secret scan over the full history, `npm audit --audit-level=high`, CycloneDX SBOM artifact, dependency review once the owner enables the dependency graph (`DEPENDENCY_REVIEW=on`) |
 | Logs | Structured JSON lines, `X-Request-Id` on every response, redaction of e-mails, tokens, keys, cookies and sensitive parameters, no log injection |
 | Health | `/healthz` answers `GET`/`HEAD` only (405 otherwise) |
 | Error monitoring | Sentry adapter refuses non-EU DSNs (monitoring stays off); messages and exception values scrubbed |

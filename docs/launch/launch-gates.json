@@ -17,7 +17,7 @@
     {
       "id": "TECH-DEPENDENCIES",
       "category": "TECHNICAL",
-      "title": "npm audit: 0 vulnerabilities (production and development); dependency review and SBOM on every PR",
+      "title": "npm audit: 0 vulnerabilities (production and development), blocking on high in CI; SBOM on every PR; dependency review once the dependency graph is enabled",
       "state": "PASS",
       "owner": "Engineering",
       "evidence": [

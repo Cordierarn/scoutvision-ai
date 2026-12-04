@@ -127,7 +127,7 @@ jobs:
           if-no-files-found: ignore
 
   # Chaîne d'approvisionnement (phase 5E) : secrets dans l'arbre et l'historique, revue des dépendances ajoutées
-  # par la PR (gravité haute ou critique bloquante), audit complet (outils de développement compris) et SBOM
+  # par la PR (gravité haute ou critique bloquante, si le graphe des dépendances est activé), audit complet (outils de développement compris) et SBOM
   # CycloneDX des dépendances de production, gardée comme artefact. Aucun secret, aucun envoi externe.
   supply-chain:
     name: supply-chain (secrets, dependency review, SBOM)
@@ -145,8 +145,10 @@ jobs:
       - name: Secrets (fichiers suivis et historique complet)
         run: node scripts/secret_scan.mjs --history
 
+      # Exige le graphe des dépendances (Settings → Code security), désactivé aujourd'hui : l'étape ne tourne qu'une
+      # fois la variable de dépôt DEPENDENCY_REVIEW=on posée par le propriétaire. L'audit npm ci-dessous reste bloquant.
       - name: Revue des dépendances de la PR
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && vars.DEPENDENCY_REVIEW == 'on'
         uses: actions/dependency-review-action@v4
         with:
           fail-on-severity: high
