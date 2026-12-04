@@ -32,8 +32,8 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.PITCHAPI_DATA_TOKEN }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Dépendances
@@ -52,7 +52,7 @@ jobs:
               --notes "CSV publics de football-data.co.uk téléchargés par Cordierarn/scoutvision-ai (research-odds.yml) pour le benchmark marché de la recherche prévision."
           fi
           gh release upload "$ODDS_RELEASE" "$RUNNER_TEMP/football-data-raw.tar.gz" -R "$DATA_REPO" --clobber
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: football-data-raw
           path: ${{ runner.temp }}/football-data-raw.tar.gz
