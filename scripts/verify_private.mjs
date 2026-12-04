@@ -21,8 +21,13 @@ if (!/^https?:\/\//.test(base)) {
 }
 
 const checks = [
-  // Page de connexion : /login (comptes historiques) ou /compte/connexion (mode supabase)
-  ['GET', '/', r => r.status === 302 && /^\/(login|compte\/connexion)/.test(r.headers.get('location') ?? ''), '302 vers /login ou /compte/connexion'],
+  // Accueil sans session : page publique (build avec site.html, phase 5D), qui ne charge jamais l'application, ou
+  // historiquement 302 vers la page de connexion : /login (comptes historiques) ou /compte/connexion (mode supabase)
+  ['GET', '/', r => (r.status === 302 && /^\/(login|compte\/connexion)/.test(r.headers.get('location') ?? '')) || r.status === 200,
+    '200 page publique sans l\'application, ou 302 vers /login ou /compte/connexion', body => !body || (/class="site-body"/.test(body) && !/id="root"/.test(body))],
+  // Pages publiques (phase 5D) : servies sans session, sans l'application ; build antérieur : 302 vers la connexion
+  ['GET', '/pricing', r => r.status === 200 || r.status === 302, '200 page publique, ou 302', body => !body || (/class="site-body"/.test(body) && !/id="root"/.test(body))],
+  ['GET', '/robots.txt', r => r.status === 200 || r.status === 401, '200 (Disallow /api/ et /data/) ou 401', body => !/^User-agent/m.test(body) || (/^Disallow: \/api\/$/m.test(body) && /^Disallow: \/data\/$/m.test(body))],
   ['GET', '/index.html', r => r.status === 302, '302 vers /login'],
   ['GET', '/data/index.json', r => r.status === 401, '401'],
   ['GET', '/data/players/2026-27.json', r => r.status === 401, '401'],

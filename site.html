@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#121416" />
+    <!-- En-tête de la page (titre, description, robots, adresse canonique, partage, données structurées) : remplacé
+         par le serveur pour chaque route (server/site/service.ts). Le bloc ci-dessous n'est qu'un repli sûr. -->
+    <!--site-head-->
+    <title>Tessera — Football intelligence</title>
+    <meta name="description" content="Tessera assemble les données football en preuves lisibles pour le scouting et le recrutement : percentiles par rôle, comparaisons, liste de suivi et rapports." />
+    <meta name="robots" content="noindex, nofollow" />
+    <!--/site-head-->
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <!-- Thème enregistré posé avant le premier rendu (même mécanisme que login.html et index.html) -->
+    <link rel="preload" as="script" href="/theme/boot.js" />
+    <script vite-ignore src="/theme/boot.js"></script>
+    <link rel="preload" href="/styles/fonts/IBMPlexSans-Regular-Latin1.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/styles/fonts/Newsreader-Medium-Latin1.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body class="site-body">
+    <!--site-body-->
+    <script type="module" src="/site.ts"></script>
+  </body>
+</html>
