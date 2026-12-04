@@ -1,7 +1,8 @@
 /**
  * Tessera - tessellation de profil d'un rôle (fiche joueur, section « Profil tactique »)
  *
- * Vue facultative à côté de la liste des meilleurs rôles, qui reste en place. Chaque tuile est une métrique de
+ * Vue facultative à côté de la liste des meilleurs rôles, qui reste en place. Forme compacte : une rangée par famille,
+ * toutes de même hauteur, part de la famille dans le rôle écrite sous son nom. Chaque tuile est une métrique de
  * l'indice du rôle : largeur au prorata de son poids (rolePresets.json), couleur du palier du percentile du pipeline,
  * valeur toujours écrite (la couleur ne porte jamais seule l'information). Percentile absent : contour pointillé et
  * « N/D ». Le cuivre n'entoure que la tuile choisie ; il ne remplit jamais une tuile.
@@ -93,32 +94,34 @@ export const ProfileTessellation: React.FC<ProfileTessellationProps> = ({ player
       {/* Tessellation : à partir de 640 px seulement (une colonne sur douze serait trop étroite sur un téléphone) */}
       {view === 'tiles' && (
         <div className="hidden sm:block" data-profile="tessellation">
-          <div role="group" aria-label={`Tessellation du profil : ${role.name}`} aria-describedby={`${uid}-legende`}
-            className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] gap-x-3 gap-y-1"
-            style={{ gridTemplateRows: `repeat(${layout.gridRows}, minmax(2.75rem, auto))` }}>
+          <div role="group" aria-label={`Tessellation du profil : ${role.name}`} aria-describedby={`${uid}-legende`} className="space-y-1.5">
             {layout.rows.map(row => (
-              <React.Fragment key={row.id}>
-                <div className="pt-1 border-t border-line-strong text-xs font-medium text-ink-2 leading-snug" style={{ gridRow: `span ${row.span}` }}>{row.label}</div>
-                <div className="grid gap-1" style={{ gridRow: `span ${row.span}`, gridTemplateColumns: `repeat(${row.columns}, minmax(0, 1fr))` }}>
+              <div key={row.id} className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] gap-x-3" data-family={row.id}>
+                <div className="pt-1 border-t border-line-strong text-xs leading-snug">
+                  <span className="block font-medium text-ink-2">{row.label}</span>
+                  <span className="block text-ink-3 num">{share(row.share)} du rôle</span>
+                </div>
+                {/* Largeur au prorata du poids (flex-grow = colonnes allouées) ; une tuile trop étroite passe à la ligne */}
+                <div className="flex flex-wrap gap-1">
                   {row.tiles.map(t => {
                     const on = selected === t.metric;
                     const style = t.tier ? TILE[t.tier] : null;
                     return (
                       <button key={t.metric} type="button" onClick={() => setSelected(on ? null : t.metric)} aria-pressed={on}
-                        aria-label={tileDescription(t)} data-tile={t.tier ?? 'missing'}
-                        style={{ gridColumn: `span ${t.columns}` }}
-                        className={`relative min-w-0 flex flex-col justify-between gap-1 p-2 pt-2.5 rounded-sm text-left overflow-hidden transition-colors duration-fast ${style ? style.fill : 'border border-dashed border-line-control'} ${on ? 'ring-[2.5px] ring-selected ring-offset-2 ring-offset-surface' : ''}`}>
+                        aria-label={tileDescription(t)} title={metricLabel(t.metric)} data-tile={t.tier ?? 'missing'}
+                        style={{ flex: `${t.columns} 1 0%` }}
+                        className={`relative min-w-[7rem] min-h-[4.5rem] flex flex-col gap-1 p-2 pt-2.5 rounded-sm text-left overflow-hidden transition-colors duration-fast ${style ? style.fill : 'border border-dashed border-line-control'} ${on ? 'ring-[2.5px] ring-selected ring-offset-2 ring-offset-surface' : ''}`}>
                         {style && <span className={`absolute inset-x-0 top-0 h-1 ${style.bar}`} aria-hidden />}
-                        <span className="block text-xs text-ink-2 leading-tight truncate" aria-hidden>{metricLabel(t.metric)}</span>
-                        <span className="flex items-baseline gap-1.5 min-w-0" aria-hidden>
+                        <span className="block text-xs text-ink-2 leading-tight break-words" aria-hidden>{metricLabel(t.metric)}</span>
+                        <span className="flex flex-wrap items-baseline gap-x-1.5 min-w-0" aria-hidden>
                           <span className="text-sm font-semibold text-ink num">{t.percentile === null ? 'N/D' : `P${t.percentile}`}</span>
-                          {t.inverted && t.percentile !== null && <span className="text-xs text-ink-2 num truncate">compté {t.scored}</span>}
+                          {t.inverted && t.percentile !== null && <span className="text-xs text-ink-2 num">compté {t.scored}</span>}
                         </span>
                       </button>
                     );
                   })}
                 </div>
-              </React.Fragment>
+              </div>
             ))}
           </div>
           <p className="mt-2 text-xs text-ink-2 min-h-[1rem]" aria-live="polite">

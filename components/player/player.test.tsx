@@ -11,7 +11,7 @@ import PlayerCard from '../PlayerCard';
 import { PlayerHero } from './PlayerHero';
 import { ProfileTessellation, tileDescription } from './ProfileTessellation';
 import { WatchButton } from './ProfileLayout';
-import { allocate, buildTessellation, TESSELLATION_COLUMNS, TESSELLATION_ROWS } from './profileTessellation';
+import { allocate, buildTessellation, TESSELLATION_COLUMNS } from './profileTessellation';
 import { evolutionComparable, frenchDate, heroFacts, PROFILE_SECTIONS } from './playerProfile';
 
 /** Rôle fictif : deux familles (Progression, Défense), un critère inversé */
@@ -57,9 +57,10 @@ describe('tessellation : construite sur l\'indice du rôle existant, sans donné
   const layout = buildTessellation(player(), PRESET)!;
   const tiles = layout.rows.flatMap(r => r.tiles);
 
-  it('familles de « Toutes les métriques », 8 rangées et 12 colonnes par rangée', () => {
+  it('familles de « Toutes les métriques », part de chaque famille dans le rôle, 12 colonnes par rangée', () => {
     expect(layout.rows.map(r => r.label)).toEqual(['Progression', 'Défense / récupération']);
-    expect(layout.rows.reduce((s, r) => s + r.span, 0)).toBe(TESSELLATION_ROWS);
+    expect(layout.rows.reduce((s, r) => s + r.share, 0)).toBeCloseTo(1, 10);
+    for (const row of layout.rows) expect(row.share).toBeCloseTo(row.tiles.reduce((s, t) => s + t.roleShare, 0), 10);
     for (const row of layout.rows) expect(row.tiles.reduce((s, t) => s + t.columns, 0)).toBe(TESSELLATION_COLUMNS);
     // Poids : éliminatoire au poids de base du rôle, classement au sien, inversé en valeur absolue
     expect(tiles.reduce((s, t) => s + t.roleShare, 0)).toBeCloseTo(1, 10);
@@ -86,13 +87,14 @@ describe('tessellation : construite sur l\'indice du rôle existant, sans donné
     expect(roleIndexOrNull(player({ 'Progressive passes per 90 pct': undefined, 'Progressive runs per 90 pct': undefined, 'Dribbled past per 90 pct': undefined } as Partial<PlayerData>), PRESET)).toBeNull();
   });
 
-  it('chaque rôle défini tient dans la grille (12 × 8) sans erreur', () => {
+  it('chaque rôle défini se dispose sans erreur (12 colonnes par famille, parts des familles = 100 %)', () => {
     for (const [name, preset] of Object.entries(DEFAULT_ROLE_PRESETS)) {
       const metrics = [...Object.keys(preset.metrics), ...Object.keys(preset.weights ?? {})];
       const full = player(Object.fromEntries(metrics.map(m => [`${m} pct`, 50])) as Partial<PlayerData>);
       const l = buildTessellation(full, preset);
       expect(l, name).not.toBeNull();
-      expect(l!.rows.reduce((s, r) => s + r.span, 0), name).toBe(Math.max(TESSELLATION_ROWS, l!.rows.length));
+      expect(l!.rows.reduce((s, r) => s + r.share, 0), name).toBeCloseTo(1, 10);
+      for (const row of l!.rows) expect(row.tiles.reduce((s, t) => s + t.columns, 0), name).toBe(Math.max(TESSELLATION_COLUMNS, row.tiles.length));
       expect(l!.index, name).toBe(roleIndex(full, preset));
     }
   });
@@ -107,6 +109,21 @@ describe('tessellation : rendu accessible', () => {
     expect(html).not.toMatch(/ring-selected ring-offset/);
     expect(html).not.toMatch(/bg-accent/);
     expect(html).toContain('aria-pressed="false"');
+  });
+
+  it('forme compacte : familles de même hauteur, part du rôle écrite, largeur au prorata du poids', () => {
+    // Familles du rôle fictif : Progression (2 métriques) et Défense / récupération (2), parts écrites en clair
+    const shares = buildTessellation(player(), PRESET)!.rows.map(r => `${Math.round(r.share * 100)} % du rôle`);
+    for (const text of shares) expect(html).toContain(text);
+    expect(html).not.toMatch(/grid-row|gridRow|grid-template-rows/);
+    const tiles = html.match(/<button[^>]*data-tile[^>]*>/g)!;
+    expect(tiles).toHaveLength(4);
+    for (const tag of tiles) {
+      expect(tag).toContain('min-h-[4.5rem]');
+      expect(tag).toMatch(/style="flex:\d+ 1 0%"/);
+    }
+    // Libellé jamais coupé : il passe à la ligne (ni troncature ni limite de lignes)
+    expect(html).not.toMatch(/leading-tight (truncate|line-clamp)/);
   });
 
   it('légende : rôle, indice, population et saison ; équivalent en tableau ; pas de texte sous 12 px', () => {
