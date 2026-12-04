@@ -187,6 +187,14 @@ describe('contenu des pages', () => {
     expect(page('/')).toContain('Profil fictif');
   });
 
+  it('phase 5F : chaque page cite la source des données football et les titulaires des photos et logos', () => {
+    for (const r of SITE_ROUTES) {
+      const html = renderSitePage(r, ctx);
+      expect(html, r.path).toContain('data-attribution');
+      expect(html, r.path).toContain('Données football : PitchAPI. Photos et logos : propriété de leurs titulaires.');
+    }
+  });
+
   it('accueil : les dix sections dans l\'ordre (accroche, proposition et preuve réunies en tête) ; un seul h1 par page', () => {
     for (const r of SITE_ROUTES) expect(renderSitePage(r, ctx).match(/<h1\b/g), r.path).toHaveLength(1);
     const home = page('/');
