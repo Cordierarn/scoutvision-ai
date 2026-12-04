@@ -7,7 +7,7 @@
  * marquée verrouillée : l'ouvrir montre l'explication de la page, et le serveur ne remet pas les données.
  */
 import { CircleUserRound, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Sun, type LucideIcon } from 'lucide-react';
-import { NavGroup, isLocked } from './navigation';
+import { NavGroup, isLocked, lockedHint } from './navigation';
 import type { CustomerFeatureId } from '../../services/entitlements';
 
 export type CommandAction =
@@ -36,6 +36,8 @@ export interface CommandContext {
   can: (feature: CustomerFeatureId) => boolean;
   /** Libellé de l'offre qui ouvre les fonctions verrouillées (« Pro »), si le serveur l'a remis */
   upgradeLabel?: string | null;
+  /** Fonctions retenues pour tous les comptes : aucune offre ne les ouvre (jamais « Offre Pro » pour elles) */
+  pending?: readonly string[];
   /** Compte Supabase connecté : la page du compte existe */
   accountHref?: string | null;
   signedIn: boolean;
@@ -50,13 +52,15 @@ export const PAGES_GROUP = 'Pages';
 export const RECENT_GROUP = 'Récentes';
 export const ACCOUNT_GROUP = 'Compte et préférences';
 
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 export function buildCommands(ctx: CommandContext): Command[] {
   const pages: Command[] = ctx.groups.flatMap(group => group.items.map(item => {
     const locked = isLocked(item, ctx.can);
     const current = item.view === ctx.currentView || !!item.also?.some(a => a.view === ctx.currentView);
     return {
       id: `page:${item.view}`, group: PAGES_GROUP, label: item.label, icon: item.icon,
-      hint: current ? 'Page affichée' : locked ? (ctx.upgradeLabel ? `Offre ${ctx.upgradeLabel}` : 'Hors de votre offre') : group.label,
+      hint: current ? 'Page affichée' : locked ? capitalize(lockedHint(item, ctx.upgradeLabel, ctx.pending)) : group.label,
       keywords: [group.label, ...(item.keywords ?? [])], action: { kind: 'view', view: item.view }, locked, current,
     } satisfies Command;
   }));

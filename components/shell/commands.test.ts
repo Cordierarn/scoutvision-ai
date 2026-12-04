@@ -48,6 +48,13 @@ describe('commandes : offre Free et Pro', () => {
     expect(byId(buildCommands(ctx({ can: free, upgradeLabel: null })), 'page:RECRUITMENT').hint).toBe('Hors de votre offre');
   });
 
+  it('fonction retenue pour toutes les offres : « Indisponible pour le moment », jamais l\'offre supérieure (elle ne l\'ouvre pas)', () => {
+    const recruitment = byId(buildCommands(ctx({ can: free, upgradeLabel: 'Pro', pending: ['market.values', 'recruitment.use'] })), 'page:RECRUITMENT');
+    expect(recruitment).toMatchObject({ locked: true, hint: 'Indisponible pour le moment', action: { kind: 'view', view: 'RECRUITMENT' } });
+    // Pro sans droit confirmé : même mention, sans offre supérieure à nommer
+    expect(byId(buildCommands(ctx({ can: free, upgradeLabel: null, pending: ['recruitment.use'] })), 'page:RECRUITMENT').hint).toBe('Indisponible pour le moment');
+  });
+
   it('Pro (ou offres non appliquées) : aucune commande verrouillée', () => {
     expect(buildCommands(ctx()).filter(c => c.locked)).toEqual([]);
   });

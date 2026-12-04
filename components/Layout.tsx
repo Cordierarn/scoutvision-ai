@@ -145,6 +145,7 @@ const Layout: React.FC<LayoutProps> = ({ children, onNavigate, currentView, glob
       currentView,
       can: f => can(f, auth.entitlements),
       upgradeLabel: auth.entitlements?.upgrade.label,
+      pending: auth.entitlements?.pending,
       accountHref: signedIn && auth.provider === 'supabase' ? ACCOUNT_PATH : null,
       signedIn,
       theme,
