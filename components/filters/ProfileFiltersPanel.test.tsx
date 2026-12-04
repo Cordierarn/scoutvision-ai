@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ProfileFiltersPanel, ProfileOptions } from './ProfileFiltersPanel';
 import { EMPTY_PROFILE } from '../../utils/profileFilters';
+import { setEntitlements, type ClientEntitlements } from '../../services/entitlements';
 
 const options: ProfileOptions = {
   competitions: [{ value: 'AAA', label: 'Ligue A', hint: 'niveau 1' }], tiers: [1, 2],
@@ -37,5 +38,24 @@ describe('ProfileFiltersPanel', () => {
     expect(html).toContain('aria-label="Retirer Club absent de cette saison"');
     expect(html).toContain('aria-label="Retirer France"');
     expect(html).toContain('+ UE (27)');
+  });
+
+  it('phase 5F : sans players.bio (retenue serveur), une phrase remplace pied fort et taille ; une condition posée reste retirable', () => {
+    const withheld: ClientEntitlements = {
+      plan: 'pro', label: 'Pro', features: { 'players.read': true, 'players.bio': false }, data: { seasons: null, competitions: null }, quotas: null,
+      upgrade: { eligible: false, plan: null, label: null }, pending: ['players.bio'],
+    };
+    try {
+      setEntitlements(withheld);
+      const html = render({ ...EMPTY_PROFILE, feet: ['Left'] });
+      expect(html).toContain('data-filter="bio-locked"');
+      expect(html).toContain('Pied fort et taille : fonction indisponible pour le moment.');
+      expect(html).not.toContain('Taille (cm)');
+      expect(html).not.toContain('Taille minimum en centimètres');
+      for (const t of ['Compétitions', 'Niveau', 'Nationalités']) expect(html).toContain(t);
+    } finally {
+      setEntitlements(null);
+    }
+    expect(render()).not.toContain('data-filter="bio-locked"');
   });
 });
