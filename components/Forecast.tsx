@@ -142,21 +142,21 @@ const MarketPanel: React.FC<{ evaluation?: MarketEvaluation }> = ({ evaluation }
     <div className="space-y-4">
       <Panel title="Résultat de référence" subtitle={MARKET_RESULT.headline}>
         <p className="text-sm text-ink-2 leading-relaxed">
-          Sur les saisons testées, ScoutVision est le meilleur des modèles sportifs comparés en prévision de match, mais la cote de clôture sans marge reste plus précise, et un mélange
+          Sur les saisons testées, Tessera est le meilleur des modèles sportifs comparés en prévision de match, mais la cote de clôture sans marge reste plus précise, et un mélange
           des deux n'améliore pas le marché seul. {MARKET_RESULT.divergence} Ce constat vaut pour les périodes et compétitions mesurées ; il n'est pas une loi générale.
         </p>
         {bench === undefined && <Skeleton className="h-20 mt-3" />}
         {bench && retro && vs && (
           <StatStrip className="mt-4 grid-cols-2 lg:grid-cols-4">
-            <Stat label="ScoutVision vs marché" value={`${vs.delta > 0 ? '+' : ''}${fmt4(vs.delta)}`} sub="écart de log-loss par match (positif = marché plus précis)" />
-            <Stat label="Intervalle 90 %" value={`${fmt4(vs.ci90[0])} ; ${fmt4(vs.ci90[1])}`} sub={`P(ScoutVision plus précis) ${pctFr(vs.pModelBetter)}`} />
+            <Stat label="Tessera vs marché" value={`${vs.delta > 0 ? '+' : ''}${fmt4(vs.delta)}`} sub="écart de log-loss par match (positif = marché plus précis)" />
+            <Stat label="Intervalle 90 %" value={`${fmt4(vs.ci90[0])} ; ${fmt4(vs.ci90[1])}`} sub={`P(Tessera plus précis) ${pctFr(vs.pModelBetter)}`} />
             <Stat label="Période" value={benchPeriod ?? '2025-26'} sub={`saison 2025-26, ${bench.periods['2025-26'] ?? 'évaluation rétrospective'}`} />
             <Stat label="Population commune" value={retro.population.toLocaleString('fr-FR')} sub={`poids optimal du modèle dans le mélange : ${bench.pool.scoutvision_reproduced?.selectedWeight ?? 'N/D'}`} />
           </StatStrip>
         )}
         {bucket && bucket.modelHigher.meanModel !== null && (
           <p className="text-xs text-ink-3 mt-3 leading-relaxed">
-            Quand ScoutVision donnait à une issue au moins 15 points de plus que le marché ({bucket.modelHigher.outcomes.toLocaleString('fr-FR')} cas en 2025-26), il annonçait en moyenne {pctFr(bucket.modelHigher.meanModel)} contre {pctFr(bucket.modelHigher.meanMarket ?? 0)} pour le marché ;
+            Quand Tessera donnait à une issue au moins 15 points de plus que le marché ({bucket.modelHigher.outcomes.toLocaleString('fr-FR')} cas en 2025-26), il annonçait en moyenne {pctFr(bucket.modelHigher.meanModel)} contre {pctFr(bucket.modelHigher.meanMarket ?? 0)} pour le marché ;
             l'issue s'est produite dans {pctFr(bucket.modelHigher.observedFrequency ?? 0)} des cas.
           </p>
         )}

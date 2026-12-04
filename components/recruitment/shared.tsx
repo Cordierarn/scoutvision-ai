@@ -49,7 +49,7 @@ export const CANDIDATE_FLAGS: Record<CandidateFlag, { label: string; icon: React
   noContext: { label: 'Contexte équipe indisponible', icon: CircleHelp, title: 'Domination territoriale inconnue pour son équipe ou la nôtre : le terme de contexte n\'a pas été appliqué' },
   contextEffect: { label: 'Effet de contexte important', icon: Scale, title: `La projection est sensible à l'écart de domination territoriale entre le club actuel et le club cible (terme de contexte d'au moins ${CONTEXT_EFFECT_NOTABLE} points d'indice)` },
   contract: { label: `Contrat ≤ ${CONTRACT_MONTHS} mois`, icon: FileClock, title: 'Fin de contrat proche : indemnité réduite ou joueur libre' },
-  belowEstimate: { label: 'Marché < estimation', icon: BadgeEuro, title: `Valeur marché inférieure à l'estimation statistique (estimation ScoutVision au moins ${String(ESTIMATE_RATIO_MIN).replace('.', ',')} fois la valeur Transfermarkt). L'estimation n'est pas un prix de transfert` },
+  belowEstimate: { label: 'Marché < estimation', icon: BadgeEuro, title: `Valeur marché inférieure à l'estimation statistique (estimation Tessera au moins ${String(ESTIMATE_RATIO_MIN).replace('.', ',')} fois la valeur Transfermarkt). L'estimation n'est pas un prix de transfert` },
 };
 
 export const SCOUTVISION_ESTIMATE_TIP = 'Estimation statistique de valeur. Ce n\'est pas un prix de transfert.';

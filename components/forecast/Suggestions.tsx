@@ -94,7 +94,7 @@ const SuggestionRow: React.FC<{ s: Suggestion; bankroll: number | null; bilan?: 
         <span className="text-ink-4 num text-2xs">{s.rank}</span>
         <span className="text-ink min-w-0">{s.label}</span>
         <span className="num text-ink text-right" title={`Cote Winamax relevée à ${age.time}`}>{formatOdds(s.odds)} <span className="text-2xs text-ink-4">{age.time}{age.stale ? ' · ancienne' : ''}</span></span>
-        <span className="num text-right text-ink-2" title="Probabilité de la simulation ScoutVision">{formatPct(s.p)}</span>
+        <span className="num text-right text-ink-2" title="Probabilité de la simulation Tessera">{formatPct(s.p)}</span>
         <span className="num text-right text-ink-2" title={sharp ?? 'Pas de référence de marché'}>{s.pSharp === null || s.pSharp === undefined ? '–' : formatPct(s.pSharp)}</span>
         <span className={`num text-right ${evClass(ev)}`} title="Espérance pour 1 € misé, cote Winamax face à la probabilité de référence">{formatEv(ev)}</span>
         <span className="num text-right text-ink" title={stakeLabel(s.stakeMode)}>{bankroll === null ? 'N/D' : formatEuros(stake)}{s.stakeMode === 'fixed' && <span className="text-2xs text-ink-4"> fixe</span>}</span>

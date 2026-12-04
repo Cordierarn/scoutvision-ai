@@ -8,7 +8,7 @@ import { Objective, Replay, ReplayIndex, ReplayModel, ReplayPoint, ReplaySeasonF
 export const POINT_ORDER: ReplayPoint[] = ['start', 'q25', 'q50', 'q75'];
 export const MODEL_ORDER: ReplayModel[] = ['scoutvision_reproduced', 'elo', 'dixon_coles_decay', 'xg_rolling', 'market_closing'];
 export const MODEL_LABELS: Record<ReplayModel, string> = {
-  scoutvision_reproduced: 'ScoutVision', elo: 'Elo', dixon_coles_decay: 'Dixon-Coles', xg_rolling: 'Modèle xG', market_closing: 'Référence marché historique',
+  scoutvision_reproduced: 'Tessera', elo: 'Elo', dixon_coles_decay: 'Dixon-Coles', xg_rolling: 'Modèle xG', market_closing: 'Référence marché historique',
 };
 
 export const ROLLING_KNOWLEDGE = 'Replay à connaissance glissante : chaque rencontre restante utilise la prévision produite avant cette rencontre. '

@@ -52,7 +52,7 @@ export function poolLabel(weight: number | undefined | null): string {
 /** Textes du résultat établi (étape 2B), sans vocabulaire de pari */
 export const MARKET_RESULT = {
   headline: 'Le marché de clôture reste plus précis que les modèles sportifs testés.',
-  divergence: 'Les grands écarts entre ScoutVision et le marché sont principalement du bruit du modèle dans les données historiques.',
+  divergence: 'Les grands écarts entre Tessera et le marché sont principalement du bruit du modèle dans les données historiques.',
 };
 
 const FORBIDDEN = ['favori', 'avantage', 'value', 'pari', 'bookmaker', 'confiance', 'gagnant probable', 'misez', 'rendement'];

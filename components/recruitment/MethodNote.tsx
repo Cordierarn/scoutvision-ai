@@ -64,7 +64,7 @@ const MethodNote: React.FC<{ transfer: TransferModel | null | undefined; competi
             <p>
               <span className="text-ink font-semibold">Valeur.</span> Frontière valeur / performance : un candidat est efficient
               valeur-performance si aucun autre n'a une projection au moins égale pour une valeur de marché Transfermarkt au plus égale
-              (et strictement meilleure sur l'une des deux). L'estimation statistique ScoutVision n'est pas un prix de transfert. Le relevé Transfermarkt ne décrit
+              (et strictement meilleure sur l'une des deux). L'estimation statistique Tessera n'est pas un prix de transfert. Le relevé Transfermarkt ne décrit
               que la saison en cours : il n'est jamais appliqué à une saison passée.
             </p>
             {transfer && (

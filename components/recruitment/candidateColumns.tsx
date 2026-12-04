@@ -136,7 +136,7 @@ export const candidateColumns = helper.columns([
   }),
   helper.display({
     id: 'estimate', header: 'Estim.', enableSorting: false,
-    meta: { label: 'Estimation ScoutVision', align: 'right', needs: 'market', description: () => `${SCOUTVISION_ESTIMATE_TIP} Elle figure aussi dans le dossier.` },
+    meta: { label: 'Estimation Tessera', align: 'right', needs: 'market', description: () => `${SCOUTVISION_ESTIMATE_TIP} Elle figure aussi dans le dossier.` },
     cell: ({ row }) => <span className="text-xs text-ink-2 num whitespace-nowrap">{formatEuros(row.original.market?.estimated)}</span>,
   }),
   helper.accessor(c => c.complement?.mean ?? null, {
