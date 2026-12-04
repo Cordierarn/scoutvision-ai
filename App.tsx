@@ -9,6 +9,7 @@ import ScoutReport from './components/ScoutReport';
 import { takeSharedFilters } from './utils/savedFilters';
 import TeamAnalysis from './components/TeamAnalysis';
 import RecruitmentPage from './components/RecruitmentPage';
+import RecruitmentUnavailable from './components/recruitment/RecruitmentUnavailable';
 import Prospects from './components/Prospects';
 import Watchlist from './components/Watchlist';
 import Forecast from './components/Forecast';
@@ -18,7 +19,6 @@ import { dataLoader, DataIndex, LoadingState } from './services/dataLoader';
 import { queryService } from './services/queryService';
 import { resolveView, useAuth, viewAllowed } from './services/authService';
 import { can } from './services/entitlements';
-import { PlanLockedView } from './components/ui/PlanLock';
 
 const ALL_SEASONS = 'All';
 
@@ -174,7 +174,7 @@ const App: React.FC = () => {
           onSelectPlayer={handleSelectPlayer}
           onNavigate={handleNavigate}
         />
-      ) : <PlanLockedView label="Recrutement" feature="recruitment.use" />)}
+      ) : <RecruitmentUnavailable onOpenTeamAnalysis={can('teams.analyze') ? () => handleNavigate(ViewState.TEAM_ANALYSIS) : undefined} />)}
 
       {view === ViewState.PROSPECTS && (
         <Prospects

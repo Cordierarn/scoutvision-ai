@@ -8,10 +8,15 @@
  * Mise en page : maître / détail à partir de 1 280 px (liste à gauche, dossier collant à
  * droite) ; en dessous, trois étapes (besoins, candidats, dossier) en pleine largeur.
  * Un clic sur un candidat ne recalcule rien : seuls la liste (sélection) et le dossier changent.
+ *
+ * Présentation (phase 5C.5B) : repères de l'analyse en tête (RecruitmentFacts), zones titrées
+ * (1 effectif et besoins, 2 candidats, 3 dossier ; mêmes étapes que sous 1 280 px), candidats en
+ * cartes sous 640 px, contraintes actives rappelées. Aucun calcul n'a changé : besoins, recherche,
+ * ordre et dossier viennent des mêmes fonctions de utils/recruitment.ts, avec les mêmes arguments.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, List, ScatterChart as ScatterIcon, UserSearch } from 'lucide-react';
+import { ChevronDown, ChevronRight, List, ScatterChart as ScatterIcon, UserSearch, Users } from 'lucide-react';
 import { PlayerData, TeamStats, ViewState, getPlayerSeason } from '../types';
 import { dataLoader } from '../services/dataLoader';
 import { queryService } from '../services/queryService';
@@ -25,20 +30,23 @@ import { isSeasonInProgress, resolveTeamLeague } from '../utils/teamContext';
 import { seasonCapabilities } from '../utils/prospects';
 import {
   Candidate, DEFAULT_FILTERS, Models, SearchFilters, SlotNeed, Target, candidateView, complementFor, incumbentForecast, leagueRows,
-  checkPositionData, needOrder as orderNeeds, searchCandidates, seasonMarket, slotNeeds, slotPartner, squadProfile, teamRank, FEW_MINUTES,
+  checkPositionData, needOrder as orderNeeds, projectionError, searchCandidates, seasonMarket, slotNeeds, slotPartner, squadProfile, teamRank, FEW_MINUTES,
 } from '../utils/recruitment';
 import { prepareComparison } from './PlayerComparison';
 import { SquadProfilePanel } from './SquadProfile';
-import { EmptyState, LoadError, PercentileValue, Skeleton, Stat } from './ui';
+import { useElementWidth } from './Pitch';
+import { EmptyState, LoadError, PercentileValue, Skeleton } from './ui';
+import { marketLockedText, marketVisible } from './analysis/AnalysisParts';
 import NeedsPanel from './recruitment/NeedsPanel';
 import NeedSummary from './recruitment/NeedSummary';
-import SearchControls, { SortKey } from './recruitment/SearchControls';
+import SearchControls, { SORT_LABELS, SortKey } from './recruitment/SearchControls';
 import FunnelLine from './recruitment/FunnelLine';
-import CandidateTable, { candidateKey } from './recruitment/CandidateTable';
+import CandidateTable, { SortedColumn, candidateKey, candidateLayout } from './recruitment/CandidateTable';
 import ValueScatter from './recruitment/ValueScatter';
 import CandidateDossier from './recruitment/CandidateDossier';
 import MethodNote from './recruitment/MethodNote';
-import { Note } from './recruitment/shared';
+import { RecruitmentFacts } from './recruitment/RecruitmentHeader';
+import { Note, SourceTag, Tile, ZoneTitle, formatDay } from './recruitment/shared';
 
 // ============================================
 // ÉTAT CONSERVÉ PAR ÉQUIPE
@@ -70,7 +78,6 @@ const IN_PROGRESS_FEW_MINUTES = 600;
 // Candidats retenus (meilleures projections) ; la liste en montre 20 puis plus à la demande
 const SEARCH_LIMIT = 100;
 const WIDE = '(min-width: 1280px)';
-
 const freshMemory = (inProgress: boolean): PanelMemory => ({
   formation: null, slot: null, manualPosition: 'CB', role: null,
   filters: { ...DEFAULT_FILTERS, ...(inProgress ? { minMinutes: IN_PROGRESS_MIN_MINUTES } : {}) },
@@ -86,27 +93,40 @@ const STEPS: { key: Step; label: string }[] = [
 const D1 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const D2 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-// Contexte de l'équipe (profil de l'effectif, production), replié : il éclaire les besoins
+// Effectif et production de l'équipe (profil de l'effectif, statistiques d'équipe), repliés : ils éclairent les besoins
 const TeamContext: React.FC<{ profile: ReturnType<typeof squadProfile>; leagueName: string; output: { label: string; rank: number; value: string }[] }> = ({ profile, leagueName, output }) => {
   const [open, setOpen] = useState(false);
   return (
     <section className="sv-panel">
-      <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} aria-controls="recruitment-team-context"
-        className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left">
-        <span className="text-xs font-semibold uppercase tracking-[0.08em] text-ink">Contexte de l'équipe <span className="normal-case tracking-normal font-normal text-ink-3">· profil de l'effectif, production</span></span>
-        {open ? <ChevronDown className="w-4 h-4 text-ink-3 shrink-0" aria-hidden /> : <ChevronRight className="w-4 h-4 text-ink-3 shrink-0" aria-hidden />}
-      </button>
+      <h3 className="m-0">
+        <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} aria-controls="recruitment-team-context"
+          className="w-full min-h-11 flex items-center justify-between gap-3 px-4 py-3 text-left">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold uppercase tracking-[0.08em] text-ink">
+            <Users className="w-3.5 h-3.5 text-ink-3 shrink-0" aria-hidden />
+            Effectif et production de l'équipe
+            <span className="normal-case tracking-normal font-normal text-ink-3">· profil de l'effectif en 9 dimensions, production de la saison</span>
+          </span>
+          <span className="flex items-center gap-2 shrink-0">
+            <SourceTag kind="observed" className="max-sm:hidden" />
+            {open ? <ChevronDown className="w-4 h-4 text-ink-3" aria-hidden /> : <ChevronRight className="w-4 h-4 text-ink-3" aria-hidden />}
+          </span>
+        </button>
+      </h3>
       {open && (
         <div id="recruitment-team-context" className="px-4 pb-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
           <SquadProfilePanel profile={profile} leagueName={leagueName} />
-          {output.length > 0 && (
-            <div className="grid grid-cols-2 gap-3 content-start">
-              {output.map(o => (
-                <Stat key={o.label} label={o.label} value={o.value}
-                  sub={<span className="inline-flex items-center gap-1.5">rang <PercentileValue value={o.rank} className="text-2xs" /></span>} />
-              ))}
-            </div>
-          )}
+          <div className="min-w-0">
+            <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-ink">Production de l'équipe</h4>
+            <p className="text-xs text-ink-3 mt-1 leading-relaxed">Statistiques de la saison ; P = rang percentile parmi les équipes de {leagueName}, dans le sens de l'indicateur (peu d'xG concédés ou PPDA bas = rang haut).</p>
+            {output.length > 0 ? (
+              <dl className="grid grid-cols-2 gap-3 mt-3">
+                {output.map(o => (
+                  <Tile key={o.label} label={o.label} value={o.value}
+                    sub={<span className="inline-flex items-center gap-1.5">rang <PercentileValue value={o.rank} className="text-xs" /></span>} />
+                ))}
+              </dl>
+            ) : <p className="text-xs text-ink-3 mt-3">Aucune statistique d'équipe pour cette compétition : production N/D.</p>}
+          </div>
         </div>
       )}
     </section>
@@ -134,6 +154,10 @@ const RecruitmentPanel: React.FC<RecruitmentPanelProps> = ({ teamKey, playerData
   useEffect(() => { memory.set(teamKey, state); }, [teamKey, state]);
   const update = useCallback((patch: Partial<PanelMemory>) => setState(s => ({ ...s, ...patch })), []);
   const wide = useMediaQuery(WIDE);
+  // Largeur de la liste des candidats ; la dernière mesure non nulle sert quand l'étape est masquée
+  const [listRef, listWidth] = useElementWidth<HTMLDivElement>();
+  const measuredWidth = useRef(0);
+  if (listWidth > 0) measuredWidth.current = listWidth;
 
   const curves = useAsyncData(() => dataLoader.loadAgeCurves(), []);
   const transferData = useAsyncData(() => dataLoader.loadTransferModel(), []);
@@ -244,6 +268,13 @@ const RecruitmentPanel: React.FC<RecruitmentPanelProps> = ({ teamKey, playerData
     return list;
   }, [candidates, sortKey, byComplement]);
 
+  // Présentation : colonne qui porte l'ordre, réglage de départ des contraintes
+  const sortedColumn: SortedColumn = useMemo(() => (byComplement ? { column: 'complement', direction: 'descending' }
+    : sortKey === 'next' ? { column: 'projection', direction: 'descending' }
+      : sortKey === 'age' ? { column: 'age', direction: 'ascending' }
+        : sortKey === 'value' ? { column: 'value', direction: 'ascending' } : null), [byComplement, sortKey]);
+  const defaultFilters = useMemo(() => freshMemory(!!ready?.inProgress).filters, [ready?.inProgress]);
+
   const profile = useMemo(() => (ready ? squadProfile(ready.teamId, leagueAll) : []), [ready, leagueAll]);
   const output = useMemo(() => {
     if (!ready) return [];
@@ -335,16 +366,24 @@ const RecruitmentPanel: React.FC<RecruitmentPanelProps> = ({ teamKey, playerData
   const listView: ListView = hasValue ? state.view : 'list';
   const partnerName = partner?.starter?.Player;
 
+  const marketFact = hasValue ? { state: 'available' as const, scrapedAt: market?.scrapedAt }
+    : marketVisible() ? { state: 'pastSeason' as const } : { state: 'locked' as const, message: marketLockedText('Valeur, contrat et estimation') };
+
   return (
     <div className="p-4 sm:p-5 space-y-4 overflow-x-clip">
+      {/* Repères de l'analyse */}
+      <RecruitmentFacts leagueName={ready!.leagueName} fromCup={ready!.fromCup}
+        formation={formation && needs.length > 0 ? { name: formation.formation, matches: formation.matches } : undefined}
+        needs={needs} pool={search?.funnel.pool} market={marketFact} error={projectionError(transfer, true)} />
+
       {/* Contexte et avertissements */}
       {(ready!.fromCup || ready!.inProgress || (!seasonMkt && marketData.status === 'success') || (transfer && targetTiltMissing) || (transferData.status === 'success' && !transfer)) && (
-        <div className="space-y-1.5">
+        <div className="space-y-1.5" role="group" aria-label="Limites de lecture">
           {ready!.fromCup && <Note>Analyse faite sur le championnat de l'équipe ({ready!.leagueName}) : l'entrée choisie est une coupe d'Europe.</Note>}
           {ready!.inProgress && <Note>Saison en cours : percentiles sur peu de matchs (seuil abaissé à {IN_PROGRESS_MIN_MINUTES} minutes), championnats en année civile plus avancés. Recoupez avec la saison précédente.</Note>}
-          {!seasonMkt && marketData.status === 'success' && (
-            <Note>Saison {ready!.season} : pas de valeur Transfermarkt, de contrat ni d'estimation ScoutVision. Le relevé{market?.scrapedAt ? ` du ${market.scrapedAt}` : ''} ne décrit que la saison en cours ; il n'est pas appliqué à une saison passée. Âges et percentiles restent ceux de la saison analysée.</Note>
-          )}
+          {!seasonMkt && marketData.status === 'success' && (marketVisible() ? (
+            <Note>Saison {ready!.season} : pas de valeur Transfermarkt, de contrat ni d'estimation ScoutVision. Le relevé{market?.scrapedAt ? ` du ${formatDay(market.scrapedAt)}` : ''} ne décrit que la saison en cours ; il n'est pas appliqué à une saison passée. Âges et percentiles restent ceux de la saison analysée.</Note>
+          ) : <Note>{marketLockedText('Valeur, contrat et estimation')} Les projections sportives ne changent pas.</Note>)}
           {transfer && targetTiltMissing && (
             <Note>Contexte équipe indisponible : la domination territoriale de {ready!.name} n'est pas connue cette saison. Le terme de contexte n'a pas été appliqué aux projections.</Note>
           )}
@@ -363,8 +402,8 @@ const RecruitmentPanel: React.FC<RecruitmentPanelProps> = ({ teamKey, playerData
           {STEPS.map((s, i) => (
             <li key={s.key} className="flex-1 flex min-w-0">
               <button type="button" onClick={() => goStep(s.key)} aria-current={step === s.key ? 'step' : undefined} disabled={s.key === 'dossier' && !focus}
-                className={`sv-seg-btn flex-1 min-w-0 justify-center !px-1.5 ${step === s.key ? 'sv-seg-on' : ''} disabled:opacity-50`}>
-                <span className="num text-ink-4">{i + 1}</span> {s.label}
+                className={`sv-seg-btn flex-1 min-w-0 justify-center !h-9 !px-1.5 ${step === s.key ? 'sv-seg-on' : ''} disabled:opacity-50`}>
+                <span className="num text-ink-3">{i + 1}</span> {s.label}
               </button>
             </li>
           ))}
@@ -373,8 +412,10 @@ const RecruitmentPanel: React.FC<RecruitmentPanelProps> = ({ teamKey, playerData
 
       <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_26rem] 2xl:grid-cols-[minmax(0,1fr)_28rem] xl:gap-4 xl:items-start">
         <div className="space-y-4 min-w-0">
-          {/* 1. Besoins */}
-          <div className={`space-y-4 ${showStep('needs')}`}>
+          {/* 1. Effectif et besoins */}
+          <section className={`space-y-4 ${showStep('needs')}`} aria-labelledby="recruitment-zone-needs">
+            <ZoneTitle step={1} id="recruitment-zone-needs" title="Effectif et besoins">Où l'équipe en est, poste par poste, et le besoin que vous choisissez de traiter.</ZoneTitle>
+            <TeamContext profile={profile} leagueName={ready!.leagueName} output={output} />
             {lineupsData.status === 'error'
               ? <LoadError message="Les compositions n'ont pas pu être chargées : besoins par poste indisponibles." onRetry={lineupsData.retry} />
               : (
@@ -388,26 +429,33 @@ const RecruitmentPanel: React.FC<RecruitmentPanelProps> = ({ teamKey, playerData
                 roleName={roleName} preset={preset} onRole={chooseRole} incumbent={incumbent} models={models}
                 candidateCount={candidates.length} onShowCandidates={showCandidates} hasContract={hasContract} />
             </div>
-            <TeamContext profile={profile} leagueName={ready!.leagueName} output={output} />
-          </div>
+          </section>
 
           {/* 2. Candidats */}
           {preset && (
-            <div className={`space-y-3 ${showStep('candidates')}`}>
-              <SearchControls filters={state.filters} onFilters={setFilters} sort={sortKey} onSort={setSort}
+            <section className={`space-y-3 ${showStep('candidates')}`} aria-labelledby="recruitment-zone-candidates">
+              <ZoneTitle step={2} id="recruitment-zone-candidates" title="Candidats">Contraintes éliminatoires, puis les meilleures projections sportives pour le rôle choisi.</ZoneTitle>
+              <SearchControls filters={state.filters} defaults={defaultFilters} onFilters={setFilters} sort={sortKey} onSort={setSort}
                 preferComplement={byComplement} onPreferComplement={setPreferComplement}
                 partnerName={partnerName} hasComplements={complements.length > 0}
-                hasValue={hasValue} hasContract={hasContract} hasTransferModel={!!transfer} />
+                hasValue={hasValue} hasContract={hasContract} hasTransferModel={!!transfer}
+                marketLocked={!hasValue && !marketVisible() ? marketLockedText('Budget et contrat') : undefined} />
               <section className="sv-panel min-w-0" aria-labelledby="recruitment-candidates-title">
                 <header className="px-4 pt-3 pb-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                   <div className="min-w-0">
-                    <h3 id="recruitment-candidates-title" className="text-xs font-semibold uppercase tracking-[0.08em] text-ink">
-                      Candidats <span className="normal-case tracking-normal font-normal text-ink-3">· {roleName}</span>
+                    <h3 id="recruitment-candidates-title" className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-semibold uppercase tracking-[0.08em] text-ink">
+                      <span>Candidats <span className="normal-case tracking-normal font-normal text-ink-3">· {roleName}</span></span>
+                      <SourceTag kind="model" />
                     </h3>
-                    <p className="text-xs text-ink-3 mt-1">
+                    <p className="text-xs text-ink-3 mt-1 leading-snug">
                       Les {candidates.length} meilleures projections sportives chez nous la saison prochaine
-                      {hasValue ? ` · valeurs Transfermarkt au ${market?.scrapedAt ?? '—'}` : ''}.
+                      {hasValue ? ` · valeurs Transfermarkt au ${formatDay(market?.scrapedAt)}` : ''}.
                     </p>
+                    {candidates.length > 0 && listView === 'list' && (
+                      <p className="text-xs text-ink-3 mt-0.5 leading-snug" data-recruit="order">
+                        Ordre : <span className="text-ink-2">{byComplement ? `complémentarité indicative avec ${partnerName}, de la plus haute à la plus basse` : SORT_LABELS[sortKey]}</span>.
+                      </p>
+                    )}
                   </div>
                   {hasValue && (
                     <div className="sv-seg" role="group" aria-label="Affichage des candidats">
@@ -428,27 +476,28 @@ const RecruitmentPanel: React.FC<RecruitmentPanelProps> = ({ teamKey, playerData
                     projections ; aucune projection n'est modifiée et cette lecture n'est pas couverte par la validation historique.
                   </Note>
                 )}
-                <div className="border-t border-line">
+                <div ref={listRef} className="border-t border-line">
                   {candidates.length === 0 ? (
                     <EmptyState title="Aucun joueur ne répond aux contraintes.">Élargissez l'âge, les minutes, le budget ou les championnats.</EmptyState>
-                  ) : listView === 'list' ? (
+                  ) : listView === 'list' ? measuredWidth.current > 0 && (
                     <CandidateTable key={`${slotIndex}-${roleName}`} candidates={sorted} selectedId={focusId} onSelect={selectCandidate}
                       incumbentNext={incumbent?.next} hasMarket={hasValue} hasComplements={complements.length > 0}
-                      partnerName={partnerName} fewMinutes={fewMinutes} />
+                      partnerName={partnerName} fewMinutes={fewMinutes} sorted={sortedColumn}
+                      layout={candidateLayout(measuredWidth.current, hasValue)} />
                   ) : (
                     <div className="p-4">
-                      <ValueScatter candidates={candidates} baseline={incumbent?.next} baselineName={need?.starter?.Player} onPick={selectCandidate} />
+                      <ValueScatter candidates={candidates} baseline={incumbent?.next} baselineName={need?.starter?.Player} selectedId={focusId} onPick={selectCandidate} />
                     </div>
                   )}
                 </div>
               </section>
-            </div>
+            </section>
           )}
         </div>
 
         {/* 3. Dossier : collant à droite à partir de 1 280 px */}
         <aside aria-label="Dossier du candidat"
-          className={`${showStep('dossier')} xl:sticky xl:top-4 xl:max-h-[calc(100dvh-5rem)] xl:overflow-y-auto xl:overscroll-contain rounded-lg`}>
+          className={`${showStep('dossier')} xl:sticky xl:top-4 xl:max-h-[calc(100dvh-5rem)] xl:overflow-y-auto xl:overscroll-contain xl:pr-2 xl:-mr-2 rounded-lg`}>
           <p className="sr-only" aria-live="polite">{focus ? `Dossier affiché : ${focus.player.Player}` : ''}</p>
           {focus && view && preset && roleName ? (
             <CandidateDossier key={focusId} candidate={focus} view={view} preset={preset} roleName={roleName}

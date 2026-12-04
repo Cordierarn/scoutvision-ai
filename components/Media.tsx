@@ -117,9 +117,11 @@ const CUP_COLORS: Record<string, string> = {
 export const CompetitionBadge: React.FC<{
   competition?: string;
   showName?: boolean;
+  /** Nom sur plusieurs lignes au lieu d'être coupé (blocs étroits où le nom doit rester lisible en entier) */
+  wrap?: boolean;
   className?: string;
   flagFallbackClassName?: string | null;
-}> = ({ competition, showName = true, className = '', flagFallbackClassName }) => {
+}> = ({ competition, showName = true, wrap = false, className = '', flagFallbackClassName }) => {
   if (!competition) return null;
   const info = dataLoader.getCompetition(competition);
   const name = info?.name ?? competition;
@@ -129,7 +131,7 @@ export const CompetitionBadge: React.FC<{
       {isCup
         ? <Trophy className={`w-3.5 h-3.5 shrink-0 ${CUP_COLORS[competition] ?? 'text-ink-2'}`} />
         : <CountryFlag code={info?.country} className="w-4 h-3 shrink-0" fallbackClassName={flagFallbackClassName} />}
-      {showName && <span className="truncate">{name}</span>}
+      {showName && <span className={wrap ? 'min-w-0 break-words' : 'truncate'}>{name}</span>}
     </span>
   );
 };
