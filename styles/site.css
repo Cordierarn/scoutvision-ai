@@ -1,0 +1,74 @@
+/*
+ * Tessera - pages publiques (site.html) : complément de styles/index.css
+ *
+ * Aucune couleur écrite ici : variables --ts-* des jetons de marque. Typographie d'affichage des jetons
+ * (display-xl, display-l, title-page), largeur de contenu de la marque (layout-content-max).
+ * Mouvement : transitions de couleur courtes seulement ; rien ne bouge en mouvement réduit.
+ */
+
+/* La feuille de l'application fige le corps (l'application a ses propres zones de défilement) ; le site défile */
+body.site-body { overflow: auto; overflow-x: clip; }
+
+.site-wrap { max-width: var(--ts-layout-content-max); margin-inline: auto; padding-inline: max(5vw, var(--ts-layout-margin-min)); }
+
+.site-display { font: var(--ts-type-display-l); letter-spacing: var(--ts-type-display-l-tracking); color: var(--ts-color-text-primary); }
+@media (min-width: 1024px) {
+  .site-display { font: var(--ts-type-display-xl); letter-spacing: var(--ts-type-display-xl-tracking); }
+}
+.site-h2 { font: var(--ts-type-title-page); letter-spacing: var(--ts-type-title-page-tracking); color: var(--ts-color-text-primary); }
+.site-h3 { font: var(--ts-type-title-section); color: var(--ts-color-text-primary); }
+.site-lead { font: var(--ts-type-body-l); color: var(--ts-color-text-secondary); max-width: 62ch; }
+.site-text { font: var(--ts-type-body); color: var(--ts-color-text-secondary); max-width: 68ch; }
+.site-note { font: var(--ts-type-footnote); color: var(--ts-color-text-tertiary); }
+.site-eyebrow { font: var(--ts-type-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ts-color-text-tertiary); }
+
+.site-section { border-top: 1px solid var(--ts-color-border-subtle); padding-block: 64px; }
+@media (min-width: 1024px) { .site-section { padding-block: 88px; } }
+
+/* Lien d'évitement : hors de l'écran, visible dès qu'il reçoit le focus */
+.site-skip { position: fixed; left: 12px; top: 12px; z-index: 50; transform: translateY(-200%); }
+.site-skip:focus { transform: none; }
+
+/* Lien de texte : toujours souligné (la couleur ne porte pas seule l'information) */
+.site-link { color: var(--ts-color-text-primary); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--ts-color-border-control); }
+.site-link:hover { text-decoration-color: currentColor; }
+
+/* Boutons de page : même dessin que .sv-btn, à la taille d'un appel à l'action (48 px) */
+.site-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 4px; font: var(--ts-type-heading-s); text-decoration: none; transition: background-color var(--ts-duration-fast) ease-out, border-color var(--ts-duration-fast) ease-out, color var(--ts-duration-fast) ease-out; }
+.site-cta-primary { background: var(--ts-color-accent); color: var(--ts-color-on-accent); }
+.site-cta-primary:hover { background: var(--ts-color-accent-hover); }
+.site-cta-secondary { color: var(--ts-color-text-primary); border: 1px solid var(--ts-color-border-control); }
+.site-cta-secondary:hover { background: var(--ts-color-bg-raised); }
+
+/* Navigation : lien actif marqué par aria-current (souligné, pas seulement coloré) */
+.site-nav a { color: var(--ts-color-text-secondary); text-decoration: none; padding: 10px 4px; border-radius: 4px; }
+.site-nav a:hover { color: var(--ts-color-text-primary); }
+.site-nav a[aria-current="page"] { color: var(--ts-color-text-primary); text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--ts-color-accent); text-decoration-thickness: 2px; }
+
+/* Bascule de thème : masquée tant que site.ts ne l'a pas révélée (la classe du bouton ne doit pas l'emporter) */
+[data-theme-toggle][hidden] { display: none; }
+
+/* Menu des petits écrans : <details>, sans script */
+.site-menu > summary { list-style: none; cursor: pointer; }
+.site-menu > summary::-webkit-details-marker { display: none; }
+
+/* Menu déroulant : ombre des surcouches de la marque */
+.site-pop { box-shadow: var(--ts-shadow-overlay); }
+
+/* Logo : une encre par thème, sans script (le rendu serveur ne connaît pas le thème de l'appareil) */
+.site-ink-light { display: none; }
+:root[data-theme="light"] .site-ink-light { display: inline-flex; }
+:root[data-theme="light"] .site-ink-dark { display: none; }
+
+/* Questions fréquentes : <details> natif */
+.site-faq summary { list-style: none; cursor: pointer; }
+.site-faq summary::-webkit-details-marker { display: none; }
+.site-faq summary .site-faq-sign { transition: transform var(--ts-duration-fast) ease-out; }
+.site-faq details[open] summary .site-faq-sign { transform: rotate(45deg); }
+
+/* Bandeau des pages en projet */
+.site-draft { border: 1px solid var(--ts-color-warning); background: rgb(var(--ts-color-warning-rgb) / 0.08); }
+
+@media (prefers-reduced-motion: reduce) {
+  .site-cta, .site-faq summary .site-faq-sign { transition: none; }
+}
