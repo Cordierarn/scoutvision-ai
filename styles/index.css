@@ -161,6 +161,30 @@
   .sv-menu { @apply bg-overlay border border-line-strong rounded-md overflow-hidden; box-shadow: var(--ts-shadow-overlay); }
   .sv-menu-item { @apply w-full text-left px-3 py-1.5 text-sm text-ink-2 hover:bg-line-strong/50 hover:text-ink transition-colors; }
 
+  /* Popover (aide au clic, menu des colonnes) : panneau rendu dans un portail par Radix, habillé par les jetons */
+  .sv-popover { @apply bg-overlay border border-line-strong rounded-md z-50; box-shadow: var(--ts-shadow-overlay); animation: sv-fade-in 0.15s ease-out both; }
+  /* Bouton d'aide : icône de 12 px, cible de 24 px (pseudo-élément), cuivre quand le panneau est ouvert */
+  .sv-help-tip { @apply relative inline-flex items-center justify-center w-4 h-4 rounded-sm text-ink-4 hover:text-ink-2 shrink-0 align-middle; }
+  .sv-help-tip::after { content: ''; position: absolute; inset: -4px; }
+  .sv-help-tip[data-state='open'] { @apply text-accent-strong; }
+
+  /* En-tête de colonne qui fixe l'ordre : un bouton, flèche cuivre sur la colonne qui porte l'ordre */
+  .sv-th-sort { @apply inline-flex items-center gap-1 -mx-1 px-1 h-6 rounded-sm uppercase font-semibold text-ink-3 hover:text-ink hover:bg-raised transition-colors; font-size: inherit; letter-spacing: inherit; }
+  .sv-th-sort[aria-pressed='true'] { @apply text-ink; }
+
+  /* Tranche à deux poignées : deux curseurs natifs sur une même piste (seules les poignées reçoivent le pointeur) */
+  .sv-range { @apply relative h-6 select-none; touch-action: none; }
+  .sv-range-track { @apply absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-line-control; }
+  .sv-range-fill { @apply absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-accent; }
+  .sv-range input[type='range'] { @apply absolute inset-0 w-full h-full m-0 bg-transparent appearance-none; pointer-events: none; }
+  .sv-range input[type='range']::-webkit-slider-runnable-track { background: transparent; }
+  .sv-range input[type='range']::-moz-range-track { background: transparent; }
+  .sv-range input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; pointer-events: auto; width: 1.25rem; height: 1.25rem; border-radius: 9999px; border: 2px solid var(--ts-color-accent); background: var(--ts-color-bg-surface); cursor: grab; }
+  .sv-range input[type='range']::-moz-range-thumb { pointer-events: auto; width: 1rem; height: 1rem; border-radius: 9999px; border: 2px solid var(--ts-color-accent); background: var(--ts-color-bg-surface); cursor: grab; }
+  /* Focus clavier : l'anneau global entoure la piste ; la poignée qui a le focus est pleine, l'autre reste creuse */
+  .sv-range input[type='range']:focus-visible::-webkit-slider-thumb { background: var(--ts-color-accent); }
+  .sv-range input[type='range']:focus-visible::-moz-range-thumb { background: var(--ts-color-accent); }
+
   /* Ligne de tableau sélectionnée (dernier joueur consulté, focus clavier) */
   /* Fond opaque (cellules collantes) : sélection à 8 % sur le fond de page */
   .sv-row-selected > td { background-color: var(--ts-color-bg-raised) !important; background-color: color-mix(in srgb, var(--ts-color-selected) 8%, var(--ts-color-bg-canvas)) !important; }
@@ -173,7 +197,7 @@
 /* Sur le fond overlay (segment actif, infobulle, menu), l'encre tertiaire passe sous 4,5:1 : elle y devient l'encre
  * secondaire. Sélecteurs d'attribut : écrite avec .text-ink-3, la règle serait recopiée par Tailwind dans chaque classe
  * qui fait @apply text-ink-3 (boutons, libellés). */
-:is(.sv-seg-on, .sv-tooltip, .sv-menu) :is([class~="text-ink-3"], [class~="text-ink-4"]) { color: var(--ts-color-text-secondary); }
+:is(.sv-seg-on, .sv-tooltip, .sv-menu, .sv-popover) :is([class~="text-ink-3"], [class~="text-ink-4"]) { color: var(--ts-color-text-secondary); }
 
 /* Légende Recharts (hors couche Tailwind : la classe vient de la bibliothèque) : le libellé reste en encre
  * lisible, la pastille porte la couleur de la série. */
