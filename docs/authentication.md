@@ -187,6 +187,32 @@ browser never sees a token.
   `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email` (or `type=recovery`). The
   server verifies the hash itself (`verifyOtp`). Both paths stay supported.
 
+## Sign-in and account pages
+
+The pages under `/compte/…` and the legacy `/login` page share one frame and one set of form primitives
+(phase 5C.7; decisions and measurements in
+[design-system.md](design-system.md#authentication-and-account-pages-phase-5c7)). They changed in
+presentation only: the routes, the requests, the server messages, the redirects and the cookies above are
+untouched.
+
+- **Frame** (`components/auth/account/AuthShell.tsx`): Tessera horizontal logo, descriptor, one `h1`
+  per page, a browser tab title per page (`<page> · Tessera`).
+- **Forms** (`AccountPages.tsx`, `LoginPage.tsx`): React Hook Form holds the inputs; the rules live
+  in `formRules.ts` and only guide typing, the server keeps its own checks. A typing error is shown
+  under its field and linked to it (`aria-invalid`, `aria-describedby`), focus moves to the first
+  invalid field, and a corrected field loses its error. A server answer (refused credentials,
+  unconfirmed address, rate limit, network failure) is a form-level message; refused credentials
+  also mark both fields, clear the password and focus it, as before.
+- **Minimum password length** comes from `GET /api/account/config`; no value is written in the page.
+- **Where a sign-in leads** is decided by `loginOutcome` (`formRules.ts`) from the server's answer
+  only: `appAccess` and a verified internal `next` path open the application, anything else opens
+  `/compte`.
+- **Account page** (`AccountProfileView`): profile and status badge, plan and data scope, AI quotas,
+  subscription, security. It displays what `/api/account/me`, `/api/auth/session` and
+  `/api/billing/status` returned, nothing else, and stores nothing in the browser.
+- **Unchanged limits of the pages**: sign-up stays closed unless `TESSERA_SIGNUP=open`; there is no
+  social sign-in; signing out of all devices is immediate, without a confirmation step.
+
 ## Browser storage
 
 - **What lives there**: the watchlist, scouting dossiers, saved filters, custom role presets, table
@@ -353,6 +379,11 @@ toggle. New accounts stay `pending` until activated with the administration tool
 
 ## Testing
 
+- **Pages** (`npm test`, rendered without a browser, fictional accounts):
+  `components/auth/account/AccountPages.test.tsx` (every page and account state, identity, headings),
+  `formRules.test.ts` (typing rules, where a sign-in leads, open-redirect refusals),
+  `accountView.test.ts` (status, quotas, reset dates), `accountApi.test.ts` (same-origin requests whose
+  bodies carry only what was typed), `components/ui/Field.test.tsx` (error association).
 - **Unit and HTTP tests, mocked Supabase** (`npm test`; no real credentials):
   - `server/account/tokens.test.ts`: valid, expired, forged, tampered, `alg: none`, algorithm
     confusion, wrong `iss`/`aud`/`role`, anonymous, malformed tokens;
