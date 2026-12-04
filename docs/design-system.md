@@ -697,8 +697,10 @@ applicable** (the need does not exist in the product).
 (labels, search). The list still stores the player row as it was on the day it was added, under the same key and in
 the same format, in the order of addition; nothing is recomputed and nothing is migrated.
 
-- **Identity**: player name (opens the profile), season tag, club with its crest, competition, position. Age, minutes
-  and rating percentile are read from the stored row; a missing value is "–", never zero.
+- **Identity**: player name (opens the profile), season tag, club with its crest, competition, position. A long name
+  or club wraps and is never truncated; the player column of the table has a fixed width so that wrapping does not
+  change the width the table needs. Age, minutes and rating percentile are read from the stored row; a missing value
+  is "–", never zero (the previous page printed 0 for missing minutes).
 - **Market value and contract** are shown only with `market.values`; otherwise the columns are absent and the page
   says why with the sentence of the entitlement system.
 - **Table or cards**: the table needs 1,130 px. The page shows it when its own content width is at least 1,180 px

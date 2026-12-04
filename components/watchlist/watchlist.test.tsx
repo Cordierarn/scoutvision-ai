@@ -71,12 +71,13 @@ describe.each([['tableau', WatchlistTable], ['cartes', WatchlistCards]] as const
     expect(readOnly).not.toContain('Ouvrir le dossier');
   });
 
-  it('nom et club très longs : tronqués avec le texte complet en infobulle', () => {
+  it('nom et club très longs : écrits en entier, sur plusieurs lignes, jamais coupés', () => {
     const html = renderToStaticMarkup(<View {...props({ items: [item(LONG)] })} />);
-    expect(html).toContain('title="Voir la fiche de Maximilien-Alexandre de la Tour du Pin Montauban-Verdière"');
-    expect(html).toContain('title="Association Sportive et Culturelle de la Vallée Imaginaire"');
-    expect(html).toMatch(/<button type="button" data-watch-open="[^"]+"[^>]*class="[^"]*\btruncate\b[^"]*">Maximilien-Alexandre de la Tour du Pin Montauban-Verdière<\/button>/);
-    expect(html).toMatch(/<span class="truncate" title="Association Sportive et Culturelle de la Vallée Imaginaire">/);
+    const nameButton = /<button type="button" data-watch-open="[^"]+"[^>]*class="([^"]*)">Maximilien-Alexandre de la Tour du Pin Montauban-Verdière<\/button>/.exec(html);
+    expect(nameButton?.[1]).toMatch(/\bbreak-words\b/);
+    expect(nameButton?.[1]).not.toMatch(/\btruncate\b/);
+    expect(html).toMatch(/<span class="[^"]*\bbreak-words\b[^"]*">Association Sportive et Culturelle de la Vallée Imaginaire<\/span>/);
+    expect(html).not.toMatch(/class="[^"]*\btruncate\b[^"]*"[^>]*>(Maximilien|Association)/);
   });
 });
 

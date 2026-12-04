@@ -54,15 +54,16 @@ const Identity: React.FC<{ player: PlayerData; id: string; onOpen: () => void }>
   <div className="flex items-center gap-2.5 min-w-0">
     <PlayerAvatar player={player} size="sm" />
     <div className="min-w-0">
-      <p className="flex items-center gap-1.5 min-w-0">
+      {/* Nom et club jamais coupés : un nom long passe à la ligne (une infobulle ne se lit pas au toucher) */}
+      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
         <button type="button" onClick={onOpen} data-watch-open={id} title={`Voir la fiche de ${name(player)}`}
-          className="min-w-0 min-h-6 truncate text-left text-[13px] font-medium text-ink hover:text-accent transition-colors rounded-sm">{name(player)}</button>
+          className="min-w-0 min-h-6 break-words text-left text-[13px] font-medium leading-snug text-ink hover:text-accent transition-colors rounded-sm">{name(player)}</button>
         <span className="sv-tag shrink-0" title="Saison de la ligne suivie">{getPlayerSeasonTag(player)}</span>
       </p>
       <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-ink-3 min-w-0 mt-0.5">
         <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
           <TeamLogo src={player['Team logo'] as string | undefined} name={player.Team} size="xs" />
-          <span className="truncate" title={String(player.Team ?? '')}>{player.Team || 'Club inconnu'}</span>
+          <span className="min-w-0 break-words">{player.Team || 'Club inconnu'}</span>
         </span>
         {player.Competition && <CompetitionBadge competition={player.Competition} className="min-w-0 max-w-full" />}
       </p>
@@ -175,7 +176,8 @@ const TableRow = React.memo<RowProps>(function TableRow({ item, showMarket, stat
   const c = cells(player);
   return (
     <tr data-watch-row={id}>
-      <td className="pl-5 max-w-[18rem]"><Identity player={player} id={id} onOpen={() => onOpenPlayer(player)} /></td>
+      {/* Largeur fixe : un nom long passe à la ligne sans resserrer la colonne ni élargir le tableau (TABLE_MIN_WIDTH) */}
+      <td className="pl-5"><div className="w-64"><Identity player={player} id={id} onOpen={() => onOpenPlayer(player)} /></div></td>
       <td>{player.Position ? <span className="sv-tag">{positionLabel(player.Position)}</span> : <Missing />}</td>
       <td className="text-right text-ink-2 num">{c.age}</td>
       <td className="text-right text-ink-2 num">{c.minutes}</td>
