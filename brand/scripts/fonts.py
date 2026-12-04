@@ -1,4 +1,5 @@
 """Polices auto-hébergées de l'application (phase 5C.1) : styles/fonts/*.woff2, styles/fonts.css, fonts.lock.json.
+Polices des documents PDF (phase 5C.6) : styles/fonts/pdf/*.woff, chargées seulement à l'export.
 
 Sources, vérifiées par empreinte avant toute écriture :
   - IBM Plex Sans et IBM Plex Mono : fichiers WOFF2 découpés publiés par IBM (paquets npm @ibm/plex-sans et
@@ -7,6 +8,13 @@ Sources, vérifiées par empreinte avant toute écriture :
     télémétrie) : on lit seulement leurs archives.
   - Newsreader : police variable du dépôt google/fonts (OFL 1.1, sans nom réservé), figée à la graisse 500 et au
     corps optique 32 (jeton typography.title-page), puis réduite au latin.
+  - Documents PDF : le moteur d'export incorpore une police entière (il en tire lui-même le sous-ensemble utilisé),
+    donc les fichiers complets d'IBM Plex Sans (WOFF, recopiés octet pour octet) et Newsreader figée de la même
+    façon, en un seul fichier WOFF latin. Ces fichiers ne sont référencés par aucune feuille de style.
+
+Les empreintes verrouillées sont celles des fichiers suivis. Les fichiers IBM sont des copies : identiques à chaque
+exécution. Les fichiers Newsreader sont recompressés : une autre version de Brotli ou de zlib change leurs octets sans
+changer la police ; ne valider alors que les fichiers qu'on voulait régénérer.
 
 Usage (à la demande, pas dans la CI ; la CI vérifie les empreintes de fonts.lock.json) :
   pip install fonttools brotli
@@ -54,6 +62,10 @@ NEWSREADER_RANGES = {
 }
 
 # Texte témoin de la largeur moyenne (interface en français, chiffres compris)
+# Documents PDF : graisses du thème papier (corps 400, titres et valeurs 600) ; fichiers complets, un par graisse
+PDF_OUT = OUT / 'pdf'
+PDF_SANS = ['Regular', 'SemiBold']
+
 SAMPLE = ("Base joueurs Comparaison Recrutement Analyse d'équipe Liste de suivi Pronostics Laboratoire "
           "Minutes Matchs Buts Passes décisives Valeur estimée Percentile Médiane du groupe "
           "Les métriques affichées sont des taux : fiabilité non modélisée. 0123456789 3 420 95 % 0,73")
@@ -101,6 +113,7 @@ def main() -> None:
     args = ap.parse_args()
 
     files: dict[str, bytes] = {}
+    document_files: dict[str, bytes] = {}
     faces: list[dict] = []
 
     for key, path, family, weights, splits in (
@@ -118,6 +131,10 @@ def main() -> None:
                     data = tar.extractfile(f'package/fonts/split/woff2/{name}').read()
                     files[name] = data
                     faces.append({'family': family, 'weight': weight, 'file': name, 'range': unicode_range(cmap_of(data))})
+            if key == 'plex-sans':
+                for style in PDF_SANS:
+                    name = f'{stem}-{style}.woff'
+                    document_files[name] = tar.extractfile(f'package/fonts/complete/woff/{name}').read()
 
     src = Path(args.newsreader).read_bytes()
     if sha256(src) != SOURCES['newsreader']['sha256']:
@@ -134,6 +151,13 @@ def main() -> None:
         name = f'Newsreader-Medium-{split}.woff2'
         files[name] = out.getvalue()
         faces.append({'family': 'Newsreader', 'weight': 500, 'file': name, 'range': unicode_range(cmap_of(out.getvalue()))})
+    # Document PDF : même instance, plages latines réunies, contours TrueType conservés (WOFF, sans transformation)
+    font = TTFont(io.BytesIO(buf.getvalue()))
+    sub = subset.Subsetter(subset.Options(layout_features=['kern', 'liga'], name_IDs=['*']))
+    sub.populate(unicodes=subset.parse_unicodes(','.join(NEWSREADER_RANGES.values())))
+    sub.subset(font)
+    out = io.BytesIO(); font.flavor = 'woff'; font.save(out)
+    document_files['Newsreader-Medium.woff'] = out.getvalue()
 
     # Police de repli ajustée : même largeur moyenne et mêmes hauteurs qu'IBM Plex Sans, pour que le passage de la
     # police de repli à la police chargée ne déplace pas la mise en page.
@@ -153,6 +177,11 @@ def main() -> None:
         old.unlink()
     for name, data in files.items():
         (OUT / name).write_bytes(data)
+    PDF_OUT.mkdir(parents=True, exist_ok=True)
+    for old in PDF_OUT.glob('*.woff'):
+        old.unlink()
+    for name, data in document_files.items():
+        (PDF_OUT / name).write_bytes(data)
 
     header = ('/* Généré par brand/scripts/fonts.py. Ne pas modifier à la main.\n'
               ' * Polices servies par l\'application elle-même (aucune requête vers un tiers). font-display: swap : le texte\n'
@@ -168,9 +197,11 @@ def main() -> None:
         'tool': {'fonttools': fonttools_version},
         'sources': SOURCES,
         'files': {name: {'sha256': sha256(data), 'bytes': len(data)} for name, data in sorted(files.items())},
+        'documentFiles': {name: {'sha256': sha256(data), 'bytes': len(data)} for name, data in sorted(document_files.items())},
     }
     (OUT / 'fonts.lock.json').write_text(json.dumps(lock, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
-    print(f'{len(files)} fichiers, {sum(len(d) for d in files.values()) / 1024:.0f} Ko ; size-adjust {pct(adjust)}')
+    print(f'{len(files)} fichiers, {sum(len(d) for d in files.values()) / 1024:.0f} Ko ; size-adjust {pct(adjust)} ; '
+          f'documents PDF : {len(document_files)} fichiers, {sum(len(d) for d in document_files.values()) / 1024:.0f} Ko')
 
 
 if __name__ == '__main__':

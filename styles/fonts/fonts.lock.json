@@ -90,5 +90,19 @@
       "sha256": "4a72c9bf25a4ffb4ca2503dffe7ffa4e426ebdb8c4c5f7bb9c402f8e128f0bc6",
       "bytes": 14676
     }
+  },
+  "documentFiles": {
+    "IBMPlexSans-Regular.woff": {
+      "sha256": "a1bbc018212347f547d9e807c848814ff67bfb0f568d7ed31957936054b07694",
+      "bytes": 85904
+    },
+    "IBMPlexSans-SemiBold.woff": {
+      "sha256": "d98a667eec7c59dae5088db4c8a717243419a6e2d3b4f1806e5379091b2222d3",
+      "bytes": 90816
+    },
+    "Newsreader-Medium.woff": {
+      "sha256": "1728eda595e50702d94f3547858e4ca2840202cede05c350780e1ce1f6eea931",
+      "bytes": 51388
+    }
   }
 }
