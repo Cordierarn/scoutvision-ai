@@ -1,5 +1,5 @@
 /**
- * ScoutVision - Rapports : recherche d'une ligne joueur-saison pour ouvrir un dossier
+ * Tessera - Rapports : recherche d'une ligne joueur-saison pour ouvrir un dossier
  * (combobox / listbox accessible, sur le modèle de TeamSearch). Une option = une ligne
  * joueur-saison : la compétition et la saison sont visibles, les coupes distinguées, les
  * dossiers existants signalés.

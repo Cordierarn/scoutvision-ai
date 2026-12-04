@@ -225,7 +225,7 @@ Variables, first deployment, password change, session revocation and limits:
 | Data preparation | Python, pandas, pyarrow |
 | Statistical models | NumPy and custom modelling code (`scripts/models.py`, `scripts/lab.py`) |
 | AI summaries | Claude first, Gemini as fallback, through server-side endpoints (`server/`) |
-| Exports | jsPDF (native text, vector radar), JSON dossiers |
+| Exports | jsPDF (native text, vector radar, Tessera Paper theme with embedded brand fonts, loaded on demand), JSON dossiers |
 | Server | Node (`node:http`), session guard in front of the app, data, images and AI (`server/`) |
 | SaaS database | Supabase Postgres (EU), server-only access through `server/db/`, SQL migrations in `db/migrations/`: account profiles and the owner mapping |
 | Customer accounts | Supabase Auth through the server only (HttpOnly cookies, local JWT verification), behind a server-side mode; historical accounts remain active in production |

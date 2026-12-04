@@ -13,7 +13,7 @@ import { ScoutReportError } from '../services/scoutReportService';
 import { findReportForPlayer, subscribeReports } from '../services/scoutReportStore';
 import { ScoutReportRecord } from '../types/scoutReport';
 import { draftDossier, generateAndStore } from './reports/generateReport';
-import { downloadReportPdf } from '../utils/scoutReportPdf';
+import { downloadReportPdf } from '../utils/scoutReportExport';
 import { rankPresets, ROLE_CORE_WEIGHT, MIDFIELD_PROFILE_BONUS } from '../utils/rolePresets';
 import { formatTotal, metricValue } from '../utils/metricFormat';
 import { getRadarMetricsForPosition, filterAvailableMetrics, getPositionCategory, getPositionCategoryLabel, getMetricKeys, isMetricKey } from '../utils/positionMetrics';

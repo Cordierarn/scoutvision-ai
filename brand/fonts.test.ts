@@ -13,6 +13,7 @@ const css = readFileSync(join(ROOT, 'styles/fonts.css'), 'utf8');
 const lock = JSON.parse(readFileSync(join(FONTS, 'fonts.lock.json'), 'utf8')) as {
   sources: Record<string, { integrity?: string; sha256?: string; version: string }>;
   files: Record<string, { sha256: string; bytes: number }>;
+  documentFiles: Record<string, { sha256: string; bytes: number }>;
 };
 const onDisk = readdirSync(FONTS).filter(f => f.endsWith('.woff2')).sort();
 const faces = [...css.matchAll(/@font-face \{([^}]+)\}/g)].map(m => ({
@@ -90,6 +91,24 @@ describe('polices auto-hébergées', () => {
     expect(fallback.url).toBeUndefined();
     expect(fallback.body).toMatch(/src: local\("Arial"\)/);
     for (const prop of ['size-adjust', 'ascent-override', 'descent-override', 'line-gap-override']) expect(fallback.body).toMatch(new RegExp(`${prop}: \\d+(\\.\\d+)?%`));
+  });
+
+  it('polices des documents PDF : fichiers complets verrouillés, chargés à l\'export seulement, IBM Plex recopié tel quel', () => {
+    const dir = join(FONTS, 'pdf');
+    expect(readdirSync(dir).sort()).toEqual(Object.keys(lock.documentFiles).sort());
+    expect(Object.keys(lock.documentFiles).sort()).toEqual(['IBMPlexSans-Regular.woff', 'IBMPlexSans-SemiBold.woff', 'Newsreader-Medium.woff']);
+    for (const [name, meta] of Object.entries(lock.documentFiles)) {
+      const data = readFileSync(join(dir, name));
+      expect(createHash('sha256').update(data).digest('hex'), name).toBe(meta.sha256);
+      expect(data.length, name).toBe(meta.bytes);
+      expect(data.subarray(0, 4).toString('latin1'), name).toBe('wOFF');
+      expect(data.readUInt32BE(4), name).toBe(0x00010000);   // contours TrueType : le moteur PDF ne lit pas le CFF
+    }
+    // Aucune feuille de style ne les référence : elles ne pèsent sur aucun affichage
+    expect(css).not.toMatch(/fonts\/pdf\//);
+    expect(Object.values(lock.documentFiles).reduce((s, f) => s + f.bytes, 0)).toBeLessThan(240 * 1024);
+    // Nom réservé « Plex » : fichiers complets d'IBM recopiés octet pour octet
+    expect(readFileSync(join(BRAND_DIR, 'scripts/fonts.py'), 'utf8')).toContain("tar.extractfile(f'package/fonts/complete/woff/{name}').read()");
   });
 
   it('licences OFL conservées à côté des polices embarquées', () => {

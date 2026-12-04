@@ -664,6 +664,105 @@ motion; help opened by touch at 390 px without sideways scroll; no duplicate id,
 - The column choice is kept in the browser, per account, not on the server.
 - Free and Pro were checked in simulated sessions on a local build, as in phase 5C.5B.
 
+## Watchlist, scouting reports and exports (phase 5C.6)
+
+Phase 5C.6 covers the end of the scouting workflow: save a player (Watchlist), write a dossier (Scouting reports),
+export it (PDF) or export a list (CSV). It changes presentation, interaction and the document theme only: no football
+model, no AI prompt, no entitlement rule, no server route, no storage key and no CSV byte changed. One dependency was
+added (`@radix-ui/react-alert-dialog`, MIT); the PDF engine was kept after a measured comparison.
+
+### Decision matrix
+
+Licences read in each repository or package on 2026-12-04. Classification: **integrated** (package or file used as
+is), **adapted** (source rewritten for Tessera), **prototyped and rejected** (built, measured, not kept), **not
+applicable** (the need does not exist in the product).
+
+| Repository | Source file or package API | Tessera target | Dependency | What it brings, and how it was measured | Decision |
+|---|---|---|---|---|---|
+| [parallax/jsPDF](https://github.com/parallax/jsPDF) 4.2.1 (MIT) | `addFileToVFS`, `addFont` (TrueType subsetting), `setProperties`, `setLanguage` | `utils/scoutReportPdfKit.ts`, `utils/scoutReportPdf.ts`, `utils/scoutReportPdfFonts.ts`, `utils/woff.ts` | already installed | Brand fonts embedded as subsets, Unicode text kept extractable (no transliteration), document metadata and language; the engine is now a lazy chunk. Tests: `utils/scoutReportPdf.test.ts` (18), `brand/fonts.test.ts` | **Integrated** (engine kept) |
+| [diegomura/react-pdf](https://github.com/diegomura/react-pdf) `@react-pdf/renderer` 4.9.2 (MIT) | `Document`, `Page`, `View`, `Text`, `Svg`, `Font.register`, `pdf().toBlob()` | — | — | Same dossier page rebuilt in an isolated sandbox. Its layout engine (yoga, WebAssembly) does not start under the production Content Security Policy (`script-src 'self'`, no `wasm-unsafe-eval`): the export fails in the browser. Adds 1,346,463 B minified next to the 439,588 B engine already shipped; about 220 ms per document against 35 to 60 ms; no visual gain over the re-themed jsPDF document | **Prototyped and rejected** |
+| [akii09/pdfx](https://github.com/akii09/pdfx) (MIT) | component recipes on `@react-pdf/renderer` | — | — | Depends on the renderer rejected above; cover, key-value and table recipes were read as layout references only | **Prototyped and rejected** (with React PDF) |
+| [EvHaus/react-pdf-charts](https://github.com/EvHaus/react-pdf-charts) 1.0.2 (MIT) | `ReactPDFChart` around a Recharts chart | — | — | One radar prototyped with Recharts 3.5.1: the output is a blank 1,184-byte PDF (the wrapper reads the static SVG of Recharts 2). The report keeps its vector radar drawn by the PDF kit from the stored values | **Prototyped and rejected** |
+| [Hopding/pdf-lib](https://github.com/Hopding/pdf-lib) (MIT) | metadata, merging, form fields | — | — | jsPDF already writes the metadata; nothing is merged or filled | **Not applicable** (not installed) |
+| [shadcn-ui/ui](https://github.com/shadcn-ui/ui) (MIT) | `apps/v4/registry/bases/radix/ui/alert-dialog.tsx` | `components/ui/ConfirmDialog.tsx`, `.sv-dialog` in `styles/index.css` | `@radix-ui/react-alert-dialog` 1.2.1 (MIT; brings `@radix-ui/react-dialog` 1.3.1) | Replaces `window.confirm` and unconfirmed deletions: named and described `alertdialog`, focus trapped and placed on "Annuler", inert page, Escape cancels, a click outside neither confirms nor closes, focus returned. Tessera tokens, not the shadcn theme. Tests: `components/watchlist/watchlist.test.tsx`, `components/reports/reports.test.tsx`, browser flows | **Adapted** |
+| shadcn-ui/ui (MIT) | `popover.tsx` (adapted in phase 5C.5B.1 as `HelpTip`) | `components/reports/ReportDossier.tsx`, `ObservationForm.tsx` | already installed | The eleven hover-only `InfoTip` of the dossier and of the observation form become click-to-open help with distinct names, reachable by keyboard and touch | **Integrated** (existing primitive reused) |
+| shadcn-ui/ui (MIT) | `tooltip.tsx`, `dropdown-menu.tsx`, `tabs.tsx`, `checkbox.tsx`, `select.tsx`, `skeleton.tsx`, `empty.tsx` | — | — | A tooltip is the hover-only pattern removed here; the two pages have no menu and no tabs; native `select` and `checkbox` are already accessible; `Skeleton` and `EmptyState` exist in `components/ui` | **Not applicable** |
+| [clauderic/dnd-kit](https://github.com/clauderic/dnd-kit) (MIT) | sortable list | — | — | The Watchlist order is the order of addition, written on screen ("ordre d'ajout"); there is no user-controlled order to drag | **Not applicable** (not installed) |
+| [TanStack/virtual](https://github.com/TanStack/virtual) (MIT) | `useVirtualizer` | — | — | Measured with fictional players at 1,440 px: 17 rows open in 105 ms, 200 in 415 ms, 500 in 974 ms (baseline 86, 408 and 693 ms); typing in the search costs 221 ms at 200 rows and 488 ms at 500 (baseline 572 and 1,001 ms). Real lists hold tens of players. No bottleneck, and virtual rows would break the focus rules of the page (focus moved to the neighbouring row after a removal, note edited in place) | **Not applicable** (not installed) |
+| [IBM/plex](https://github.com/IBM/plex) (OFL 1.1), [Newsreader](https://github.com/productiontype/Newsreader) (OFL 1.1) | IBM Plex Sans Regular and SemiBold (complete WOFF), Newsreader Medium | `styles/fonts/pdf/`, built by `brand/scripts/fonts.py`, locked in `styles/fonts/fonts.lock.json` | none (font files, 228 kB, fetched at the first export only) | The document is set in the brand typefaces; a report weighs 78 to 87 kB with the subsets embedded | **Integrated** |
+
+### Watchlist
+
+`components/Watchlist.tsx` (page), `components/watchlist/WatchlistRows.tsx` (table and cards), `utils/watchlist.ts`
+(labels, search). The list still stores the player row as it was on the day it was added, under the same key and in
+the same format, in the order of addition; nothing is recomputed and nothing is migrated.
+
+- **Identity**: player name (opens the profile), season tag, club with its crest, competition, position. A long name
+  or club wraps and is never truncated; the player column of the table has a fixed width so that wrapping does not
+  change the width the table needs. Age, minutes and rating percentile are read from the stored row; a missing value
+  is "–", never zero (the previous page printed 0 for missing minutes).
+- **Market value and contract** are shown only with `market.values`; otherwise the columns are absent and the page
+  says why with the sentence of the entitlement system.
+- **Table or cards**: the table needs 1,130 px. The page shows it when its own content width is at least 1,180 px
+  (`TABLE_MIN_WIDTH`, measured with `useElementWidth`), cards below. A viewport breakpoint is not used: the sidebar
+  can be collapsed or expanded.
+- **Scouting note**: a button per row opens a labelled field in place (Escape cancels, Ctrl or ⌘ + Enter saves, focus
+  returns to the button). One row is edited at a time and the state lives in the list, so rows are memoised and typing
+  in the search redraws only the rows that enter or leave.
+- **Dossier**: each row shows the status of the most recent dossier of that player-season and opens it, or offers to
+  open one through the existing creation flow of Scouting reports (same snapshot, no AI call).
+- **Removal** and "Tout vider" are confirmed with `ConfirmDialog`; the dialog says what is lost and that dossiers are
+  not touched. After a removal the focus goes to the neighbouring row, or to the search field, or to "Ouvrir la Base
+  joueurs" when the list is empty.
+- **States**: empty list (explanation and a link to the player database), no match (the search can be cleared), a
+  polite status region for every outcome (note saved, player removed, CSV exported, export refused).
+- **CSV**: `exportToCSV` returns its outcome (`rows` and `fileName`, or `locked`, `empty`, `failed` with a message)
+  so that a page can announce it; the file itself is unchanged.
+
+### Scouting reports
+
+- The dossier actions form a named group; the two PDF exports use `Button` `loading` and a polite status line
+  ("PDF téléchargé (6 pages) : …"). Deleting a dossier or an observation is confirmed with `ConfirmDialog`.
+- The list filter shows the number of dossiers per status. Age curves that fail to load show a `LoadError` with a
+  retry instead of silently removing the projection.
+- Market value, contract, the statistical estimate and "Valeur et performance" are rendered only with
+  `market.values`, on screen and in the PDF; otherwise one sentence says the information is withheld.
+- A dossier can be opened from the Watchlist. When the player is not in the loaded season, nothing is created and the
+  page says which season to load.
+- Fixed: at 320 to 390 px the version selector and "Nouvelle version" left their panel (`SectionBlock` now wraps).
+
+### Measured, before and after
+
+Production build, real data, owner session, 1,440 px unless stated.
+
+| Measure | Before | After |
+|---|---:|---:|
+| Main chunk | 1,698,806 B (510.1 kB gz) | 1,358,174 B (400.4 kB gz) |
+| PDF engine | in the main chunk | lazy chunk, 439,588 B (144.5 kB gz), loaded at the first export |
+| Recruitment chunk | 216,396 B | 147,765 B (the popover moved to the main chunk, where reports now use it) |
+| All JavaScript | 2,545,685 B | 2,576,099 B |
+| PDF, six real dossiers | 20 to 50 kB, standard fonts, transliterated | 78 to 87 kB, 5 to 8 pages, brand fonts embedded |
+| PDF export, click to file | — | 240 to 412 ms, heap unchanged |
+| Numbers printed in six real PDFs | 1,315 | 1,315, identical |
+| Watchlist CSV | 19,064 B | 19,064 B, identical SHA-256 |
+| Watchlist, texts under 12 px | 93 | 0 |
+| Watchlist opening (17 players) | 86 to 114 ms | 104 to 118 ms |
+| Watchlist nodes (17 players, table) | 840 | 976 |
+
+Responsive sweep (320, 390, 640, 768, 1,024, 1,440 and 1,600 px, both themes, zoom 200 % and 400 %, reduced motion):
+no page scroll and no inner horizontal scroll on the Watchlist, the report list and a dossier; no control under 24 px;
+the dialog animation is removed under reduced motion.
+
+### Known limits
+
+- The Watchlist and the dossiers live in the browser, per account: there is no server history and none was added.
+- A stored Watchlist row keeps the fields it had when it was added. The CSV export writes that row unchanged, as it
+  did before; the server does not send market fields to an account without `market.values`.
+- The radar of a dossier keeps tick labels at 10 px (shared `PolarTick`).
+- The PDF is tagged with a title, a subject, an author and a language, and its text is extractable in reading order;
+  it is not a tagged PDF and PDF/UA conformance is not claimed.
+- Free and Pro were checked in simulated sessions on a local build, not with customer accounts in production.
+
 ## Shared primitives
 
 - **`Button`** (`components/ui/Button.tsx`): variants `primary`, `secondary`, `ghost`, `danger`; sizes `md` (32 px)
@@ -678,6 +777,11 @@ motion; help opened by touch at 390 px without sideways scroll; no duplicate id,
   kept inside the viewport, closed by Escape or a click outside, focus returned to the trigger. `HelpTip` is the
   click-to-open replacement of a hover-only `InfoTip` where the text must be reachable by keyboard and touch; it takes
   a `label` so that several help buttons on a page have distinct names.
+- **`ConfirmDialog`** (`components/ui/ConfirmDialog.tsx`, phase 5C.6): the only file that imports
+  `@radix-ui/react-alert-dialog`. Confirms an action that cannot be undone (remove, clear, delete): `title`,
+  `description` (what happens and what is lost), `confirmLabel`, `tone`. Controlled (`open`, `onOpenChange`); focus
+  starts on "Annuler" and returns to the element that opened the dialog, or to the element `restoreFocus` designates
+  when that one disappeared with the action. `window.confirm` is not used for these actions.
 
 ## Percentile tiers
 

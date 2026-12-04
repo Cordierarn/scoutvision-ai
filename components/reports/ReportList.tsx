@@ -1,5 +1,6 @@
 /**
- * ScoutVision - Rapports : liste des dossiers (recherche, filtres statut / saison / tag)
+ * Tessera - Rapports : liste des dossiers (recherche, filtres statut / saison / tag ; le filtre de statut
+ * indique combien de dossiers portent chaque statut)
  */
 
 import React, { useMemo } from 'react';
@@ -27,6 +28,13 @@ export function filterRecords(records: ScoutReportRecord[], f: ListFilters): Sco
     && (!f.status || r.status === f.status)
     && (!f.season || r.player.season === f.season)
     && (!f.tag || r.tags.includes(f.tag))).sort(byUpdatedDesc);
+}
+
+/** Nombre de dossiers par statut (tous les statuts présents, zéro compris) */
+export function statusCounts(records: ScoutReportRecord[]): Record<ReportStatus, number> {
+  const counts = Object.fromEntries(REPORT_STATUSES.map(s => [s, 0])) as Record<ReportStatus, number>;
+  for (const r of records) counts[r.status] += 1;
+  return counts;
 }
 
 const Row: React.FC<{ record: ScoutReportRecord; selected: boolean; onSelect: () => void }> = ({ record: r, selected, onSelect }) => {
@@ -77,6 +85,7 @@ export const ReportList: React.FC<{
   const seasons = useMemo(() => [...new Set(records.map(r => r.player.season))].sort().reverse(), [records]);
   const tags = useMemo(() => [...new Set(records.flatMap(r => r.tags))].sort((a, b) => a.localeCompare(b, 'fr')), [records]);
   const shown = useMemo(() => filterRecords(records, filters), [records, filters]);
+  const byStatus = useMemo(() => statusCounts(records), [records]);
   const active = filters.query || filters.status || filters.season || filters.tag;
   return (
     <div>
@@ -90,7 +99,7 @@ export const ReportList: React.FC<{
           Statut
           <select value={filters.status} onChange={e => onFilters({ status: e.target.value as ReportStatus | '' })} className="sv-select sv-select-sm block mt-1 normal-case tracking-normal font-normal">
             <option value="">Tous</option>
-            {REPORT_STATUSES.map(s => <option key={s} value={s}>{STATUS_META[s].label}</option>)}
+            {REPORT_STATUSES.map(s => <option key={s} value={s}>{STATUS_META[s].label} ({byStatus[s]})</option>)}
           </select>
         </label>
         <label className="sv-label">

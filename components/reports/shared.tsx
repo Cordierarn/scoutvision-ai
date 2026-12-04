@@ -1,5 +1,5 @@
 /**
- * ScoutVision - Rapports de scouting : libellés, pastilles et formats partagés
+ * Tessera - Rapports de scouting : libellés, pastilles et formats partagés
  */
 
 import React from 'react';
@@ -45,13 +45,14 @@ export const StatusChip: React.FC<{ status: ReportStatus; className?: string }> 
 
 export const SectionBlock: React.FC<{ letter: string; title: string; help?: React.ReactNode; right?: React.ReactNode; id?: string; children: React.ReactNode }> = ({ letter, title, help, right, id, children }) => (
   <section id={id} className="px-4 py-3 border-t border-line first:border-t-0" aria-label={title}>
-    <div className="flex items-start justify-between gap-3 mb-2">
+    {/* Sur un écran étroit, les commandes du bloc passent sous le titre au lieu de sortir du panneau */}
+    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 mb-2">
       <h3 className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-[0.08em] text-ink-2">
         <span className="w-4 h-4 rounded-sm flex items-center justify-center text-[9px] font-bold bg-overlay text-ink-2" aria-hidden>{letter}</span>
         {title}
         {help}
       </h3>
-      {right && <div className="flex items-center gap-2 shrink-0">{right}</div>}
+      {right && <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">{right}</div>}
     </div>
     {children}
   </section>

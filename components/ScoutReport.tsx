@@ -1,9 +1,9 @@
 /**
- * ScoutVision - Rapports de scouting : espace de travail local
- * Joueur → snapshot des données → synthèse ScoutVision (IA, versionnée) → observations
+ * Tessera - Rapports de scouting : espace de travail local
+ * Joueur → snapshot des données → synthèse Tessera (IA, versionnée) → observations
  * humaines → statut → export PDF. Dossiers stockés dans le navigateur (localStorage), export et
  * import JSON pour la sauvegarde. Liste à gauche et dossier à droite à partir de 1 280 px ;
- * en dessous, liste puis dossier avec retour.
+ * en dessous, liste puis dossier avec retour. Un dossier s'ouvre aussi depuis la Liste de suivi (`request`).
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,13 +13,13 @@ import { dataLoader } from '../services/dataLoader';
 import { useAsyncData } from '../hooks/useAsyncData';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import {
-  ObservationInput, ReportStoreError, addObservation, deleteReport, exportFileName, exportReportsJson, importReportsJson, loadReports,
+  ObservationInput, ReportStoreError, addObservation, deleteReport, exportFileName, exportReportsJson, findReportForPlayer, importReportsJson, loadReports,
   removeObservation, setRole, setStatus, setTags, subscribeReports, updateObservation, reveal, setBlind,
 } from '../services/scoutReportStore';
 import { ScoutReportError } from '../services/scoutReportService';
 import { ReportStatus, ScoutReportRecord } from '../types/scoutReport';
-import { PdfMode, downloadReportPdf } from '../utils/scoutReportPdf';
-import { EmptyState, PageHeader } from './ui';
+import { PdfMode, downloadReportPdf } from '../utils/scoutReportExport';
+import { EmptyState, LoadError, PageHeader } from './ui';
 import { createDossier, generateAndStore } from './reports/generateReport';
 import { PlayerPicker } from './reports/PlayerPicker';
 import { EMPTY_FILTERS, ListFilters, ReportList } from './reports/ReportList';
@@ -33,7 +33,17 @@ const memory: { selectedId: string | null; filters: ListFilters; step: Step } = 
 
 interface Flash { tone: 'info' | 'warn'; text: string }
 
-const ScoutReport: React.FC<{ data: PlayerData[]; onSelectPlayer?: (player: PlayerData) => void }> = ({ data, onSelectPlayer }) => {
+/** Dossier demandé depuis une autre page (Liste de suivi) : ligne joueur-saison, nom et saison pour les messages */
+export interface ReportRequest { playerSeasonId: string; name: string; season: string }
+
+interface ScoutReportProps {
+  data: PlayerData[];
+  onSelectPlayer?: (player: PlayerData) => void;
+  request?: ReportRequest | null;
+  onRequestHandled?: () => void;
+}
+
+const ScoutReport: React.FC<ScoutReportProps> = ({ data, onSelectPlayer, request, onRequestHandled }) => {
   const [loaded, setLoaded] = useState(() => loadReports());
   useEffect(() => subscribeReports(() => setLoaded(loadReports())), []);
   const records = loaded.records;
@@ -46,6 +56,7 @@ const ScoutReport: React.FC<{ data: PlayerData[]; onSelectPlayer?: (player: Play
   const [generateError, setGenerateError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [exportDone, setExportDone] = useState<string | null>(null);
   const wide = useMediaQuery(WIDE);
   const curves = useAsyncData(() => dataLoader.loadAgeCurves(), []);
   const dataIndex = dataLoader.getCachedIndex();
@@ -74,7 +85,7 @@ const ScoutReport: React.FC<{ data: PlayerData[]; onSelectPlayer?: (player: Play
   const guard = (fn: () => void) => {
     try { fn(); setFlash(null); } catch (e) { setFlash({ tone: 'warn', text: e instanceof ReportStoreError ? e.message : 'Enregistrement impossible.' }); }
   };
-  const select = useCallback((id: string) => { setSelectedId(id); setStep('dossier'); setGenerateError(null); setExportError(null); pending.current = 'dossier'; }, []);
+  const select = useCallback((id: string) => { setSelectedId(id); setStep('dossier'); setGenerateError(null); setExportError(null); setExportDone(null); pending.current = 'dossier'; }, []);
   const back = useCallback(() => { setStep('list'); pending.current = 'list'; }, []);
 
   const onPick = async (player: PlayerData) => {
@@ -84,6 +95,21 @@ const ScoutReport: React.FC<{ data: PlayerData[]; onSelectPlayer?: (player: Play
       setFlash(existing.has(record.player.playerSeasonId) ? null : { tone: 'info', text: `Dossier ouvert pour ${record.player.name} : données figées à aujourd'hui, sans synthèse IA.` });
     } catch (e) { setFlash({ tone: 'warn', text: e instanceof ReportStoreError ? e.message : 'Le dossier n\'a pas pu être créé.' }); }
   };
+
+  // Dossier demandé depuis la Liste de suivi : celui de la ligne s'il existe, sinon créé comme depuis la recherche
+  // (mêmes données figées) ; une ligne absente de la saison chargée ne crée rien et le dit. Les courbes d'âge sont
+  // attendues : sans elles, le snapshot n'aurait pas de projection.
+  const handledRequest = useRef<ReportRequest | null>(null);
+  useEffect(() => {
+    if (!request || handledRequest.current === request || curves.status === 'loading') return;
+    handledRequest.current = request;
+    const found = findReportForPlayer(request.playerSeasonId);
+    const live = byPlayerSeason.get(request.playerSeasonId);
+    if (found) { select(found.id); setFlash(null); }
+    else if (live) void onPick(live);
+    else setFlash({ tone: 'warn', text: `${request.name} (saison ${request.season}) n'est pas dans la saison chargée : aucun dossier créé. Chargez cette saison avec le sélecteur de saison, puis rouvrez le dossier depuis la Liste de suivi.` });
+    onRequestHandled?.();
+  });
 
   const onGenerate = livePlayer ? async () => {
     setGenerating(true); setGenerateError(null);
@@ -95,10 +121,13 @@ const ScoutReport: React.FC<{ data: PlayerData[]; onSelectPlayer?: (player: Play
   const onExportPdf = (record: ScoutReportRecord, mode: PdfMode = 'synthese') => {
     // Export absent de l'offre du compte : aucun document n'est créé (les boutons ne sont pas proposés non plus)
     if (!can('export.pdf')) { setExportError(lockedMessage('Export PDF')); return; }
-    setExporting(true); setExportError(null);
-    // Laisse le bouton afficher son état avant le calcul du PDF (photo chargée puis document écrit)
+    setExporting(true); setExportError(null); setExportDone(null);
+    // Laisse le bouton afficher son état avant le calcul du PDF (moteur, polices et photo chargés, puis document écrit)
     setTimeout(async () => {
-      try { await downloadReportPdf(record, { dataGeneratedAt: dataIndex?.generatedAt, mode }); }
+      try {
+        const { fileName, pages } = await downloadReportPdf(record, { dataGeneratedAt: dataIndex?.generatedAt, mode });
+        setExportDone(`PDF téléchargé (${pages} pages) : ${fileName}`);
+      }
       catch { setExportError('L\'export PDF a échoué. Réessayez ; si le problème persiste, exportez les dossiers en JSON.'); }
       finally { setExporting(false); }
     }, 0);
@@ -126,12 +155,13 @@ const ScoutReport: React.FC<{ data: PlayerData[]; onSelectPlayer?: (player: Play
   const dossierVisible = wide || step === 'dossier';
 
   return (
-    <div className="p-4 sm:p-5 space-y-4 animate-fade-in overflow-x-clip">
+    <div className="sv-analysis p-4 sm:p-5 space-y-4 animate-fade-in overflow-x-clip">
       <PageHeader title="Rapports de scouting" icon={ClipboardList}
-        description="Dossiers par joueur-saison : données figées, synthèse ScoutVision versionnée, observations humaines, statut et export PDF. Stockés dans ce navigateur ; exportez-les en JSON pour les conserver." />
+        description="Dossiers par joueur-saison : données figées, synthèse Tessera versionnée, observations humaines, statut et export PDF. Stockés dans ce navigateur pour ce compte ; exportez-les en JSON pour les conserver." />
 
       {loaded.ignored > 0 && <Note tone="warn">{loaded.ignored} enregistrement{loaded.ignored > 1 ? 's' : ''} illisible{loaded.ignored > 1 ? 's' : ''} dans le stockage local, laissé{loaded.ignored > 1 ? 's' : ''} de côté. Les autres dossiers sont intacts.</Note>}
-      {flash && <Note tone={flash.tone}>{flash.text}</Note>}
+      <div role="status" aria-live="polite">{flash && <Note tone={flash.tone}>{flash.text}</Note>}</div>
+      {curves.status === 'error' && <LoadError message="Courbes d'âge indisponibles : un dossier ouvert maintenant n'aura pas de projection à un an." onRetry={curves.retry} />}
 
       <div className="xl:grid xl:grid-cols-[26rem_minmax(0,1fr)] 2xl:grid-cols-[28rem_minmax(0,1fr)] xl:gap-4 xl:items-start">
         <div className={`space-y-3 min-w-0 ${showStep('list')}`}>
@@ -145,8 +175,8 @@ const ScoutReport: React.FC<{ data: PlayerData[]; onSelectPlayer?: (player: Play
             <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-2">
               <h2 id="reports-list-title" className="text-xs font-semibold uppercase tracking-[0.08em] text-ink">Dossiers</h2>
               <div className="flex items-center gap-1.5">
-                <button type="button" className="sv-btn sv-btn-ghost sv-btn-sm" onClick={exportJson} disabled={records.length === 0}><Download className="w-3.5 h-3.5" aria-hidden /> Exporter</button>
-                <button type="button" className="sv-btn sv-btn-ghost sv-btn-sm" onClick={() => fileInput.current?.click()}><Upload className="w-3.5 h-3.5" aria-hidden /> Importer</button>
+                <button type="button" className="sv-btn sv-btn-ghost sv-btn-sm" onClick={exportJson} disabled={records.length === 0} aria-label="Exporter tous les dossiers en JSON" title="Sauvegarde de tous les dossiers (JSON)"><Download className="w-3.5 h-3.5" aria-hidden /> Exporter</button>
+                <button type="button" className="sv-btn sv-btn-ghost sv-btn-sm" onClick={() => fileInput.current?.click()} aria-label="Importer des dossiers depuis un fichier JSON" title="Restaurer des dossiers exportés (JSON)"><Upload className="w-3.5 h-3.5" aria-hidden /> Importer</button>
                 <input ref={fileInput} type="file" accept="application/json,.json" className="sr-only" aria-label="Importer des dossiers (JSON)" onChange={e => importJson(e.target.files?.[0])} />
               </div>
             </div>
@@ -171,7 +201,7 @@ const ScoutReport: React.FC<{ data: PlayerData[]; onSelectPlayer?: (player: Play
               onBlind={blind => guard(() => setBlind(selected.id, blind))}
               onReveal={() => guard(() => reveal(selected.id))}
               onGenerate={onGenerate} generating={generating} generateError={generateError}
-              onExportPdf={mode => onExportPdf(selected, mode)} exporting={exporting} exportError={exportError}
+              onExportPdf={mode => onExportPdf(selected, mode)} exporting={exporting} exportError={exportError} exportDone={exportDone}
               onDelete={() => { guard(() => deleteReport(selected.id)); setSelectedId(null); back(); }}
               onOpenPlayer={livePlayer && onSelectPlayer ? () => onSelectPlayer(livePlayer) : undefined}
               onBack={wide ? undefined : back} headingRef={headingRef} />
