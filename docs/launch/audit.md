@@ -143,3 +143,24 @@ Commands run in sequence by a script, same steps as CI, Node 22.23.5, npm 10.9.9
 | E2E | — | no end-to-end suite exists beyond `check:site` and `verify:private` |
 
 No baseline step failed except the pre-existing dev-tooling audit, which is not a regression of this phase.
+
+## Baseline after phase 5E
+
+Same script and environment, run on the phase 5E tree:
+
+| Step | Before (`934f9bb`) | After (5E) |
+|---|---|---|
+| `npm ci` | ok | ok |
+| `npm audit --omit=dev` | 0 | 0 |
+| `npm audit` | 3 (2 critical, 1 moderate, dev tooling) | **0** |
+| `tsc` | ok | ok (one unused `@ts-expect-error` found by this run, fixed before the PR) |
+| Vitest | 1,676 passed, 63 skipped | 1,729 passed, 63 skipped (122 files) |
+| Python | 343 OK | 343 OK |
+| Brand check | ok | ok |
+| Build | ok; server bundle 418,539 B | ok; server bundle 433,859 B (+15 kB: logging, launch check entry) |
+| Client assets | 2,722,445 B; public site script 1,319 B | 2,723,904 B; public site script 2,778 B (analytics providers, inert by default); application bundles unchanged byte for byte |
+| `check:site` | all passed | all passed, with 28 new privacy checks (no cross-origin request, no analytics tag) and the 640 px width |
+| Lighthouse CI | all assertions passed | all assertions passed |
+| `check:launch` | — | exit 1, `READY WITH MANUAL GATES` (expected) |
+| `check:secrets -- --history` | — | no probable secret |
+| SBOM | 223 production components | 223 production components |

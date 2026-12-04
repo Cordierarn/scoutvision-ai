@@ -46,4 +46,10 @@ models, `db/migrations/`, datasets, Stripe configuration, Heroku Config Vars, Su
 Revert the merge commit on `main` (Heroku redeploys); no migration, Config Var or external setting was changed, so
 nothing else needs undoing. Analytics and monitoring stay off unless their variables are set.
 
+## Validation
+
+Full baseline before and after in [audit.md](audit.md#baseline-after-phase-5e): audit 3 → 0 vulnerabilities, Vitest
+1,676 → 1,729 passing tests, Python 343 OK, build, `check:site` (with 28 new privacy checks) and Lighthouse CI
+green; application bundles unchanged byte for byte.
+
 The PR, CI, deployment and production checks are recorded in the pull request.
