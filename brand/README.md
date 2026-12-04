@@ -38,7 +38,9 @@ npx @google/design.md@0.4.0 lint brand/DESIGN.md
 `brand/brand.test.ts` runs with `npm test` and in CI: a generated file edited by hand, a token that breaks a
 contrast threshold or an unresolved alias fails the build. `brand/integration.test.ts` checks the application side
 (no colour written outside the tokens, every `--ts-*` variable used exists, theme script behaviour) and
-`brand/fonts.test.ts` checks every shipped font file against `styles/fonts/fonts.lock.json`.
+`brand/fonts.test.ts` checks every shipped font file against `styles/fonts/fonts.lock.json`. The PDF documents use three
+complete font files (`styles/fonts/pdf/`: IBM Plex Sans Regular and SemiBold, Newsreader Medium), fetched at export
+time only and never referenced by the stylesheet; the same script builds them and the same lock file pins them.
 
 The fonts are rebuilt only when a source version changes (not in CI): see the header of `scripts/fonts.py`
 (`fonttools` and `brotli`, the two IBM npm tarballs and the Newsreader variable font, each verified by hash).

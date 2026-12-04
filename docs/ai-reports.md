@@ -35,6 +35,8 @@ from a date.
 | `components/reports/generateReport.ts` | generation shared by the profile and the Rapports page, stored as a new version |
 | `utils/scoutReportSnapshot.ts` | data snapshot of a dossier, freshness comparison |
 | `utils/scoutReportPdf.ts` | structured PDF export (native text, vector radar) |
+| `utils/scoutReportExport.ts` | entry point of the screens: loads the PDF engine at the first export, market withholding |
+| `utils/scoutReportPdfFonts.ts`, `utils/woff.ts` | brand fonts of the document, fetched and unpacked at export time |
 
 ## Configuration
 
@@ -220,29 +222,57 @@ the current data is more recent than the report. Nothing is replaced automatical
 
 The PDF export (`utils/scoutReportPdf.ts`, primitives in `utils/scoutReportPdfKit.ts`) is built
 only from the stored `ScoutReportRecord` with jsPDF, as native text and vector graphics (nothing
-is rasterised from the DOM, html2canvas is gone). Base document in four A4 pages:
+is rasterised from the DOM, html2canvas is gone). Since phase 5C.6 the document uses the Tessera
+Paper theme: colours come from the brand tokens (`theme/tokens.generated.ts`, none is written in
+the PDF code), text is set in IBM Plex Sans with the report title in Newsreader, and percentile
+bars and the radar stay readable when printed in greyscale. Base document, a cover and four parts:
 
-1. player summary: identity (photo and flag when they load in the browser), six KPIs, Transfermarkt
-   value and ScoutVision statistical estimate, role badges ("Indice composite 0–100, et non
+1. cover: Tessera logo and signature ("Evidence, assembled."), player, club, competition and
+   season, the facts of the dossier (status, dates, sample), export date;
+2. player summary: identity (photo and flag when they load in the browser), six KPIs, Transfermarkt
+   value and Tessera statistical estimate, role badges ("Indice composite 0–100, et non
    percentile"), role radar, statistical strengths and limits;
-2. impact and development: model indicators (RAPM, finishing, pass share, relay role, value and
-   performance) each with value, interpretation, context and limit; the ScoutVision statistical
+3. impact and development: model indicators (RAPM, finishing, pass share, relay role, value and
+   performance) each with value, interpretation, context and limit; the Tessera statistical
    projection; team context;
-3. shots and metrics by family (finishing, creation, progression, possession, circulation,
+4. shots and metrics by family (finishing, creation, progression, possession, circulation,
    defending, duels, goalkeeping, models), the most marked metrics of each family, sized to fit
    the page; the shot map and heatmap are not part of the snapshot and are not drawn;
-4. scouting in three layers: the generated summary (model, prompt version, date), observation
+5. scouting in three layers: the generated summary (model, prompt version, date), observation
    priorities, "Observation du scout" cards and a conclusion made only of the scout's own fields,
-   then a methodology note.
+   then a methodology note (sample, percentile population, what a missing value means, sources).
 
 "PDF" exports this summary with the latest generated summary only; "PDF complet" adds an annex
-with the older summaries and every metric. Each page has a one-line footer (player, season,
-status, report date, page X / Y). Long texts paginate without cutting a block, the file name is
-`ScoutVision_<player>_<season>_<date>.pdf`, and the build returns an audit (smallest font used,
-text outside the margins, empty sections) checked by the tests. Fonts: the standard Helvetica
-set, so the text is extractable and a report weighs 20 to 50 KB; characters outside Latin-1 are
-transliterated (an embedded Unicode font such as Inter or Noto Sans would add 300 to 600 KB per
-style without subsetting, which is why it was not adopted).
+with the older summaries and every metric. Each page after the cover has a header (player, club,
+season) and a one-line footer (status, report date, page X / Y). Long texts paginate without
+cutting a block, the file name is `Tessera_<player>_<season>_<date>.pdf`, the document carries a
+title, a subject, an author and its language (`fr-FR`), and the build returns an audit (smallest
+font used, text outside the margins, empty sections, text written page by page) checked by the
+tests. A missing value is printed "–" or explained, never as zero. The statistical estimate is
+labelled as an estimate, never as a transfer fee.
+
+Market value, contract, the statistical estimate and the "value and performance" indicator come
+from a third-party source: they are printed only for an account with `market.values`
+(`marketWithheldText()` in `utils/scoutReportExport.ts`). For any other account the document
+prints one sentence saying the information is withheld, even when an imported dossier or an old
+snapshot contains the fields.
+
+Fonts: IBM Plex Sans Regular and SemiBold and Newsreader Medium are served by the application
+(`styles/fonts/pdf/`, built and locked by `brand/scripts/fonts.py`), fetched at the first export
+only, unpacked in memory from WOFF to TrueType (`utils/woff.ts`, the browser's own
+`DecompressionStream`, no dependency) and embedded by jsPDF as subsets of the glyphs used. Text is
+Unicode and extractable, so names are no longer transliterated. If the fonts cannot be loaded
+(offline, older browser), the document falls back to the standard PDF fonts with transliteration
+and says so in its methodology note: an export never depends on a font. A report weighs 78 to
+87 kB (20 to 50 kB before, with standard fonts).
+
+Engine: jsPDF was kept after a measured comparison with `@react-pdf/renderer` 4.9.2, whose layout
+engine (WebAssembly) does not start under the application's Content Security Policy, adds
+1.3 MB of JavaScript and renders the same dossier about four times slower; see the decision matrix
+in [design-system](design-system.md#watchlist-scouting-reports-and-exports-phase-5c6). The engine
+and the composition code are a separate chunk (`utils/scoutReportExport.ts` imports
+`utils/scoutReportPdf.ts` on demand): no page downloads them before the first export. The document
+is not a tagged PDF; PDF/UA conformance is not claimed.
 
 Without `GEMINI_API_KEY`, generation answers 503 and the dossier still works: snapshot,
 observations, status, tags, JSON export/import and PDF.
