@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AI_ENDPOINT_FEATURES, CUSTOMER_FEATURE_IDS, DATA_RIGHTS, DEFAULT_PLAN, ENTITLEMENTS_VERSION, FEATURES, FREE_COMPETITIONS, OWNER_ENTITLEMENTS, OWNER_FEATURE_IDS, PLANS,
+  AI_ENDPOINT_FEATURES, CUSTOMER_FEATURES, CUSTOMER_FEATURE_IDS, DATA_RIGHTS, DEFAULT_PLAN, ENTITLEMENTS_VERSION, FEATURES, FREE_COMPETITIONS, OWNER_ENTITLEMENTS, OWNER_FEATURE_IDS, PLANS,
   allows, isDataRight, pendingFeatures, publicSummary, resolveEntitlements, upgradeTarget, type FeatureId,
 } from './plans';
 import { periodsAt } from './usage';
@@ -13,7 +13,7 @@ const pro = resolve(false, { plan: 'pro', validUntil: null });
 
 describe('catalogue des offres', () => {
   it('version, offres Free et Pro, offre par défaut', () => {
-    expect(ENTITLEMENTS_VERSION).toBe(3);
+    expect(ENTITLEMENTS_VERSION).toBe(4);
     expect(Object.keys(PLANS)).toEqual(['free', 'pro']);
     expect(DEFAULT_PLAN).toBe('free');
     expect(PLANS.pro.rank).toBeGreaterThan(PLANS.free.rank);
@@ -33,6 +33,7 @@ describe('catalogue des offres', () => {
   // Matrice attendue : toute modification d'une règle doit changer ce tableau (et la version)
   it.each<[FeatureId, boolean, boolean]>([
     ['players.read', true, true],
+    ['players.bio', true, true],
     ['players.shots', true, true],
     ['players.heatmaps', true, true],
     ['prospects.small_samples', true, true],
@@ -61,7 +62,7 @@ describe('catalogue des offres', () => {
   });
 
   it('la matrice couvre toutes les fonctions du catalogue', () => {
-    expect(Object.keys(FEATURES)).toHaveLength(22);
+    expect(Object.keys(FEATURES)).toHaveLength(23);
   });
 
   it('périmètre de données et quotas', () => {
@@ -179,7 +180,7 @@ describe('périodes des quotas (heure de Paris)', () => {
  * source tierce n'est pas déclaré confirmé (TESSERA_DATA_RIGHTS), aucune offre client n'accorde ce qui en dépend.
  */
 describe('droits de données non confirmés (défaut)', () => {
-  const RIGHTS_GATED: FeatureId[] = ['recruitment.use', 'market.values'];
+  const RIGHTS_GATED: FeatureId[] = ['recruitment.use', 'market.values', 'players.bio'];
   const at = (plan: string | null, rights?: readonly ('transfermarkt')[]) => resolveEntitlements({ owner: false, assignment: plan ? { plan, validUntil: null } : null, now: NOW, ...(rights ? { rights } : {}) });
 
   it('sources connues et fonctions concernées', () => {
@@ -201,14 +202,23 @@ describe('droits de données non confirmés (défaut)', () => {
     expect(withheld.plan).toBe('pro');
   });
 
-  it('droit confirmé : Pro retrouve les deux fonctions, Free ne les gagne pas', () => {
-    for (const id of RIGHTS_GATED) { expect(allows(at('pro', DATA_RIGHTS), id)).toBe(true); expect(allows(at(null, DATA_RIGHTS), id)).toBe(false); }
+  it('droit confirmé : Pro retrouve les trois fonctions ; Free retrouve seulement taille, pied et date de naissance (comme avant la version 4)', () => {
+    for (const id of RIGHTS_GATED) expect(allows(at('pro', DATA_RIGHTS), id)).toBe(true);
+    expect(allows(at(null, DATA_RIGHTS), 'players.bio')).toBe(true);
+    for (const id of ['recruitment.use', 'market.values'] as const) expect(allows(at(null, DATA_RIGHTS), id)).toBe(false);
     expect(at('pro', DATA_RIGHTS).pending).toEqual([]);
   });
 
-  it('offre Free : mêmes droits avec ou sans confirmation ; les fonctions retenues sont signalées pour ne pas promettre une montée en gamme', () => {
-    expect(at(null).features).toEqual(at(null, DATA_RIGHTS).features);
+  it('offre Free : seule la fonction retenue de son offre change avec la confirmation ; les fonctions retenues sont signalées pour ne pas promettre une montée en gamme', () => {
+    expect({ ...at(null, DATA_RIGHTS).features, 'players.bio': false }).toEqual(at(null).features);
     expect(at(null).pending).toEqual(RIGHTS_GATED);
+  });
+
+  it('version 4 (phase 5F) : taille, pied et date de naissance dépendent du droit Transfermarkt, l\'âge et la photo de rien', () => {
+    expect(CUSTOMER_FEATURES['players.bio']).toMatchObject({ enforcement: 'dataset', rights: 'transfermarkt' });
+    expect(allows(at('pro'), 'players.bio')).toBe(false);
+    expect(allows(at(null), 'players.bio')).toBe(false);
+    expect(allows(at('pro'), 'players.read')).toBe(true);
   });
 
   it('le propriétaire n\'est pas concerné', () => {

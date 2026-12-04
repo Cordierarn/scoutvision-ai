@@ -16,9 +16,12 @@ const write = (file: string, value: unknown) => { mkdirSync(path.dirname(file), 
 
 export function playersOf(season: string) {
   return {
-    // Comme le pipeline : les valeurs de marché sont recopiées dans chaque fichier joueurs
-    columns: ['Player ID', 'Player', 'Team', 'Competition', 'Season', 'Minutes played', 'Market value', 'Contract expires', 'Estimated value'],
-    rows: COMPETITIONS.flatMap(c => [1, 2, 3].map(n => [`p_${c}_${n}`, `Joueur Fictif ${c} ${n}`, `Club Fictif ${c}`, c, season, 900 + n, 1000 * n, '2099-06-30', 1100 * n])),
+    // Comme le pipeline : les valeurs de marché sont recopiées dans chaque fichier joueurs ; âge, date de naissance,
+    // taille, pied, photo et logo figurent sur chaque ligne (valeurs fictives)
+    columns: ['Player ID', 'Player', 'Team', 'Competition', 'Season', 'Minutes played', 'Market value', 'Contract expires', 'Estimated value',
+      'Age', 'Birth date', 'Height', 'Foot', 'Image', 'Team logo'],
+    rows: COMPETITIONS.flatMap(c => [1, 2, 3].map(n => [`p_${c}_${n}`, `Joueur Fictif ${c} ${n}`, `Club Fictif ${c}`, c, season, 900 + n, 1000 * n, '2099-06-30', 1100 * n,
+      20 + n, `200${n}-01-01`, 180 + n, 'right', `https://cdn.pitchapi.dev/images/players/p${n}.webp`, `https://cdn.pitchapi.dev/images/teams/t${n}.webp`])),
   };
 }
 export function teamsOf(season: string) {
