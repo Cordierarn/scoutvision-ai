@@ -245,7 +245,10 @@ Required before `supabase_test`:
    - Site URL: `https://<tessera origin>`;
    - Redirect URLs: `https://<tessera origin>/**`.
 3. **Authentication → Emails → Templates**: the default templates work (see
-   [Email links](#email-links)); Site URL and Redirect URLs above must be exact. Custom templates
+   [Email links](#email-links)); Site URL and Redirect URLs above must be exact. Tessera-branded versions of
+   *Confirm signup* and *Reset password* (same `{{ .ConfirmationURL }}` link, HTML and plain text, no image or
+   tracking) are generated in `brand/templates/email/`; how to apply them and the sender checklist:
+   [phase-5d/email-production-checklist.md](phase-5d/email-production-checklist.md). Custom templates
    are optional; they let a confirmation link open a session after 5 minutes:
    - *Confirm signup*:
      `<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email">Confirmer mon adresse</a>`

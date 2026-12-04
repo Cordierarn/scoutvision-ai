@@ -4,7 +4,11 @@ The Tessera identity approved in phase 5B: logo, tokens, guidelines and template
 **Source of the application's design tokens since phase 5C.1.** `styles/index.css` imports `tokens/build/tessera.css`,
 `tailwind.config.js` reads `tokens/build/tessera.tailwind.json`, and the generator also writes three application
 modules (`theme/tokens.generated.ts`, `theme/boot.js`, `components/brand/logo.generated.ts`). Nothing else in this
-folder is bundled or served: the brand book, templates and PNG exports stay reference material. How the application
+folder is bundled or served, with one exception: the build publishes `assets/png/social-preview-1200x630.png` as the
+share image of the public pages (`/social/tessera-1200x630.png`, phase 5D). The brand book, other templates and PNG
+exports stay reference material. The two Supabase Auth e-mail templates (`templates/email/auth-*.html` and `.txt`)
+are generated here and pasted into the Supabase dashboard by the owner
+([checklist](../docs/phase-5d/email-production-checklist.md)). How the application
 consumes the tokens: [`docs/design-system.md`](../docs/design-system.md). The navigation still shows the previous
 mark and name; logo placement belongs to phase 5C.2.
 
@@ -21,7 +25,7 @@ mark and name; logo placement belongs to phase 5C.2.
 | `guidelines/brand-book.html` | Brand book (self-contained page) |
 | `guidelines/accessibility.md` | Generated contrast and colour-vision audit |
 | `guidelines/validation.md` | Browser and tooling evidence for phase 5B |
-| `templates/` | Social, report, presentation, email and landing templates (fictional content, not published) |
+| `templates/` | Social (including the 1 200 × 630 share preview), report, presentation, email (including the authentication e-mails) and landing templates (fictional content) |
 | `licenses/` | SIL OFL 1.1 texts for Archivo, Newsreader, IBM Plex Sans and IBM Plex Mono |
 | `scripts/` | Generators and checks (TypeScript, run with `vite-node`); `fonts.py` builds the application's self-hosted fonts (`styles/fonts/`) from pinned sources |
 

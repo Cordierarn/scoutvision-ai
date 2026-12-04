@@ -236,6 +236,7 @@ export const LOGO_HORIZONTAL = { viewBox: '0 0 ${hWord.width} ${hWord.height}', 
   put('templates/social/linkedin-post-1080-light.svg', T.linkedinPost(light));
   put('templates/social/linkedin-banner-1584x396.svg', T.banner(dark, 1584, 396, 'Bannière LinkedIn 1 584 × 396'));
   put('templates/social/x-header-1500x500.svg', T.banner(dark, 1500, 500, 'En-tête X 1 500 × 500'));
+  put('templates/social/social-preview-1200x630.svg', T.socialPreview(dark));
   put('templates/report/report-cover-a4.svg', T.reportCover(paper));
   put('templates/presentation/deck-cover-1920x1080.svg', T.deckCover(dark));
   put('templates/presentation/deck-section-1920x1080.svg', T.deckSection(dark));
@@ -243,6 +244,10 @@ export const LOGO_HORIZONTAL = { viewBox: '0 0 ${hWord.width} ${hWord.height}', 
   put('templates/presentation/deck-closing-1920x1080.svg', T.deckClosing(dark));
   put('templates/email/newsletter-header-1200x300.svg', T.newsletterHeader(dark));
   put('templates/email/email-signature.html', T.emailSignature(light));
+  for (const m of T.TRANSACTIONAL_EMAILS) {
+    put(`templates/email/${m.id}.html`, T.transactionalEmailHtml(m, light, dark));
+    put(`templates/email/${m.id}.txt`, T.transactionalEmailText(m));
+  }
   put('templates/web/landing-sections.html', T.landingSections(dark));
 
   /* ---------- livre de marque et audit ---------- */

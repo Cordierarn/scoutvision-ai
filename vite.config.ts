@@ -1,9 +1,12 @@
 import path from 'path';
 import { readFileSync } from 'fs';
-import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { RevocationList, loadAuthConfig, readCookie, sessionCookieName, verifySessionToken } from './server/auth';
-import { createPrivateServer, isLoopbackHost, type ServerMode } from './server/privateServer';
+import { createPrivateServer, isLoopbackHost, requestOrigin, type ServerMode } from './server/privateServer';
+import { contactEmailFrom, createSiteService } from './server/site/service';
+import { SOCIAL_IMAGE_PATH } from './server/site/seo';
+import { isDataRight, pendingFeatures } from './server/entitlements/plans';
 import { scoutReportMiddleware } from './server/scoutReportPlugin';
 
 // Images PitchAPI servies en même origine : le CDN n'envoie pas d'en-tête CORS.
@@ -19,10 +22,30 @@ const cdnProxy = {
  * Garde d'accès sur `vite` et `vite preview` : mêmes règles qu'en production (session, données
  * privées, endpoints Gemini). Sans variables d'authentification : mode local ouvert, signalé.
  */
+/**
+ * Pages publiques en développement : corps rendu par le module serveur chargé par Vite (rechargé à chaque
+ * modification), gabarit site.html transformé par Vite. Inscriptions fermées (`vite` sert le mode legacy seulement),
+ * indexation fermée. `vite preview` ne les sert pas (comportement historique) : npm start après le build.
+ */
+function devSite(server: ViteDevServer, env: Record<string, string>) {
+  const rights = (env.TESSERA_DATA_RIGHTS ?? '').split(',').map(r => r.trim().toLowerCase()).filter(isDataRight);
+  return createSiteService({
+    indexable: false,
+    contactEmail: contactEmailFrom(env.TESSERA_CONTACT_EMAIL),
+    signUpOpen: false,
+    withheld: pendingFeatures(rights),
+    publicOrigin: null,
+  }, {
+    template: () => server.transformIndexHtml('/site.html', readFileSync(path.resolve(__dirname, 'site.html'), 'utf8')),
+    render: async (route, ctx) => ((await server.ssrLoadModule('/server/site/render.tsx')) as typeof import('./server/site/render')).renderSitePage(route, ctx),
+    requestOrigin: req => requestOrigin(req, { trustProxy: false }),
+  });
+}
+
 function privateServer(env: Record<string, string>, auth: ReturnType<typeof loadAuthConfig>): Plugin {
   // Déconnexions partagées entre le garde HTTP et la vérification des WebSocket
   const revoked = new RevocationList();
-  const make = (mode: ServerMode) => {
+  const make = (mode: ServerMode, site?: ReturnType<typeof createSiteService>) => {
     if (!auth) console.warn('\n  ScoutVision : authentification non configurée, accès local ouvert, limité à cet ordinateur (127.0.0.1). Voir docs/deployment.md.\n');
     if (env.TESSERA_AUTH_MODE && env.TESSERA_AUTH_MODE !== 'legacy') console.warn('  ScoutVision : `vite` sert le mode legacy seulement ; comptes Supabase : npm run build && npm start (docs/authentication.md).\n');
     return createPrivateServer({
@@ -35,6 +58,7 @@ function privateServer(env: Record<string, string>, auth: ReturnType<typeof load
       hsts: false,
       cdn: mode === 'dev' ? 'next' : 'proxy',
       revoked,
+      ...(site ? { site } : {}),
       api: scoutReportMiddleware({ apiKey: env.GEMINI_API_KEY || undefined, model: env.GEMINI_MODEL || undefined,
         anthropicApiKey: env.ANTHROPIC_API_KEY || undefined, claudeModel: env.CLAUDE_MODEL || undefined, claudeEffort: env.CLAUDE_EFFORT || undefined,
         textModels: env.GEMINI_TEXT_MODELS || undefined, searchModels: env.GEMINI_SEARCH_MODELS || undefined, dataDir: path.resolve(__dirname, env.SCOUTVISION_DATA_DIR || 'public/data') }),
@@ -43,7 +67,7 @@ function privateServer(env: Record<string, string>, auth: ReturnType<typeof load
   return {
     name: 'scoutvision-private-server',
     configureServer(server) {
-      server.middlewares.use(make('dev'));
+      server.middlewares.use(make('dev', devSite(server, env)));
       // Canal WebSocket de Vite (rechargement à chaud) : hors des middlewares, donc gardé ici.
       // Sans session valide, la connexion est coupée avant Vite ; le client navigateur n'a
       // jamais besoin de demander des modules par ce canal (invocation coupée).
@@ -87,13 +111,18 @@ function denyPrivateModules(dataDir: string): Plugin {
   };
 }
 
-/** Seul fichier de public/ publié dans dist/ : le logo. Les données restent hors du build. */
+/**
+ * Seul fichier de public/ publié dans dist/ : le logo. Les données restent hors du build.
+ * S'y ajoute l'aperçu de partage des pages publiques (généré par la marque), à son adresse fixe.
+ */
+const SOCIAL_PREVIEW = path.resolve(__dirname, 'brand/assets/png/social-preview-1200x630.png');
 function publishLogo(): Plugin {
   return {
     name: 'scoutvision-publish-logo',
     apply: 'build',
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'logo.svg', source: readFileSync(path.resolve(__dirname, 'public/logo.svg')) });
+      this.emitFile({ type: 'asset', fileName: SOCIAL_IMAGE_PATH.slice(1), source: readFileSync(SOCIAL_PREVIEW) });
     },
   };
 }
@@ -164,6 +193,8 @@ export default defineConfig(({ mode, isSsrBuild }) => {
           input: {
             main: path.resolve(__dirname, 'index.html'),
             login: path.resolve(__dirname, 'login.html'),
+            // Pages publiques : gabarit rempli par le serveur (server/site), script sans code de l'application
+            site: path.resolve(__dirname, 'site.html'),
           },
         },
       },

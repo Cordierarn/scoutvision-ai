@@ -57,3 +57,7 @@ dist-server/
 
 # Copies de travail des agents Claude Code (git worktree), locales et temporaires, jamais commitées
 .claude/worktrees/
+
+# Rapports Lighthouse CI et contrôle des pages publiques (CI, local)
+.lighthouseci
+site-quality.json

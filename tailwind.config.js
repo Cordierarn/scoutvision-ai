@@ -19,6 +19,7 @@ export default {
   content: [
     './index.html',
     './login.html',
+    './site.html',
     './*.{ts,tsx}',
     './components/**/*.{ts,tsx}',
     './utils/**/*.{ts,tsx}',

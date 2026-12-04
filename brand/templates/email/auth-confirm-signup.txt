@@ -1,0 +1,14 @@
+Confirmez votre adresse e-mail
+
+Vous avez créé un compte Tessera avec cette adresse. Confirmez-la pour continuer.
+
+L'accès aux données football est ouvert une fois le compte validé par l'équipe.
+
+Confirmer mon adresse :
+{{ .ConfirmationURL }}
+
+Ouvrez ce lien dans les minutes qui suivent sa réception. Si vous n'avez pas créé de compte, ignorez ce message : rien ne sera activé.
+
+--
+Message automatique lié à votre compte Tessera ; il ne contient aucune publicité.
+Tessera · Football intelligence · Evidence, assembled.

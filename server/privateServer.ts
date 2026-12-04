@@ -38,6 +38,8 @@ import { AI_ENDPOINT_FEATURES, FEATURES, PLANS, allows, upgradeTarget, type Enti
 import type { AiReservation, EntitlementService } from './entitlements/service';
 import type { DenyReason, GeneratedFile } from './entitlements/datasets';
 import { BILLING_API_PREFIX, BILLING_WEBHOOK_PATH, type BillingService } from './billing/service';
+import type { SiteService } from './site/service';
+import { SOCIAL_IMAGE_PATH } from './site/seo';
 
 export { clientIp };
 
@@ -99,6 +101,11 @@ export interface PrivateServerOptions {
   readiness?: () => ReadinessReport;
   /** Erreur inattendue du serveur (500), transmise au suivi des erreurs ; ne doit jamais lever */
   onError?: (error: unknown) => void;
+  /**
+   * Pages publiques (server/site) : /features, /pricing, /help… servies à tous, accueil (/) servi aux visiteurs sans
+   * session, robots.txt et sitemap.xml. Absent : comportement historique (toute navigation anonyme mène à la connexion).
+   */
+  site?: SiteService;
 }
 
 const JSON_TYPE = 'application/json; charset=utf-8';
@@ -111,7 +118,7 @@ const CONTENT_TYPES: Record<string, string> = {
 const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt']);
 
 /** Chemins publics toujours accessibles (avec la page de connexion et ses fichiers) */
-const PUBLIC_PATHS = new Set(['/logo.svg', '/favicon.ico', '/healthz']);
+const PUBLIC_PATHS = new Set(['/logo.svg', '/favicon.ico', '/healthz', SOCIAL_IMAGE_PATH]);
 export const LOGIN_PATH = '/login';
 export const CDN_PATTERN = /^\/cdn\/images\/(players|teams)\/[A-Za-z0-9_-]{1,80}\.webp$/;
 const CDN_ORIGIN = 'https://cdn.pitchapi.dev';
@@ -121,7 +128,7 @@ const CDN_ORIGIN = 'https://cdn.pitchapi.dev';
  * connexion (code public du dépôt). Tout autre fichier du projet (données, captures, exports,
  * fichiers locaux non suivis) est refusé : liste blanche, jamais liste noire.
  */
-const DEV_PUBLIC_EXACT = new Set(['/@vite/client', '/@vite/env', '/@react-refresh', '/login.tsx', '/types.ts']);
+const DEV_PUBLIC_EXACT = new Set(['/@vite/client', '/@vite/env', '/@react-refresh', '/login.tsx', '/site.ts', '/types.ts']);
 const DEV_PUBLIC_PATTERN = /^\/(?:node_modules\/\.vite\/deps\/[A-Za-z0-9_.@-]+\.(?:js|mjs|css|map)|node_modules\/vite\/dist\/client\/[A-Za-z0-9_.-]+\.m?js|(?:components|services|styles|utils|theme|types|hooks)\/[A-Za-z0-9_\/-]+\.(?:tsx?|jsx?|mjs|css|json))$/;
 export const devPublicPath = (p: string) => DEV_PUBLIC_EXACT.has(p) || DEV_PUBLIC_PATTERN.test(p);
 const CDN_MAX_BYTES = 2 * 1024 * 1024;
@@ -371,8 +378,11 @@ function serveGenerated(req: IncomingMessage, res: ServerResponse, file: Generat
   res.end(req.method === 'HEAD' ? undefined : out);
 }
 
-/** Fichiers publics de la page de connexion, lus dans le manifeste du build (entrée login.html) */
-export function loginAssetsFromManifest(distDir: string): Set<string> {
+/** Pages publiques du build : connexion et comptes (login.html), site (site.html) */
+export const PUBLIC_ENTRIES = ['login.html', 'site.html'] as const;
+
+/** Fichiers publics des pages publiques, lus dans le manifeste du build (entrées login.html et site.html) */
+export function publicAssetsFromManifest(distDir: string, entries: readonly string[] = PUBLIC_ENTRIES): Set<string> {
   const out = new Set<string>();
   const manifestPath = path.join(distDir, '.vite', 'manifest.json');
   if (!existsSync(manifestPath)) return out;
@@ -385,7 +395,7 @@ export function loginAssetsFromManifest(distDir: string): Set<string> {
     chunk.assets?.forEach(f => out.add(`/${f}`));
     chunk.imports?.forEach(visit);
   };
-  Object.entries(manifest).forEach(([key, chunk]) => { if (chunk.isEntry && (chunk.src === 'login.html' || key === 'login.html')) visit(key); });
+  Object.entries(manifest).forEach(([key, chunk]) => { if (chunk.isEntry && (entries.includes(chunk.src ?? '') || entries.includes(key))) visit(key); });
   return out;
 }
 
@@ -402,7 +412,8 @@ export function createPrivateServer(opts: PrivateServerOptions) {
   const revoked = opts.revoked ?? new RevocationList();
   const log = opts.log ?? (m => console.warn(m));
   const fetchImpl = opts.fetchImpl ?? fetch;
-  const loginAssets = opts.distDir && opts.mode !== 'dev' ? loginAssetsFromManifest(opts.distDir) : new Set<string>();
+  const publicAssets = opts.distDir && opts.mode !== 'dev' ? publicAssetsFromManifest(opts.distDir, opts.site ? PUBLIC_ENTRIES : ['login.html']) : new Set<string>();
+  const site = opts.site;
   const cookieName = sessionCookieName(opts.secureCookies);
   const clock = opts.now ?? (() => Date.now());
   const aiQuota = opts.aiQuota ?? new AiQuota();
@@ -616,6 +627,15 @@ export function createPrivateServer(opts: PrivateServerOptions) {
       if (accountPage) return authPage(req, res, next);
     } else if (accountApi) return sendJson(res, 404, { error: 'Introuvable.' });
 
+    // Pages publiques (hors accueil) : servies à tous, avec ou sans session, sans lecture de compte
+    const siteRoute = site && p !== '/' ? site.route(p) : null;
+    if (site && (siteRoute || p === '/robots.txt' || p === '/sitemap.xml')) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') { res.setHeader('Allow', 'GET, HEAD'); return sendText(res, 405, 'Méthode non autorisée.'); }
+      if (p === '/robots.txt') return site.robots(req, res);
+      if (p === '/sitemap.xml') return site.sitemap(req, res);
+      return site.page(req, res, siteRoute!);
+    }
+
     const who = openMode ? null : await identity(req, res);
     const authed = openMode || !!who;
     // Ressources du propriétaire refusées à tout autre rôle, avant toute lecture de fichier, tout appel d'API et toute page servie
@@ -629,7 +649,7 @@ export function createPrivateServer(opts: PrivateServerOptions) {
       return authPage(req, res, next);
     }
 
-    if (PUBLIC_PATHS.has(p) || loginAssets.has(p)) {
+    if (PUBLIC_PATHS.has(p) || publicAssets.has(p)) {
       return opts.mode === 'production' ? (distFile(req, res, p) || sendText(res, 404, 'Introuvable.')) : next();
     }
 
@@ -642,6 +662,11 @@ export function createPrivateServer(opts: PrivateServerOptions) {
       // Développement : client de Vite et sources de la page de connexion, avant la détection des navigations
       // (/@vite/client n'a pas d'extension) ; le paramètre de requête ne peut viser un autre fichier
       if (opts.mode === 'dev' && devPublicPath(p) && !String(req.headers.accept ?? '').includes('text/html')) return next();
+      // Accueil sans session : page publique ; avec une session, l'application (même adresse, Vary: Cookie)
+      if (site && p === '/' && (req.method === 'GET' || req.method === 'HEAD')) {
+        const home = site.route('/');
+        if (home) return site.page(req, res, home);
+      }
       if (isNavigation(req, p)) {
         const target = safeNext(req.url ?? '/');
         return redirect(res, target === '/' ? loginPath : `${loginPath}?next=${encodeURIComponent(target)}`);

@@ -11,6 +11,7 @@
     "auth:secret": "node scripts/auth_secret.mjs",
     "db:migrate": "npm run build && node dist-server/migrate.js",
     "verify:private": "node scripts/verify_private.mjs",
+    "check:site": "node scripts/site_quality.mjs",
     "verify:entitlements": "node scripts/verify_entitlements.mjs",
     "data:pull": "bash scripts/pull_data.sh",
     "data:prepare": "python3 scripts/prepare_data.py",
@@ -44,10 +45,13 @@
     "stripe": "^23.2.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@types/node": "^22.14.0",
     "@vitejs/plugin-react": "^5.0.0",
     "autoprefixer": "^10.4.20",
+    "playwright": "1.63.0",
     "postcss": "^8.4.49",
+    "schema-dts": "2.1.0",
     "tailwindcss": "^3.4.17",
     "typescript": "~5.8.2",
     "vite": "^6.2.0",

@@ -10,9 +10,10 @@
  */
 
 import { createServer } from 'node:http';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { AuthConfigError, loadAuthConfig } from './auth';
-import { chainMiddlewares, createPrivateServer } from './privateServer';
+import { chainMiddlewares, createPrivateServer, requestOrigin } from './privateServer';
 import { scoutReportMiddleware } from './scoutReportPlugin';
 import { dataInstalled, syncData } from './dataSync';
 import { ConfigError, loadSaasConfig } from './config';
@@ -27,6 +28,9 @@ import { billingAwareUsageStore } from './billing/entitlements';
 import { createBillingService } from './billing/service';
 import { postgresBillingStore } from './billing/store';
 import { createStripeGateway } from './billing/stripeGateway';
+import { pendingFeatures } from './entitlements/plans';
+import { contactEmailFrom, createSiteService } from './site/service';
+import { renderSitePage } from './site/render';
 
 const env = process.env;
 const flag = (name: string, fallback: boolean) => (env[name] === undefined || env[name] === '' ? fallback : /^(1|true|yes)$/i.test(env[name]!));
@@ -101,6 +105,27 @@ const billing = billingConfig && billingStore && entitlements
   })
   : null;
 
+// Pages publiques (accueil, fonctionnalités, offres, aide, projets de pages légales) : rendues par ce serveur depuis
+// le gabarit du build. Indexation fermée par défaut (TESSERA_SITE_INDEXING=on pour l'ouvrir) ; page Contact seulement
+// avec une adresse publiée (TESSERA_CONTACT_EMAIL). Build sans gabarit : comportement historique.
+const siteTemplate = path.join(distDir, 'site.html');
+let siteHtml: string | null = null;
+const site = existsSync(siteTemplate)
+  ? createSiteService({
+    indexable: env.TESSERA_SITE_INDEXING === 'on',
+    contactEmail: contactEmailFrom(env.TESSERA_CONTACT_EMAIL),
+    signUpOpen: saas.auth.mode === 'supabase' && !!saas.auth.supabase?.signupOpen,
+    withheld: pendingFeatures(saas.entitlements.dataRights),
+    publicOrigin: allowedOrigins[0] ?? null,
+  }, {
+    template: () => (siteHtml ??= readFileSync(siteTemplate, 'utf8')),
+    render: renderSitePage,
+    requestOrigin: req => requestOrigin(req, { trustProxy }),
+    cache: true,
+  })
+  : null;
+if (env.TESSERA_CONTACT_EMAIL && !contactEmailFrom(env.TESSERA_CONTACT_EMAIL)) console.warn('TESSERA_CONTACT_EMAIL invalide : page Contact désactivée.');
+
 const handler = createPrivateServer({
   mode: 'production',
   auth: auth ?? null,
@@ -131,12 +156,14 @@ const handler = createPrivateServer({
   dataReady: () => dataInstalled(dataDir),
   readiness: () => readinessReport({ dataReady: () => dataInstalled(dataDir), database: databaseStatus, databaseRequired: saas.databaseRequired }),
   onError: error => monitor.captureException(error),
+  ...(site ? { site } : {}),
 });
 
 const server = createServer((req, res) => { void handler(req, res); });
 server.headersTimeout = 30_000;
 server.requestTimeout = 120_000;
 server.listen(port, '0.0.0.0', () => {
+  console.log(`Pages publiques : ${site ? `servies, indexation ${env.TESSERA_SITE_INDEXING === 'on' ? 'ouverte' : 'fermée'}, contact ${contactEmailFrom(env.TESSERA_CONTACT_EMAIL) ? 'publié' : 'absent'}` : 'absentes du build'}.`);
   console.log(`ScoutVision en écoute sur le port ${port} (cookies ${secureCookies ? 'sécurisés' : 'non sécurisés'}, proxy ${trustProxy ? 'de confiance' : 'ignoré'}, compte pro ${auth?.pro ? 'configuré' : 'absent'}).`);
   console.log(`Authentification : mode ${saas.auth.mode}${saas.auth.mode !== 'legacy' ? `, inscription ${saas.auth.supabase?.signupOpen ? 'ouverte' : 'fermée'}` : ''}${auth ? '' : ', comptes historiques absents'}.`);
   console.log(`Offres : ${entitlements

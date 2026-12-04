@@ -81,9 +81,12 @@ coexist briefly (about 660 MB with the archive).
 Browser ──HTTPS──► Heroku router ──► node dist-server/production.js (web dyno)
                                      │
                                      ├─ /healthz, /login, login bundle, /logo.svg   public
+                                     ├─ /features, /pricing, /help, legal drafts,   public pages rendered by the server
+                                     │  /robots.txt, /sitemap.xml, site bundle      (server/site, site.html)
                                      ├─ /api/auth/login|session|logout              public endpoints
                                      └─ session guard (server/privateServer.ts)
-                                          ├─ /, /assets/* (application)            dist/
+                                          ├─ / (application when signed in,        dist/
+                                          │     landing page without a session), /assets/*
                                           ├─ /data/*.json                          public/data (downloaded at boot, outside dist/)
                                           ├─ /cdn/images/(players|teams)/<id>.webp cdn.pitchapi.dev (fetched server side)
                                           └─ /api/scout-report, /api/ai/*, /api/betting/*  Claude (ANTHROPIC_API_KEY), Gemini as fallback
@@ -98,10 +101,17 @@ Browser ──HTTPS──► Heroku router ──► node dist-server/production
   overlap. It checks
   the release again every 6 hours (`SCOUTVISION_DATA_REFRESH_HOURS`) and only downloads a new
   archive. The token is a runtime variable: it never reaches the build, the browser or the logs.
-- Without a session: a page navigation gets `302 /login?next=…`; any other private request gets
-  `401` and never the content. The login page is a separate bundle (`login.html`); its files are
-  read from the build manifest and are the only public assets (its script and stylesheet, the theme script
-  and the font files it declares).
+- Without a session: `/` and the public pages (phase 5D) are served by the server; any other page
+  navigation gets `302 /login?next=…`; any other private request gets `401` and never the content.
+  The login page (`login.html`) and the public pages (`site.html`) are separate bundles; their files
+  are read from the build manifest and are the only public assets (their scripts and stylesheets, the
+  theme script and the font files they declare), with `/logo.svg` and `/social/tessera-1200x630.png`.
+- Public pages (`server/site/`, `components/site/`): rendered by the server with React
+  `renderToStaticMarkup` into the `dist/site.html` template, head written per route (title,
+  description, canonical, Open Graph, X card, JSON-LD on `/`), no hydration and no application
+  code. `/` answers `Vary: Cookie`: the same address is the application for a signed-in user.
+  Canonical and sitemap addresses use `TESSERA_PUBLIC_ORIGIN` / `SCOUTVISION_PUBLIC_ORIGIN` when
+  set, else the validated request host. `vite dev` renders them too; `vite preview` does not.
 - `vite dev` and `vite preview` mount the same guard and always listen on `127.0.0.1` only: a
   development server exposes sources and a module channel by nature, so another device reaches
   ScoutVision through the production server (`npm run build && npm start`), never through Vite.
@@ -184,9 +194,10 @@ single-user app. All GET endpoints are read-only.
 self-hosted, no third-party font host), flag images from `flagcdn.com`, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: same-origin`, `Permissions-Policy` (camera, microphone, geolocation, payment,
 USB off), `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy` and
-`Cross-Origin-Resource-Policy: same-origin`, `X-Robots-Tag: noindex, nofollow`, and
+`Cross-Origin-Resource-Policy: same-origin`, `X-Robots-Tag: noindex, nofollow` (removed only on the
+finished public pages when `TESSERA_SITE_INDEXING=on`), and
 `Strict-Transport-Security` only when the request arrived over HTTPS (the Heroku router sets
-`X-Forwarded-Proto`). HTML is `no-store`; private files are `private`. No source maps are
+`X-Forwarded-Proto`). HTML is `no-store` (public pages: `no-cache` with an ETag); private files are `private`. No source maps are
 published.
 
 ## Variables
@@ -214,6 +225,8 @@ Never prefix any of these with `VITE_`: the build refuses it. All are read by th
 | `TESSERA_ENTITLEMENTS` | no | `off` (default: behaviour unchanged) or `enforce` (plans, data scope and AI quotas for Supabase customer accounts; needs `TESSERA_AUTH_MODE=supabase` and the database): see [entitlements](entitlements.md#rollout) |
 | `TESSERA_AI_GLOBAL_DAILY_CAP` | no | daily ceiling of customer AI calls when entitlements are enforced (default 500, `0` switches customer AI off) |
 | `TESSERA_BILLING` | no | `off` (default) or `test` (Stripe **test mode** only; `live` is refused). With `STRIPE_SECRET_KEY` (secret, `sk_test_`/`rk_test_` only), `STRIPE_WEBHOOK_SECRET` (secret), `TESSERA_BILLING_PRICE_PRO`, `TESSERA_BILLING_TEST_ACCOUNTS`, optional `STRIPE_PORTAL_CONFIGURATION`; needs `TESSERA_AUTH_MODE=supabase`, `TESSERA_ENTITLEMENTS=enforce` and the database. An incomplete setting only disables billing: see [billing](billing.md#switch-and-variables) |
+| `TESSERA_SITE_INDEXING` | no | `on` opens search indexing of the finished public pages (`index, follow`, `Sitemap:` line in `robots.txt`). Off by default: every page says `noindex`. Legal drafts are never indexed. Open it only after the legal pages, trademark and data rights are cleared |
+| `TESSERA_CONTACT_EMAIL` | no | public contact address; when set and valid, `/contact` shows it (mailto link, no form). Absent: no contact page |
 | `TESSERA_DATA_RIGHTS` | no | confirmed data rights, comma-separated (known value: `transfermarkt`); empty by default, which withholds market values, contracts and Recruitment from customer accounts when entitlements are enforced: see [entitlements](entitlements.md#data-rights). Activation is checked with `npm run verify:entitlements` ([procedure](entitlements.md#activation-procedure)) |
 
 `NODE_ENV=production` and `PORT` are set by Heroku; the Node version comes from `engines.node`.
