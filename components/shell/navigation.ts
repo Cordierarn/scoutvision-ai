@@ -81,6 +81,15 @@ export const isActive = (item: NavItem, view: string) => item.view === view || !
  */
 export const isLocked = (item: Pick<NavItem, 'feature'>, can: (feature: CustomerFeatureId) => boolean) => !!item.feature && !can(item.feature);
 
+/**
+ * Précision d'une entrée verrouillée. Une fonction retenue pour tous les comptes (`pending` remis par le serveur)
+ * n'est ouverte par aucune offre : on ne nomme donc pas l'offre supérieure, qui ne la rendrait pas disponible.
+ */
+export function lockedHint(item: Pick<NavItem, 'feature'>, upgradeLabel: string | null | undefined, pending: readonly string[] = []): string {
+  if (item.feature && pending.includes(item.feature)) return 'indisponible pour le moment';
+  return upgradeLabel ? `offre ${upgradeLabel}` : 'hors de votre offre';
+}
+
 export interface Crumb { label: string; view?: string }
 
 /**

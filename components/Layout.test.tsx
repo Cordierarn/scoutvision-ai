@@ -235,6 +235,16 @@ describe('Coque : compte, offre et déconnexion', () => {
     expect(renderShell({ provider: 'legacy', role: 'pro', entitlements: null })).not.toMatch(/data-shell="lock/);
   });
 
+  it('Recrutement retenu pour toutes les offres (Free comme Pro) : verrou « indisponible pour le moment », jamais « offre Pro »', () => {
+    for (const plan of ['free', 'pro'] as const) {
+      const html = renderShell({ entitlements: { ...entitlements(plan), features: {}, pending: ['market.values', 'recruitment.use'] } });
+      const entry = tag(html, /<button[^>]*data-view="RECRUITMENT"[\s\S]*?<\/button>/);
+      expect(entry).toContain('<span class="sr-only">, indisponible pour le moment</span>');
+      expect(entry).not.toMatch(/offre Pro|hors de votre offre/);
+      expect(entry).toMatch(/data-shell="lock"/);
+    }
+  });
+
   it('propriétaire (compte Supabase) : mention Propriétaire, aucune offre affichée, entrées réservées présentes', () => {
     const html = renderShell({ role: 'owner', entitlements: entitlements('pro') });
     expect(tag(html, /<div class="relative" data-shell="account">[\s\S]*?<\/button>/)).toContain('>Propriétaire<');

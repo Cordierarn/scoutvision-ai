@@ -28,17 +28,17 @@ const FunnelLine: React.FC<{ funnel: CandidateFunnel; hasMarket: boolean; classN
   ] as [number, string, string][]).filter(([n]) => n > 0);
   return (
     <div className={`text-xs text-ink-3 ${className}`}>
-      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1" aria-label="Entonnoir de sélection">
+      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1" aria-label="Entonnoir de sélection">
         {steps.map(([n, label], i) => (
-          <React.Fragment key={label}>
-            {i > 0 && <ArrowRight className="w-3 h-3 text-ink-4" aria-hidden />}
-            <span className="whitespace-nowrap"><span className={`num font-semibold ${i === steps.length - 1 ? 'text-ink' : 'text-ink-2'}`}>{INTEGER.format(n)}</span> {label}</span>
-          </React.Fragment>
+          <li key={label} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            {i > 0 && <ArrowRight className="w-3 h-3 text-ink-3" aria-hidden />}
+            <span><span className={`num font-semibold ${i === steps.length - 1 ? 'text-ink' : 'text-ink-2'}`}>{INTEGER.format(n)}</span> {label}</span>
+          </li>
         ))}
-      </p>
+      </ol>
       {excluded.length > 0 && (
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-2xs">
-          <span className="text-ink-4">Exclus faute de donnée :</span>
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs">
+          <span className="text-ink-3">Exclus faute de donnée :</span>
           {excluded.map(([n, label, tip]) => (
             <span key={label} className="inline-flex items-center gap-1"><span className="num text-ink-2">{INTEGER.format(n)}</span> {label} <InfoTip text={tip} /></span>
           ))}

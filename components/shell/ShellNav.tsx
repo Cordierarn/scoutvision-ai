@@ -20,7 +20,7 @@ import { can } from '../../services/entitlements';
 import { TesseraLogo } from '../brand/TesseraLogo';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { AccountMenu, TipHandlers } from './AccountMenu';
-import { isActive, isLocked, NavGroup } from './navigation';
+import { isActive, isLocked, lockedHint, NavGroup } from './navigation';
 
 export { accountStatus } from './AccountMenu';
 
@@ -84,7 +84,7 @@ export const ShellNav: React.FC<ShellNavProps> = ({ mode, groups, currentView, o
   const signedIn = !!auth.user && !auth.open;
   const row = `${ROW_BASE} ${ROW[mode]}`;
   const upgrade = auth.entitlements?.upgrade.label;
-  const lockedText = upgrade ? `offre ${upgrade}` : 'hors de votre offre';
+  const pending = auth.entitlements?.pending;
 
   return (
     <>
@@ -108,6 +108,7 @@ export const ShellNav: React.FC<ShellNavProps> = ({ mode, groups, currentView, o
                 {group.items.map(item => {
                   const active = isActive(item, currentView);
                   const locked = isLocked(item, f => can(f, auth.entitlements));
+                  const lockedText = lockedHint(item, upgrade, pending);
                   const Icon = item.icon;
                   const count = item.view === 'WATCHLIST' && watchlistCount > 0 ? watchlistCount : 0;
                   return (

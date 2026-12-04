@@ -161,9 +161,12 @@ render inside `<main id="contenu">` and never draw their own global navigation.
   server refuses the resources itself.
 - **Plan lock**: an entry tied to a plan feature stays visible when the plan lacks it. It shows a lock icon (rail: a
   small badge on the icon), and its accessible name and rail tooltip add the plan that opens it
-  ("Recrutement, offre Pro"). Opening it shows the page's existing plan note (`PlanLockedView`). The lock reads the
-  entitlements of the server session (`can(feature, auth.entitlements)`), the same rule as `App.tsx`. With no
-  entitlements (owner, plans not enforced) nothing is locked.
+  ("Recrutement, offre Pro"). A feature the server holds back for every plan (`pending` in the session entitlements)
+  reads "indisponible pour le moment" instead, in the navigation and in the palette: no plan opens it, so none is
+  named (`lockedHint`, phase 5C.5B). Opening the entry shows the page's plan note (`PlanLockedView`; Recruitment has
+  its own view, `RecruitmentUnavailable`). The lock reads the entitlements of the server session
+  (`can(feature, auth.entitlements)`), the same rule as `App.tsx`. With no entitlements (owner, plans not enforced)
+  nothing is locked.
 - **Active entry**: `aria-current="page"`, raised background, medium weight, a heavier icon stroke (2.25 against
   1.75), a 2 px copper indicator and a copper icon. The state never rests on colour alone. Copper here means
   selection, never performance. A child view (player card) keeps its parent entry active and adds a back step to the
@@ -477,6 +480,72 @@ all identical.
 | lobe-charts (MIT) | Inspiration: fact tiles, legends kept apart from the chart, explicit empty states | The package (a second UI kit and theme) |
 | react-plotly.js (MIT) | Nothing | About 2 MB minified for views Recharts and SVG already draw |
 | Trendshift | Not reachable from the test environment; the football repositories it lists add nothing beyond mplsoccer and kloppy | — |
+
+## Recruitment (phase 5C.5B)
+
+Recruitment (`components/RecruitmentPage.tsx`, `components/RecruitmentPanel.tsx`, `components/recruitment/`) was
+redesigned for presentation only. No file of `utils/`, `server/` or `scripts/` changed: needs, levels, thresholds,
+projections, candidate search, filters, sort orders, complementarity, the value frontier and the entitlement rules
+are the ones of the previous version. Values compared before and after on the production build with real data, as
+the owner, for six teams (a top league in progress, a European cup entry, two smaller leagues, and two past seasons,
+which carry no market values): the eleven needs (level, position, starter, role, index now and projected, rank),
+formations and roles, the selection funnel, every control, the 100 candidates of the default search (identity, age,
+projection, gain, value, estimate, complementarity, signals, order), every sort order offered (up to four, plus the
+complementarity order), eight filter scenarios (five in a past season), two other needs with a second role each, a
+second formation where one is usable, candidate dossiers section by section, the squad profile, the method note and
+the scatter plot (points and ticks). 45,094 values per theme, all identical.
+
+Reading order of the page: A team and context, B squad, C needs, D candidates, E the chosen candidate, F method.
+
+| Part | Content |
+|---|---|
+| `components/recruitment/RecruitmentHeader.tsx` | `RecruitmentHeader`: team name as the page title (`h1`, serif, never truncated), neutral crest without a logo, competition, season, cup and season-in-progress tags, like `TeamHeader`. `RecruitmentFacts`: six facts in a `dl` (league analysed, formation of the needs, needs per level, candidate pool, market values with the date of the snapshot, historical error of the model). Counts come from `slotNeeds` and the funnel; nothing is computed here |
+| `components/recruitment/shared.tsx` | `SourceTag` (what a block shows: observed, model, indicative, third-party source, unavailable), `Tile` (a `dt` / `dd` fact, never truncated), `ZoneTitle` (numbered `h2` of the two zones), `NEED_LEGEND`, `formatDay` |
+| `components/recruitment/NeedsPanel.tsx` | One row per need under column headers (level, position, reference starter and best role with its signals, index now → projected, rank); the four levels defined in words with the thresholds of `slotNeeds`; formation choice inside the panel |
+| `components/recruitment/SearchControls.tsx` | Constraints that differ from the starting setting shown as removable chips (`activeConstraints`, the `ActiveFilters` of the player database) with a reset; the order in force written as a sentence (`SORT_LABELS`) |
+| `components/recruitment/CandidateTable.tsx` | Three presentations of the same rows in the same order, chosen from the measured width of the list (`candidateLayout`): full table, compact table (no avatar, no estimate column: the estimate stays in the dossier) and cards. The column that carries the order has `aria-sort` and an arrow. Names wrap, nothing is cut |
+| `components/recruitment/CandidateDossier.tsx` | Identity (name as `h2`, club, league, age, position, minutes, role assessed), then the seven existing blocks, each tagged with its source. One sentence states that a projection guarantees no sporting result |
+| `components/recruitment/RecruitmentUnavailable.tsx` | The page when the session lacks `recruitment.use`: see below |
+| `.sv-analysis` on the page root | Nothing below 12 px |
+
+- **Layout**: from 1,280 px, the list on the left and the dossier in a sticky column on the right; below, three steps
+  (needs, candidates, dossier) with keyboard focus moved to the dossier title. The candidate list never scrolls
+  sideways: it changes presentation instead.
+- **Scores**: the projection and the gain keep their neutral ink and the diverging scale of `Delta`; need levels keep
+  their icon, label and semantic tone. Copper marks only the chosen need, the open dossier (row and scatter ring), the
+  column carrying the order and focus. No overall score, no ranking number added, no priority score.
+- **Market values, contract and estimate** come from a third-party source and are tagged as such; the estimate is
+  labelled "pas un prix". Without `market.values` the dossier, the facts and the reading notes show the
+  unavailability sentence (`MarketLockNote`, `marketLockedText`) and the snapshot is not requested. The sporting value
+  index (TPVI) is not shown on this page.
+- **Unavailable state** (`RecruitmentUnavailable`): page title, the sentence of `lockedMessage` as a status, and, when
+  the server holds the feature back for every plan, a line saying that no plan opens it and that changing plan does
+  not make it available. No upgrade button, no reason given, no need, candidate or value shown, and no recruitment
+  file requested (transfer model, market values, age curves, lineups): checked on the network in a simulated Free and
+  a simulated Pro session. The server rule is unchanged and remains the only protection.
+- **Charts**: the scatter keeps its points, log scale, frontier and reference line; labels are at 12 px, the caption
+  names both axes, and the open dossier is ringed. The cascade and the role-metric dumbbells are unchanged.
+- **Not changed**: `utils/recruitment.ts` (needs, `NEED_HIGH`, `NEED_MEDIUM`, projections, search, filters, flags,
+  frontier), role presets, formations, the AI comparison facts and prompt, the entitlement catalogue, the server.
+- **Known limits**: no team of the real data lacks lineups, so the manual choice of a position is covered by a unit
+  test only. Free and Pro were checked in simulated sessions on a local build (session entitlements replaced in the
+  browser), not with customer accounts in production. Country flags did not load in the test environment (service
+  blocked): the 8 px fallback country code of `Media` is the only text left below 12 px there.
+
+### Open-source patterns (phase 5C.5B)
+
+Repositories read for patterns only; no dependency added. Licences read on GitHub on 2026-12-04. Documentation sites
+(tanstack.com, mui.com, recharts.github.io) and Trendshift were not reachable from the test environment.
+
+| Reference | Used | Rejected |
+|---|---|---|
+| TanStack Table (MIT) | Vocabulary and behaviour: one sorted column announced with `aria-sort`, sort state owned outside the table, column visibility as a function of available width | The dependency: the list has 100 rows, one order at a time and no column the user reorders; `utils/recruitment.ts` already owns search and order |
+| Recharts (MIT) | Already in the project: the existing scatter, with a text alternative, a caption naming the axes and a ring on the open dossier | A second chart for the need levels (the list with its legend carries the same information without a new encoding) |
+| UI Pattern Atlas (MIT) | Patterns: master / detail with a sticky detail column, removable filter chips with a reset, explicit empty and unavailable states | Its components (Tailwind 4 and its own tokens) |
+| socceraction (MIT) | Vocabulary only: a model output is labelled as a model output, apart from observed data | Python, no import, no model; its README says it is no longer actively developed |
+| MUI X (MIT community packages; Pro and Premium under a commercial licence) | Data-grid conventions checked against ours: density, row as the unit of selection, `aria-current` on the open row | Material UI is not introduced into Tessera |
+| shadcn dashboard template (MIT) | Inspiration: fact tiles above the working area, zone titles | The template (another component kit and theme) |
+| Trendshift | Not reachable from the test environment | — |
 
 ## Shared primitives
 

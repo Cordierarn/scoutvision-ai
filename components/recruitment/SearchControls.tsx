@@ -1,11 +1,18 @@
 /**
  * ScoutVision - Recrutement : contraintes dures (filtres) et préférences (ordre de la liste)
+ *
+ * Contraintes actives (phase 5C.5B) : les contraintes qui s'écartent du réglage de départ sont rappelées en
+ * puces retirables sous les champs (`activeConstraints`, composant `ActiveFilters` de la Base joueurs). Retirer
+ * une puce remet le champ à sa valeur de départ : c'est le même changement de filtre qu'à la main, la recherche
+ * (`searchCandidates`) n'est pas touchée.
  */
 
 import React from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import { LeagueScope, SearchFilters, AGE_RANGE } from '../../utils/recruitment';
+import { formatEuro } from '../../utils/format';
 import { InfoTip } from '../ui';
+import { ActiveFilter, ActiveFilters } from '../players/ActiveFilters';
 
 export type SortKey = 'next' | 'efficient' | 'age' | 'value';
 
@@ -25,8 +32,49 @@ const LEAGUE_SCOPES: { key: LeagueScope; label: string; model?: boolean }[] = [
 
 export const MINUTES_OPTIONS = [0, 450, 900, 1350, 1800, 2400];
 
+export const SORT_LABELS: Record<SortKey, string> = {
+  next: 'projection chez nous, de la plus haute à la plus basse',
+  age: 'âge, du plus jeune au plus âgé',
+  value: 'valeur Transfermarkt, de la plus basse à la plus haute',
+  efficient: 'efficients valeur-performance d\'abord, puis projection',
+};
+
+/**
+ * Contraintes qui s'écartent du réglage de départ (`defaults`), une puce chacune ; `patch` remet le champ à
+ * sa valeur de départ. Budget et contrat ne comptent que si la saison porte ces données.
+ */
+export function activeConstraints(
+  filters: SearchFilters, defaults: SearchFilters, has: { value: boolean; contract: boolean },
+): { id: string; label: string; removeLabel: string; patch: Partial<SearchFilters> }[] {
+  const out: { id: string; label: string; removeLabel: string; patch: Partial<SearchFilters> }[] = [];
+  if (filters.minAge !== defaults.minAge || filters.maxAge !== defaults.maxAge) {
+    out.push({ id: 'age', label: `Âge ${filters.minAge}–${filters.maxAge} ans`, removeLabel: 'Retirer la contrainte d\'âge', patch: { minAge: defaults.minAge, maxAge: defaults.maxAge } });
+  }
+  if (filters.minMinutes !== defaults.minMinutes) {
+    out.push({
+      id: 'minutes', label: filters.minMinutes > 0 ? `Minutes ≥ ${filters.minMinutes.toLocaleString('fr-FR')}` : 'Sans minimum de minutes',
+      removeLabel: 'Revenir au minimum de minutes de départ', patch: { minMinutes: defaults.minMinutes },
+    });
+  }
+  if (filters.leagues !== defaults.leagues) {
+    out.push({ id: 'leagues', label: LEAGUE_SCOPES.find(s => s.key === filters.leagues)?.label ?? filters.leagues, removeLabel: 'Retirer la contrainte de championnats', patch: { leagues: defaults.leagues } });
+  }
+  if (has.value && filters.maxValue !== undefined) {
+    out.push({
+      id: 'budget', label: `Budget ≤ ${formatEuro(filters.maxValue)}${filters.includeUnknownValue ? ', valeurs inconnues gardées' : ''}`,
+      removeLabel: 'Retirer le budget maximum', patch: { maxValue: undefined, includeUnknownValue: defaults.includeUnknownValue },
+    });
+  }
+  if (has.contract && filters.contractWithinMonths !== undefined) {
+    out.push({ id: 'contract', label: `Contrat : fin ≤ ${filters.contractWithinMonths} mois`, removeLabel: 'Retirer la contrainte de contrat', patch: { contractWithinMonths: undefined } });
+  }
+  return out;
+}
+
 export interface SearchControlsProps {
   filters: SearchFilters;
+  /** Réglage de départ de l'équipe (seuil de minutes abaissé en saison en cours) : référence des contraintes actives */
+  defaults: SearchFilters;
   onFilters: (patch: Partial<SearchFilters>) => void;
   sort: SortKey;
   onSort: (sort: SortKey) => void;
@@ -37,15 +85,19 @@ export interface SearchControlsProps {
   hasValue: boolean;               // valeurs Transfermarkt pour la saison
   hasContract: boolean;            // contrats pour la saison
   hasTransferModel: boolean;
+  /** Valeur et contrat hors de l'offre du compte : phrase d'indisponibilité à la place de « saison passée » */
+  marketLocked?: string;
 }
 
 const label = 'sv-label';
 const control = 'block mt-1 normal-case tracking-normal font-normal';
 
 const SearchControls: React.FC<SearchControlsProps> = ({
-  filters, onFilters, sort, onSort, preferComplement, onPreferComplement, partnerName, hasComplements, hasValue, hasContract, hasTransferModel,
+  filters, defaults, onFilters, sort, onSort, preferComplement, onPreferComplement, partnerName, hasComplements, hasValue, hasContract, hasTransferModel, marketLocked,
 }) => {
   const fullAge = filters.minAge <= AGE_RANGE[0] && filters.maxAge >= AGE_RANGE[1];
+  const active: ActiveFilter[] = activeConstraints(filters, defaults, { value: hasValue, contract: hasContract })
+    .map(c => ({ id: c.id, label: c.label, removeLabel: c.removeLabel, onRemove: () => onFilters(c.patch) }));
   return (
     <section className="sv-panel px-4 py-3 space-y-3" aria-label="Contraintes et préférences">
       <div>
@@ -61,7 +113,7 @@ const SearchControls: React.FC<SearchControlsProps> = ({
               <input type="number" min={AGE_RANGE[0]} max={AGE_RANGE[1]} value={filters.minAge} name="minAge"
                 onChange={e => onFilters({ minAge: Number(e.target.value) || AGE_RANGE[0] })}
                 className="sv-input sv-input-sm !w-14" aria-label="Âge minimum" />
-              <span className="text-ink-4" aria-hidden>–</span>
+              <span className="text-ink-3" aria-hidden>–</span>
               <input type="number" min={AGE_RANGE[0]} max={AGE_RANGE[1]} value={filters.maxAge} name="maxAge"
                 onChange={e => onFilters({ maxAge: Number(e.target.value) || AGE_RANGE[1] })}
                 className="sv-input sv-input-sm !w-14" aria-label="Âge maximum" />
@@ -110,10 +162,11 @@ const SearchControls: React.FC<SearchControlsProps> = ({
             </label>
           )}
         </div>
+        <ActiveFilters filters={active} onReset={() => onFilters({ ...defaults, maxValue: undefined, contractWithinMonths: undefined })} className="mt-2.5" />
         {(!fullAge || !hasValue) && (
-          <p className="text-2xs text-ink-4 mt-1.5">
+          <p className="text-xs text-ink-3 mt-1.5">
             {!fullAge && 'Tranche d\'âge restreinte : joueur sans âge connu écarté. '}
-            {!hasValue && 'Saison passée : ni budget ni contrat (le relevé Transfermarkt ne décrit que la saison en cours).'}
+            {!hasValue && (marketLocked ?? 'Saison passée : ni budget ni contrat (le relevé Transfermarkt ne décrit que la saison en cours).')}
           </p>
         )}
       </div>
@@ -131,7 +184,7 @@ const SearchControls: React.FC<SearchControlsProps> = ({
               {SORTS.filter(o => !o.market || hasValue).map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
             </select>
           </label>
-          <label className={`flex items-center gap-2 text-xs pb-1.5 ${hasComplements ? 'text-ink-2 cursor-pointer' : 'text-ink-4'}`}>
+          <label className={`flex items-center gap-2 text-xs pb-1.5 ${hasComplements ? 'text-ink-2 cursor-pointer' : 'text-ink-3'}`}>
             <input type="checkbox" name="preferComplement" checked={preferComplement && hasComplements} disabled={!hasComplements}
               onChange={e => onPreferComplement(e.target.checked)} />
             {hasComplements && partnerName
