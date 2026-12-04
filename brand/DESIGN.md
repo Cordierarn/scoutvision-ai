@@ -532,6 +532,10 @@ low, grey for the middle third, cool for high. Values **MUST** be printed on or 
   dot plot with round marks for every series, not dumbbells with distinct shapes. Each series is also named in a
   legend and in the text beside every mark, and the metric table gives every value. Aligning the page with the
   two-profile radar and shaped marks is a brand decision left open.
+- Team analysis (phase 5C.5A): percentile bars share one 0-100 scale with the median marked, and the header states
+  the number of teams ranks are out of. On the passing network, copper marks only the chosen player and its links
+  (selection, never a value); link width and node size carry the values and have their own legend. Pitch views state
+  their attacking direction in text, and each has a list view with the same data.
 
 ## Accessibility
 

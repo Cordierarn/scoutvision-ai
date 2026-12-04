@@ -426,6 +426,58 @@ role indices and funnels.
 | socceraction | Vocabulary for "what a score is not" | Import, VAEP or xT computation in the browser |
 | TailAdmin, Trendshift | Card-on-mobile, table-on-desktop split for dense lists | Dashboard chrome, a second design system |
 
+## Team analysis (phase 5C.5A)
+
+Team analysis (`components/TeamAnalysis.tsx`, `components/team/`) was redesigned for presentation only. Values compared
+before and after on the production build with real data, for six teams (a top league, a European cup entry with four
+matches, a team without a logo, a calendar-year league, a past season without passing networks or style analytics,
+and a past season with full data): header facts, the eight result metrics and six style indicators with their
+ranks, style-map points (normalised positions and labels), lineup cards with their pitch positions, formation chips,
+passing-network nodes with their positions and every link with its coordinates and width (default filters, a second
+player chosen, then every player and every link), heatmap canvases (pixel-identical), shot coordinates for and
+against (all shots and penalties only), depth, squad (two sort orders) and top-scorer tables. 169 checks per theme,
+all identical.
+
+| Part | Content |
+|---|---|
+| `components/team/TeamHeader.tsx` | Team name as the page title (`h1`, serif, never truncated), neutral crest when the logo is missing, competition, season, matches, cup and season-in-progress tags; seven facts in a `dl` (main formation, observed style, five metrics with their percentile rank); one reading note: what "P" means, out of how many teams, per-90 or % values, cup and in-progress caveats |
+| `components/team/TeamParts.tsx` | `PitchModeSwitch` (pitch or list, `aria-pressed`), `attackLabel` / `AttackDirection` (attacking direction in words: up in vertical pitches, right in horizontal ones) |
+| `.sv-analysis` on the page root | Nothing below 12 px (the rule of the analysis pages); chart labels of the style map raised to 12 px |
+
+- **Overview** (first tab, renamed from "Style & forces", same key): the former "Résultats" table is split into
+  "Attaque" (xG, npxG, shots, goals per 90) and "Défense" (the same, conceded); "Style de jeu" keeps the six model
+  indicators. Same metrics, same `teamMetricRanks`. No overall score, no strengths or weaknesses derived from ranks.
+  The style map has a text alternative and French number format on its profile.
+- **Lineup**: a list view gives the eleven in placement order (position, starter, starts, best role, out-of-position
+  flag, "Détail" to show the position panel). The pitch states its attacking direction.
+- **Passing network**: legend drawn at the scale of the pitch (thinnest and thickest displayed link, smallest and
+  largest node, with their values per match), copper meaning "chosen player and links", attacking direction. On a
+  narrow pitch (vertical, under 420 px) only the chosen player is named; partners are outlined and listed beside, and
+  every node keeps its accessible name. The list view gives every displayed link (both directions, per match,
+  matches) and every displayed player (per match, given, received, presence), in the order of the pitch.
+- **Squad**: value and contract columns follow `market.values` (hidden with `MarketLockNote` otherwise; a remembered
+  sort on a hidden column falls back to minutes).
+- **Shots**: scorer names wrap instead of being cut; the attacking direction is stated next to the legend.
+- **Plan features** (client comfort only, the server already refuses): without `teams.networks` or `players.shots`
+  the tab says why and requests no file; without `players.heatmaps` the network shows no heatmap; without
+  `ai.opposition` the briefing button is disabled with the plan message; without `recruitment.use` the recruitment
+  link is replaced by the plan message. No entitlement rule changed.
+- **Not changed**: team ranks (`teamRank`), style reliability, formations and slots, depth (`slotDepth`), squad profile,
+  network aggregation, filters and thresholds, node and link scales, pitch geometry and orientation, heatmap and shot
+  rendering, the AI briefing facts and prompt.
+
+### Open-source patterns (phase 5C.5A)
+
+| Reference | Used | Rejected |
+|---|---|---|
+| Recharts (MIT) | The existing scatter, with a text alternative and the style table as its data equivalent | Its keyboard layer as the only access to the points (partial for scatter charts) |
+| d3-scale (ISC) | Check only: the existing linear link scale and square-root node scale match `scaleLinear` / `scaleSqrt` | The dependency |
+| mplsoccer (MIT), kloppy (BSD-3-Clause) | Passing-network legend for line width and node size, thresholds stated in a sentence, one attacking direction stated on every pitch | Python, no import |
+| socceraction (MIT) | Vocabulary: pitch coordinates and attacking direction | Python, no import, no model |
+| lobe-charts (MIT) | Inspiration: fact tiles, legends kept apart from the chart, explicit empty states | The package (a second UI kit and theme) |
+| react-plotly.js (MIT) | Nothing | About 2 MB minified for views Recharts and SVG already draw |
+| Trendshift | Not reachable from the test environment; the football repositories it lists add nothing beyond mplsoccer and kloppy | — |
+
 ## Shared primitives
 
 - **`Button`** (`components/ui/Button.tsx`): variants `primary`, `secondary`, `ghost`, `danger`; sizes `md` (32 px)
