@@ -3,9 +3,11 @@
  * Compositions réellement alignées (table lineup de PitchAPI) : formations de la plus à la
  * moins utilisée, onze le plus fréquent placé sur un terrain aux vraies proportions, et pour
  * chaque poste le titulaire, la doublure et la troisième option.
+ * Phase 5C.5A (présentation) : sens d'attaque et vue « Liste » (même onze, mêmes postes, mêmes
+ * titularisations, en tableau). Placement, formations et cases inchangés.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Users } from 'lucide-react';
 import { PlayerData } from '../../types';
 import { TeamLineups } from '../../services/dataLoader';
@@ -16,7 +18,8 @@ import { positionLabel, positionName } from '../../utils/labels';
 import { EmptyState, LoadError, Panel, Skeleton } from '../ui';
 import { PlayerAvatar } from '../Media';
 import { Pitch, pitchPoint, useElementWidth } from '../Pitch';
-import { teamMemory } from './teamMemory';
+import { PitchModeSwitch, attackLabel } from './TeamParts';
+import { PitchMode, teamMemory } from './teamMemory';
 
 const RANK_LABELS = ['Titulaire', 'Doublure', '3e option'];
 
@@ -43,7 +46,7 @@ export const FormationPicker: React.FC<{ formations: FormationView[]; current?: 
           </button>
         ))}
       </div>
-      <p className="text-2xs text-ink-3 leading-snug">
+      <p className="text-xs text-ink-3 leading-snug">
         {coverage.complete
           ? `Compositions de ${coverage.matchesWithLineups} matchs.`
           : `${coverage.matchesWithLineups} matchs disposant de données de composition sur ${coverage.teamMatches} matchs de l'équipe.`}
@@ -78,13 +81,13 @@ const SlotCard: React.FC<{
       <span className={`flex items-center ${compact ? 'flex-col gap-0.5' : 'gap-2'}`}>
         <PlayerAvatar player={data} name={starter.name} size={compact ? 'xs' : 'sm'} />
         <span className="min-w-0 flex-1 w-full">
-          <span className={`block text-ink font-medium truncate ${compact ? 'text-[10px] text-center leading-tight' : 'text-[13px]'}`}>{name}</span>
+          <span className={`block text-ink font-medium truncate ${compact ? 'text-xs text-center leading-tight' : 'text-[13px]'}`}>{name}</span>
           {!compact && (
-            <span className="block text-[10px] text-ink-3 truncate">
+            <span className="block text-xs text-ink-3 truncate">
               <span className="text-ink-2 font-semibold">{where}</span>{role ? ` · ${role.name} ${role.index}` : ''}
             </span>
           )}
-          <span className={`flex items-center gap-1.5 text-[10px] text-ink-3 ${compact ? 'justify-center' : ''}`}>
+          <span className={`flex items-center gap-1.5 text-xs text-ink-3 ${compact ? 'justify-center' : ''}`}>
             <span className="num">{starter.starts} tit.</span>
             {!compact && data?.Age !== undefined && <span className="num">{data.Age} ans</span>}
             {out && <span className="text-warn font-semibold">{compact ? '!' : 'Hors poste'}</span>}
@@ -94,6 +97,68 @@ const SlotCard: React.FC<{
     </button>
   );
 };
+
+/** Alternative textuelle du terrain : les cases du onze dans l'ordre de placement (placeEleven), mêmes données */
+export const LineupList: React.FC<{
+  eleven: PlacedSlot[];
+  positions: Map<number, string> | null;
+  byId: Map<string | undefined, PlayerData>;
+  formation?: string;
+  selectedSlot?: number;
+  onChoose: (slot: number) => void;
+  onSelectPlayer?: (p: PlayerData) => void;
+}> = ({ eleven, positions, byId, formation, selectedSlot, onChoose, onSelectPlayer }) => (
+  <div className="sv-panel overflow-hidden" data-team="lineup-list">
+    <div className="overflow-x-auto">
+      <table className="sv-table">
+        <caption className="px-4 pt-3 pb-2 text-left text-xs font-semibold uppercase tracking-[0.08em] text-ink">Onze en {formation}, de la défense à l'attaque</caption>
+        <thead>
+          <tr>
+            <th scope="col" className="pl-4">Poste</th>
+            <th scope="col">Titulaire</th>
+            <th scope="col" className="text-right">Tit.</th>
+            <th scope="col" className="hidden sm:table-cell">Meilleur rôle</th>
+            <th scope="col" className="pr-4 text-right"><span className="sr-only">Détail du poste</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {eleven.map(e => {
+            const slotPos = positions?.get(e.slot.slot);
+            const p = e.starter ? byId.get(e.starter.id) : undefined;
+            const role = p ? bestPreset(p) : null;
+            const out = isOutOfPosition(p?.Position, slotPos);
+            return (
+              <tr key={e.slot.slot} className={e.slot.slot === selectedSlot ? 'bg-raised' : ''}>
+                <th scope="row" className="pl-4 text-left font-normal">
+                  <span className="sv-tag" title={slotPos ? positionName(slotPos) : undefined}>{slotPos ? positionLabel(slotPos) : 'Poste'}</span>
+                </th>
+                <td>
+                  {!e.starter ? <span className="text-xs text-ink-3">Sans titulaire dans les données</span> : (
+                    <span className="block min-w-0">
+                      {p && onSelectPlayer
+                        ? <button type="button" onClick={() => onSelectPlayer(p)} className="block text-left text-[13px] text-ink hover:text-accent break-words">{e.starter.name}</button>
+                        : <span className="block text-[13px] text-ink-2 break-words">{e.starter.name}</span>}
+                      <span className="block text-xs text-ink-3">
+                        {p ? `${p.Age ?? '–'} ans · ${positionLabel(p.Position)}` : 'Sous le seuil de minutes'}
+                        {out && <span className="text-warn font-semibold"> · Hors poste</span>}
+                      </span>
+                    </span>
+                  )}
+                </td>
+                <td className="text-right text-ink-2 num">{e.starter ? e.starter.starts : '–'}</td>
+                <td className="hidden sm:table-cell text-ink-2">{role ? <>{role.name} <span className="num">{role.index}</span></> : <span className="text-ink-4">–</span>}</td>
+                <td className="pr-4 text-right">
+                  <button type="button" className="sv-btn sv-btn-ghost sv-btn-sm" aria-pressed={e.slot.slot === selectedSlot} onClick={() => onChoose(e.slot.slot)}
+                    aria-label={`Détail du poste ${slotPos ? positionName(slotPos) : ''} : titulaire, doublure, 3e option`}>Détail</button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  </div>
+);
 
 const TeamLineupTab: React.FC<{
   teamKey: string;
@@ -114,6 +179,8 @@ const TeamLineupTab: React.FC<{
   const [pitchRef, width] = useElementWidth<HTMLDivElement>();
   const orientation = width >= 600 ? 'horizontal' : 'vertical';
   const compact = orientation === 'vertical' ? width < 520 : width < 760;
+  const [mode, setMode] = useState<PitchMode>(teamMemory.lineupMode);
+  useEffect(() => { teamMemory.lineupMode = mode; }, [mode]);
 
   if (lineupsError) return <div className="p-5"><LoadError message="Les compositions n'ont pas pu être chargées." onRetry={onRetry} /></div>;
   if (lineups === undefined) return <div className="p-5" role="status" aria-label="Chargement des compositions"><Skeleton className="h-[480px]" /></div>;
@@ -126,11 +193,19 @@ const TeamLineupTab: React.FC<{
 
   return (
     <div className="p-4 sm:p-5 space-y-4">
-      <FormationPicker formations={formations} current={formation} onChoose={chooseFormation} lineups={lineups} teamMatches={teamMatches} />
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+        <PitchModeSwitch mode={mode} onChange={setMode} label="Affichage du onze" />
+        <div className="min-w-0 flex-1 basis-[18rem]">
+          <FormationPicker formations={formations} current={formation} onChoose={chooseFormation} lineups={lineups} teamMatches={teamMatches} />
+        </div>
+      </div>
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         <div ref={pitchRef} className="xl:col-span-8 min-w-0">
-          {width > 0 && (
-            <Pitch orientation={orientation} label={`Onze en ${formation?.formation}`} className={orientation === 'vertical' ? 'max-w-[520px] mx-auto' : ''}>
+          {mode === 'list' ? (
+            <LineupList eleven={eleven} positions={positions} byId={byId} formation={formation?.formation} selectedSlot={selected?.slot.slot}
+              onChoose={chooseSlot} onSelectPlayer={onSelectPlayer} />
+          ) : width > 0 && (
+            <Pitch orientation={orientation} label={`Onze en ${formation?.formation}, ${attackLabel(orientation).toLowerCase()}`} className={orientation === 'vertical' ? 'max-w-[520px] mx-auto' : ''}>
               {eleven.length === 0 && (
                 <div className="absolute inset-0 flex items-center justify-center px-8 text-center text-sm text-ink-3">
                   Aucune case de cette formation n'a de position dans les données : rien n'est placé sur le terrain.
@@ -154,14 +229,14 @@ const TeamLineupTab: React.FC<{
               })}
             </Pitch>
           )}
-          <p className="text-2xs text-ink-3 mt-2 leading-relaxed">
-            Poste = place dans la formation ; rôle et indice = meilleur rôle du joueur sur la saison (rôles du Chasseur de pépites). « Hors poste » : poste de la fiche à deux lignes ou plus de la place occupée. Activer une carte ouvre la fiche ; le focus ou le survol affiche le poste ci-contre.
+          <p className="text-xs text-ink-3 mt-2 leading-relaxed">
+            {mode === 'pitch' && width > 0 && <>{attackLabel(orientation)}. </>}Poste = place dans la formation ; rôle et indice = meilleur rôle du joueur sur la saison (rôles du Chasseur de pépites). « Hors poste » : poste de la fiche à deux lignes ou plus de la place occupée. {mode === 'pitch' ? 'Activer une carte ouvre la fiche ; le focus ou le survol affiche le poste ci-contre.' : '« Détail » affiche le poste ci-contre ; le nom ouvre la fiche.'}
           </p>
         </div>
 
         <Panel className="xl:col-span-4" title="Poste" icon={Users}
           right={
-            <label className="flex items-center gap-2 text-2xs text-ink-3">
+            <label className="flex items-center gap-2 text-xs text-ink-3">
               <span className="sr-only">Choisir un poste</span>
               <select className="sv-select sv-select-sm max-w-[13rem]" value={selected?.slot.slot ?? ''} onChange={e => chooseSlot(Number(e.target.value))}>
                 {eleven.map(e => (
@@ -182,23 +257,23 @@ const TeamLineupTab: React.FC<{
                   const p = byId.get(o.id);
                   return (
                     <li key={o.id} className="flex items-center gap-2.5">
-                      <span className="w-[4.5rem] shrink-0 text-2xs text-ink-3">{RANK_LABELS[i]}</span>
+                      <span className="w-[4.5rem] shrink-0 text-xs text-ink-3">{RANK_LABELS[i]}</span>
                       <PlayerAvatar player={p} name={o.name} size="xs" />
                       <span className="min-w-0 flex-1">
                         {p && onSelectPlayer
                           ? <button type="button" onClick={() => onSelectPlayer(p)} className="block text-left text-[13px] text-ink hover:text-accent truncate max-w-full">{o.name}</button>
                           : <span className="block text-[13px] text-ink-2 truncate">{o.name}</span>}
-                        <span className="block text-2xs text-ink-3">{p ? `${p.Age ?? '–'} ans · ${positionLabel(p.Position)}${bestPreset(p) ? ` · ${bestPreset(p)!.name} ${bestPreset(p)!.index}` : ''}` : 'Sous le seuil de minutes : pas de statistiques détaillées'}</span>
-                        {p && isOutOfPosition(p.Position, positions?.get(selected.slot.slot)) && <span className="block text-2xs text-warn">Hors poste : {positionName(p.Position).toLowerCase()} aligné {positionName(positions?.get(selected.slot.slot)).toLowerCase()}</span>}
+                        <span className="block text-xs text-ink-3">{p ? `${p.Age ?? '–'} ans · ${positionLabel(p.Position)}${bestPreset(p) ? ` · ${bestPreset(p)!.name} ${bestPreset(p)!.index}` : ''}` : 'Sous le seuil de minutes : pas de statistiques détaillées'}</span>
+                        {p && isOutOfPosition(p.Position, positions?.get(selected.slot.slot)) && <span className="block text-xs text-warn">Hors poste : {positionName(p.Position).toLowerCase()} aligné {positionName(positions?.get(selected.slot.slot)).toLowerCase()}</span>}
                       </span>
                       <span className="text-xs text-ink-2 num shrink-0">{o.starts} tit.</span>
                     </li>
                   );
                 })}
               </ol>
-              {options.length < 2 && <p className="text-2xs text-ink-3 mt-2">Aucune doublure : personne d'autre n'a débuté à ce poste dans cette formation.</p>}
-              {options.length === 2 && <p className="text-2xs text-ink-3 mt-2">Pas de troisième option dans les compositions de cette formation.</p>}
-              {options.length > 3 && <p className="text-2xs text-ink-3 mt-2">{options.length - 3} autre{options.length - 3 > 1 ? 's' : ''} titulaire{options.length - 3 > 1 ? 's' : ''} ponctuel{options.length - 3 > 1 ? 's' : ''} à ce poste.</p>}
+              {options.length < 2 && <p className="text-xs text-ink-3 mt-2">Aucune doublure : personne d'autre n'a débuté à ce poste dans cette formation.</p>}
+              {options.length === 2 && <p className="text-xs text-ink-3 mt-2">Pas de troisième option dans les compositions de cette formation.</p>}
+              {options.length > 3 && <p className="text-xs text-ink-3 mt-2">{options.length - 3} autre{options.length - 3 > 1 ? 's' : ''} titulaire{options.length - 3 > 1 ? 's' : ''} ponctuel{options.length - 3 > 1 ? 's' : ''} à ce poste.</p>}
             </div>
           ) : <p className="text-xs text-ink-3">Aucun poste placé.</p>}
         </Panel>

@@ -2,6 +2,8 @@
  * ScoutVision - Analyse d'équipe, onglet « Effectif & profondeur »
  * Profondeur par poste (slotDepth : titulaire, doublure, 3e option, signaux déjà utilisés par
  * le Recrutement, sans niveau de besoin), profil de l'effectif (squadProfile) et effectif triable.
+ * Valeur et contrat (Transfermarkt) : colonnes affichées seulement avec le droit market.values
+ * (le serveur retire déjà ces champs aux autres comptes) ; sinon une note dit pourquoi.
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
@@ -22,6 +24,9 @@ import { PlayerAvatar } from '../Media';
 import { SquadProfilePanel } from '../SquadProfile';
 import { FormationPicker, useFormation } from './TeamLineupTab';
 import { SquadSortKey, teamMemory } from './teamMemory';
+import { MarketLockNote, marketVisible } from '../analysis/AnalysisParts';
+
+const MARKET_KEYS: SquadSortKey[] = ['Market value', 'Contract expires'];
 
 const SIGNALS: Record<DepthSignal, { label: string; icon: React.ElementType; title: string }> = {
   noStarter: { label: 'Aucun joueur régulier', icon: CircleAlert, title: 'Aucun joueur de ce poste n\'a assez de minutes pour figurer dans les données' },
@@ -85,8 +90,12 @@ const TeamSquadTab: React.FC<{
     });
   }, [ready, eleven, players, market.data, curves.data, caps]);
 
-  const [sort, setSort] = useState(teamMemory.squadSort);
-  useEffect(() => { teamMemory.squadSort = sort; }, [sort]);
+  const showMarket = marketVisible();
+  const columns = useMemo(() => (showMarket ? COLUMNS : COLUMNS.filter(c => !MARKET_KEYS.includes(c.key))), [showMarket]);
+  const [savedSort, setSort] = useState(teamMemory.squadSort);
+  // Tri mémorisé sur une colonne de marché masquée : tri par défaut (minutes), jamais un tri invisible
+  const sort = !showMarket && MARKET_KEYS.includes(savedSort.key) ? { key: 'Minutes played' as SquadSortKey, dir: 'desc' as const } : savedSort;
+  useEffect(() => { teamMemory.squadSort = savedSort; }, [savedSort]);
   const rows = useMemo(() => {
     const value = (p: PlayerData) => {
       const v = p[sort.key];
@@ -120,7 +129,7 @@ const TeamSquadTab: React.FC<{
           {p && onSelectPlayer
             ? <button type="button" onClick={() => onSelectPlayer(p)} className="block text-left text-[13px] text-ink hover:text-accent truncate max-w-full">{o.lineup.name}</button>
             : <span className="block text-[13px] text-ink-2 truncate" title="Sous le seuil de minutes : pas de statistiques détaillées">{o.lineup.name}</span>}
-          <span className="block text-2xs text-ink-3 num">{o.lineup.starts} tit.{p?.Age !== undefined ? ` · ${p.Age} ans` : ''}</span>
+          <span className="block text-xs text-ink-3 num">{o.lineup.starts} tit.{p?.Age !== undefined ? ` · ${p.Age} ans` : ''}</span>
         </span>
       </span>
     );
@@ -137,7 +146,7 @@ const TeamSquadTab: React.FC<{
                 <>
                   <div className="px-4 pt-3 pb-2"><FormationPicker formations={formations} current={formation} onChoose={chooseFormation} lineups={lineups} teamMatches={teamMatches} /></div>
                   {((market.status === 'error' && caps.contract) || curves.status === 'error') && (
-                    <p className="px-4 pb-2 text-2xs text-warn">
+                    <p className="px-4 pb-2 text-xs text-warn">
                       {market.status === 'error' && caps.contract ? 'Contrats indisponibles : signal de fin de contrat absent. ' : ''}
                       {curves.status === 'error' ? 'Courbes d\'âge indisponibles : signal de déclin absent.' : ''}
                     </p>
@@ -165,16 +174,16 @@ const TeamSquadTab: React.FC<{
                                   <span className="sv-tag" title={slotPos ? positionName(slotPos) : positionName(d.position)}>{positionLabel(slotPos ?? d.position)}</span>
                                 </th>
                                 <td className="max-w-[12rem]">{nameCell(d.options[0] ?? null)}</td>
-                                <td className="max-w-[12rem]">{d.backup ? nameCell(d.backup) : <span className="text-2xs text-ink-3">Aucune</span>}</td>
-                                <td className="max-w-[12rem] hidden md:table-cell">{d.thirdOption ? nameCell(d.thirdOption) : <span className="text-2xs text-ink-3">Aucune</span>}</td>
+                                <td className="max-w-[12rem]">{d.backup ? nameCell(d.backup) : <span className="text-xs text-ink-3">Aucune</span>}</td>
+                                <td className="max-w-[12rem] hidden md:table-cell">{d.thirdOption ? nameCell(d.thirdOption) : <span className="text-xs text-ink-3">Aucune</span>}</td>
                                 <td className="text-right text-ink-2 num hidden sm:table-cell">{d.slotMatches > 0 ? `${INT.format(d.coverage * 100)} %` : '–'}</td>
                                 <td className="pr-4">
                                   <span className="flex flex-wrap gap-1">
-                                    {d.signals.length === 0 && <span className="text-2xs text-ink-4">—</span>}
+                                    {d.signals.length === 0 && <span className="text-xs text-ink-4">—</span>}
                                     {d.signals.map(s => {
                                       const S = SIGNALS[s];
                                       return (
-                                        <span key={s} title={S.title} className="inline-flex items-center gap-1 h-5 px-1.5 rounded border border-line-strong text-2xs text-ink-2 whitespace-nowrap">
+                                        <span key={s} title={S.title} className="inline-flex items-center gap-1 h-5 px-1.5 rounded border border-line-strong text-xs text-ink-2 whitespace-nowrap">
                                           <S.icon className="w-3 h-3" aria-hidden />{S.label}
                                         </span>
                                       );
@@ -196,12 +205,13 @@ const TeamSquadTab: React.FC<{
 
       <Panel title="Effectif" flush
         subtitle={`${players.length} joueurs au-dessus du seuil de minutes du pipeline dans cette compétition : pas l'effectif complet. Ligne activable (Entrée) : fiche du joueur.`}>
+        {!showMarket && <MarketLockNote label="Valeur de marché et contrat" className="px-4 pt-3" />}
         <div className="overflow-x-auto">
           <table className="sv-table">
-            <caption className="sr-only">Effectif de l'équipe, trié par {COLUMNS.find(c => c.key === sort.key)?.label}</caption>
+            <caption className="sr-only">Effectif de l'équipe, trié par {columns.find(c => c.key === sort.key)?.label}</caption>
             <thead>
               <tr>
-                {COLUMNS.map((c, i) => {
+                {columns.map((c, i) => {
                   const active = sort.key === c.key;
                   const Icon = !active ? ChevronsUpDown : sort.dir === 'asc' ? ChevronUp : ChevronDown;
                   return (
@@ -240,8 +250,8 @@ const TeamSquadTab: React.FC<{
                     <td className={`text-right text-ink-2 num ${HIDE.md}`}>{num(p.xG) !== null ? D2.format(num(p.xG)!) : '–'}</td>
                     <td className={`text-right text-ink-2 num ${HIDE.md}`}>{num(p.xA) !== null ? D2.format(num(p.xA)!) : '–'}</td>
                     <td className={`text-right ${HIDE.sm}`}>{num(p['Rating pct']) !== null ? <PercentileValue value={num(p['Rating pct'])!} className="text-xs" /> : <span className="text-ink-4">–</span>}</td>
-                    <td className={`text-right text-ink num ${HIDE.lg}`}>{value !== null && value > 0 ? formatEuro(value) : '–'}</td>
-                    <td className={`text-ink-2 num ${HIDE.lg}`}>{formatMonth(p['Contract expires'])}</td>
+                    {showMarket && <td className={`text-right text-ink num ${HIDE.lg}`}>{value !== null && value > 0 ? formatEuro(value) : '–'}</td>}
+                    {showMarket && <td className={`text-ink-2 num ${HIDE.lg}`}>{formatMonth(p['Contract expires'])}</td>}
                     <td className="pr-4">
                       <span className="flex items-center justify-end gap-0.5">
                         {onCompare && (

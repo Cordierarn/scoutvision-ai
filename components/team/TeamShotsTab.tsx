@@ -17,6 +17,7 @@ import { situationLabel } from '../../utils/labels';
 import { Panel, Stat } from '../ui';
 import { PlayerAvatar } from '../Media';
 import ShotPitch, { ShotLegend } from '../ShotPitch';
+import { AttackDirection } from './TeamParts';
 import { teamMemory } from './teamMemory';
 
 const D1 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -90,11 +91,11 @@ const TeamShotsTab: React.FC<{
             <Stat label="Cadrés" value={isLoading ? '…' : summary.onTarget} />
             <Stat label="Conversion" value={isLoading ? '…' : summary.conversion === null ? 'N/D' : `${D1.format(summary.conversion)} %`} />
           </div>
-          <p className="text-2xs text-ink-3 -mt-2 mb-3">npxG : xG hors penalties. Buts et conversion : buts sur tirs (buts / tirs), hors buts contre son camp.</p>
+          <p className="text-xs text-ink-3 -mt-2 mb-3">npxG : xG hors penalties. Buts et conversion : buts sur tirs (buts / tirs), hors buts contre son camp.</p>
           <ShotPitch shots={shown} showPlayer className="max-w-[440px]" loading={isLoading} error={error} onRetry={retry}
             label={side === 'for' ? `Tirs de ${teamName}` : `Tirs adverses contre ${teamName}`}
             emptyText={sideShots.length === 0 ? `Aucune donnée de tir pour ${teamName} dans cette compétition cette saison.` : 'Aucun tir ne correspond aux filtres.'} />
-          <div className="mt-2"><ShotLegend /></div>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1"><ShotLegend /><AttackDirection orientation="horizontal" /></div>
           {!isLoading && !error && (
             <p className="text-xs text-ink-3 mt-3">
               {ownGoals.length === 0
@@ -121,8 +122,8 @@ const TeamShotsTab: React.FC<{
                     <span className="flex items-center gap-2 min-w-0">
                       <PlayerAvatar player={photos.get(s.id)} name={s.name} size="xs" />
                       <span className="min-w-0">
-                        <span className="block text-ink text-[13px] truncate">{s.name}</span>
-                        {side === 'against' && <span className="block text-2xs text-ink-3 truncate">{teamOf.get(s.id)}</span>}
+                        <span className="block text-ink text-[13px] break-words">{s.name}</span>
+                        {side === 'against' && <span className="block text-xs text-ink-3 break-words">{teamOf.get(s.id)}</span>}
                       </span>
                     </span>
                   </td>
