@@ -31,7 +31,7 @@ PitchAPI. Vue d'ensemble : [README](README.md). État des chantiers et décision
 - **Langue.** Interface, commits, PR et docs de travail en français ; nombres au format `fr-FR`.
   Docs de travail = `docs/roadmap.md`, `docs/betting-lab.md`, `CLAUDE.md`, les skills de `.claude/`. Le README et
   les docs de méthodologie (`docs/methodology.md`, `tactical-roles.md`, `recruitment-model.md`, `forecast-research.md`,
-  `ai-reports.md`, `deployment.md`, `data-*.md`, `design-system.md`, `laboratory.md`, `player-value-index.md`, les docs de `brand/`) restent en anglais. On ne traduit
+  `ai-reports.md`, `deployment.md`, `data-*.md`, `design-system.md`, `laboratory.md`, `player-value-index.md`, les docs de `brand/`, `docs/phase-5d/` et `docs/launch/`) restent en anglais. On ne traduit
   pas un document existant d'une langue vers l'autre.
 
 ## Méthode de travail (une page ou un module)
@@ -58,13 +58,14 @@ explicitement demandée. Liste à jour : [`.claude/skills/frontend-quality/SKILL
 | `server/` | Serveur privé (session, `/data`, `/cdn`, `/api/*`), fonctions IA (Claude en tête, Gemini en secours) ; `server/db/` accès à la base SaaS, `config.ts`, `readiness.ts`, `monitoring.ts` |
 | `db/migrations/` | Migrations SQL de la base SaaS (Supabase, schéma `tessera`), non destructives ; [docs/database.md](docs/database.md) |
 | `server/account/` | Comptes clients Supabase Auth (cookies HttpOnly, vérification des jetons, propriétaire, outil d'administration), derrière `TESSERA_AUTH_MODE` ; [docs/authentication.md](docs/authentication.md) |
-| `server/site/` | Pages publiques rendues par le serveur : en-tête par route, données structurées, `robots.txt`, `sitemap.xml`, indexation fermée sauf `TESSERA_SITE_INDEXING=on`, contact seulement avec `TESSERA_CONTACT_EMAIL` ; contrôle navigateur `npm run check:site` (axe, Lighthouse CI en CI) ; [docs/phase-5d/](docs/phase-5d/final-report.md) |
+| `server/site/` | Pages publiques rendues par le serveur : en-tête par route, données structurées, `robots.txt`, `sitemap.xml`, indexation fermée sauf `TESSERA_SITE_INDEXING=on`, contact seulement avec `TESSERA_CONTACT_EMAIL`, mesure d'audience désactivée sauf `TESSERA_ANALYTICS` (`analyticsConfig.ts`) ; contrôle navigateur `npm run check:site` (axe, aucune requête hors origine, Lighthouse CI en CI) ; [docs/phase-5d/](docs/phase-5d/final-report.md) |
+| `server/launch/` | Portes de lancement commercial (phase 5E) : validation du registre `docs/launch/launch-gates.json`, identité légale publiable, verdict `npm run check:launch` ; aucun PASS juridique, fiscal, de prix, de marque, de droits ou Stripe live sans approbation écrite ; [docs/launch/](docs/launch/PHASE_5E_LAUNCH_GATES.md) |
 | `server/entitlements/` | Offres et droits (catalogue `plans.ts`, fichiers `/data` selon l'offre, quotas IA en base), derrière `TESSERA_ENTITLEMENTS` ; le propriétaire n'est pas une offre ; [docs/entitlements.md](docs/entitlements.md) |
 | `server/billing/` | Facturation Stripe en mode essai seulement (souscription, portail, webhooks vérifiés, état relu chez Stripe, règle des statuts `policy.ts`), derrière `TESSERA_BILLING` (désactivée par défaut) ; seul `stripeGateway.ts` importe le SDK ; [docs/billing.md](docs/billing.md) |
 | `scripts/` | Pipeline Python : `prepare_data.py`, `models.py`, `lab.py`, `backtest/` (prévisions), `betting/` (Labo paris), `tpvi.py` + `plus_minus.py` + `prepare_tpvi.py` (indice de valeur sportive, réservé au propriétaire, sans donnée Transfermarkt ni WhoScored ; [docs/player-value-index.md](docs/player-value-index.md)), `tpvi_hybrid.py` + `prepare_tpvi_hybrid.py` (étude de l'hybride indice + note du fournisseur : rapport de recherche seulement, l'indice v1.0 n'y est jamais modifié), `tests/` (unittest) |
-| `docs/` | Méthodologie, modèles, déploiement, Labo paris |
+| `docs/` | Méthodologie, modèles, déploiement, Labo paris ; `docs/launch/` : préparation au lancement (audit, sécurité ASVS, observabilité, registre des traitements, droits des personnes, provenance des données, Stripe live) |
 | `brand/` | Identité Tessera : jetons DTCG canoniques (`tokens/tessera.tokens.json`, seule source des couleurs et de la typographie de l'application depuis la phase 5C.1), `DESIGN.md`, logos, livre de marque, modèles ; fichiers dérivés générés par `npm run brand:build` (CSS, Tailwind, `theme/tokens.generated.ts`, `theme/boot.js`, `components/brand/logo.generated.ts`), jamais modifiés à la main ; [brand/README.md](brand/README.md) |
-| `.github/workflows/` | Données (lundi et vendredi), cotes de recherche, cycle quotidien du Labo paris, `ci.yml` (audit npm de production, types, Vitest, build, unittest et pages publiques dans Chromium avec axe et Lighthouse CI à chaque PR) ; `.github/dependabot.yml` : mises à jour npm et Actions groupées |
+| `.github/workflows/` | Données (lundi et vendredi), cotes de recherche, cycle quotidien du Labo paris, `ci.yml` (audit npm de production, types, Vitest, build, unittest, pages publiques dans Chromium avec axe et Lighthouse CI, et chaîne d'approvisionnement : secrets sur tout l'historique, revue des dépendances, SBOM, à chaque PR) ; `.github/dependabot.yml` : mises à jour npm et Actions groupées |
 
 ## Commandes
 
@@ -80,6 +81,9 @@ npm run brand:build        # identité Tessera : régénère brand/ et les modul
 npm run build              # client + serveur SSR ; supprimer dist/ et dist-server/ ensuite
 npm run verify:entitlements -- https://<instance> --expect <off|free|pro|owner>   # contrôle d'une instance avec un compte (identifiants sur l'entrée standard)
 npm run check:site -- http://localhost:10000   # pages publiques dans Chromium : axe WCAG 2.2 AA, clavier, thèmes, 320 → 1 600 px, métadonnées (après build ; node scripts/serve_public_build.mjs sert le build avec des identifiants jetables)
+npm run check:launch       # verdict des portes de lancement (code 1 tant que le GO et l'identité légale manquent ; node dist-server/launch.js sur l'instance)
+npm run check:secrets      # secrets probables dans les fichiers suivis (-- --history : tout l'historique) ; valeurs jamais affichées
+node scripts/supabase_auth_check.mjs   # Supabase Auth comparé au dépôt, lecture seule (essai à blanc sans SUPABASE_ACCESS_TOKEN)
 npm run db:migrate         # migrations sur DATABASE_URL (base locale ou de test, jamais la production à la main)
 node dist-server/admin.js show <e-mail|uuid>   # comptes : activate / suspend / grant-owner <uuid> --by <nom> ; offres : plan <uuid> <free|pro> --by <nom>, plan-clear <uuid> ; facturation : billing / billing-sync / billing-unlink <uuid>, billing-reconcile <stale|all>, billing-check stripe (heroku run en production)
 ```

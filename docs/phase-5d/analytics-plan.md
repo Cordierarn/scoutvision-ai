@@ -1,7 +1,7 @@
 # Phase 5D — analytics plan
 
-Written before the adapter. Status: **prototype behind a gate**. The adapter exists, the events are defined and
-tested, and **no provider is connected**: nothing leaves the browser.
+Written before the adapter, updated in phase 5E. Status: **off by default**. The adapter supports Plausible and
+Umami, the events are defined and tested, and **no provider is enabled in production**: nothing leaves the browser.
 
 ## Purpose
 
@@ -31,27 +31,41 @@ customers use the application is measured.
 
 ## Architecture
 
-`components/site/analytics.ts` exposes `createAnalytics(provider)`. `site.ts` creates it with `noopProvider` and
-reads `data-track` attributes written by the server-rendered pages. Mapping from `data-track` to events:
-`TRACKED_LINKS`.
+`components/site/analytics.ts` exposes `createAnalytics(provider)`. `site.ts` reads `data-track` attributes written by
+the server-rendered pages; mapping from `data-track` to events: `TRACKED_LINKS`.
+
+Since phase 5E the provider is chosen by the server, never by the page:
+
+- `server/site/analyticsConfig.ts` reads `TESSERA_ANALYTICS` (`off` by default; `plausible` or `umami`),
+  `TESSERA_ANALYTICS_SITE` (site id or domain) and `TESSERA_ANALYTICS_ENDPOINT` (origin of the collector; default
+  `https://plausible.io` for Plausible, required for Umami). Any invalid value keeps measurement off.
+- Only when enabled, the server adds a `tessera-analytics` meta tag to public pages and adds the collector origin to
+  `connect-src`. Disabled, the pages and the CSP are byte-for-byte those of 5D.
+- `analyticsFromDocument` builds the provider from that tag: Plausible `POST /api/event` or Umami `POST /api/send`,
+  with `credentials: 'omit'`, `referrerPolicy: 'no-referrer'`, the path only (no query string, no referrer, no
+  identifier), and nothing sent when the browser signals Global Privacy Control or Do Not Track. No third-party
+  script is loaded.
+- Tests: `components/site/analytics.test.ts`, `server/site/analyticsConfig.test.ts`; `npm run check:site` fails if any
+  public page makes a request outside its origin or carries the meta tag in the default configuration.
 
 ## Provider decision (owner gate)
 
-| Option | Fit | Decision |
+| Option | Fit | Decision (5E) |
 |---|---|---|
-| Umami, self-hosted (MIT) | Cookieless, no personal data by default, small script | **Preferred**, but self-hosting needs an owner decision, a host, a database and maintenance. Not deployed in 5D. |
-| Plausible Cloud | Cookieless, EU-hosted | Possible, paid. Plausible's server code is AGPL-3.0: it is never copied into Tessera. |
+| Plausible Cloud, EU | Cookieless, EU-hosted and EU-owned, no device storage, nothing to operate | **Target**. Paid. Plausible's server code is AGPL-3.0: it is never copied into Tessera; only its HTTP event API is called. |
+| Umami, self-hosted (MIT) | Cookieless, no personal data by default | **Fallback** if a self-hosted collector is preferred (host, database, maintenance). |
 | Google Analytics, advertising pixels | Cookies, cross-site profiles | Rejected. |
+| Consent management platform | — | None today (no consent-requiring tracker). If one is ever needed, c15t (Apache-2.0) is the documented option; nothing is installed. |
 
-Connecting a provider requires, in one PR:
+Activation in production stays an owner gate (OPS-ANALYTICS-PROD, after LEGAL-COOKIES and LEGAL-PRIVACY):
 
-1. an owner decision recorded in `docs/roadmap.md`;
-2. a provider object implementing `AnalyticsProvider.send` (no third-party script tag if the provider allows a
-   first-party endpoint);
-3. the CSP updated (`connect-src`, and `script-src` only if a script is loaded) and its test;
-4. the privacy notice updated (`/privacy` draft);
-5. if the provider sets a cookie or reads device storage: a consent step **before** any send, with accept, refuse and
-   withdraw equally easy, and no send while consent is unknown.
+1. owner decision recorded in `docs/roadmap.md`;
+2. privacy notice and record of processing updated (`docs/launch/privacy-register.md`, activity 13);
+3. consent assessment written (CNIL audience-measurement exemption criteria);
+4. then, and only then, set `TESSERA_ANALYTICS` and its two companions in the Config Vars.
+
+A provider that sets a cookie or reads device storage needs a consent step **before** any send, with accept, refuse
+and withdraw equally easy, and no send while consent is unknown.
 
 ## Consent
 
