@@ -1,6 +1,6 @@
 # Intégration continue : types, tests et build à chaque PR vers main et à chaque push sur main.
 #
-# Deux jobs en parallèle, sans aucun secret, sans accès au dépôt de données (PitchApi-big-5),
+# Trois jobs en parallèle, sans aucun secret, sans accès au dépôt de données (PitchApi-big-5),
 # sans data:pull et sans déploiement : rien de privé n'entre dans ce workflow, rien ne peut en sortir.
 # La base SaaS est un Postgres jetable (conteneur de service, détruit en fin de job) : jamais la production.
 # Les tests Vitest et unittest tournent sur des données fictives ; les quelques tests Vitest qui lisent
@@ -74,6 +74,57 @@ jobs:
           node dist-server/migrate.js
           node dist-server/migrate.js | tee migrate.log
           grep -q "0 appliquée(s)" migrate.log
+
+  # Pages publiques (phase 5D) : build de production servi en local avec des identifiants jetables générés en
+  # mémoire, sans données ni base ; indexation ouverte pour que l'audit SEO porte sur la configuration publiée.
+  # Seuils documentés dans docs/phase-5d/final-report.md ; rapports gardés comme artefact (aucun envoi externe).
+  site:
+    name: site (axe, Lighthouse)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Dépendances
+        run: npm ci
+
+      - name: Navigateur de Playwright (Chromium)
+        run: npx playwright install --with-deps chromium
+
+      - name: Build (client et serveur SSR)
+        run: npm run build
+
+      - name: Serveur de production local (identifiants jetables, sans données)
+        env:
+          TESSERA_SITE_INDEXING: "on"
+          PORT: "10000"
+        run: |
+          node scripts/serve_public_build.mjs > site-server.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:10000/healthz > /dev/null && exit 0; sleep 1; done
+          cat site-server.log; exit 1
+
+      - name: Accessibilité (axe, WCAG 2.2 AA), clavier, thèmes, mise en page, métadonnées
+        run: npm run check:site -- http://localhost:10000 --json site-quality.json
+
+      - name: Lighthouse CI (3 passages par page, médiane)
+        run: npx --yes @lhci/cli@0.16.1 autorun --config=lighthouserc.json
+
+      - name: Rapports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-quality
+          path: |
+            site-quality.json
+            .lighthouseci/
+            site-server.log
+          retention-days: 14
+          if-no-files-found: ignore
 
   python:
     name: python (unittest)
