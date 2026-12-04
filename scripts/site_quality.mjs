@@ -25,7 +25,7 @@ const VIEWPORTS = { desktop: { width: 1440, height: 900 }, mobile: { width: 390,
 const THEMES = ['dark', 'light'];
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
-const results = { base: '<instance>', axe: [], layout: [], metadata: [], keyboard: [], motion: [], theme: [], files: [], cls: [], clsValues: [], console: [] };
+const results = { base: '<instance>', axe: [], layout: [], metadata: [], keyboard: [], motion: [], theme: [], files: [], cls: [], clsValues: [], console: [], privacy: [] };
 let failed = 0;
 const check = (group, name, pass, detail = '') => {
   results[group].push({ name, pass, ...(detail ? { detail } : {}) });
@@ -46,16 +46,19 @@ async function open(path, { viewport = VIEWPORTS.desktop, theme = 'dark', reduce
   const errors = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push(String(e)));
+  // Requêtes hors de l'origine (mesure d'audience, police, script tiers) : aucune attendue par défaut
+  const external = [];
+  page.on('request', r => { const u = r.url(); if (!u.startsWith('data:') && !u.startsWith('blob:') && new URL(u).origin !== new URL(base).origin) external.push(u); });
   const res = await page.goto(base + path, { waitUntil: 'networkidle' });
   await page.evaluate(() => document.fonts.ready);
-  return { ctx, page, res, errors };
+  return { ctx, page, res, errors, external };
 }
 
 // ----- Accessibilité, métadonnées, mise en page, erreurs : chaque route, deux formats, deux thèmes -----
 for (const path of ROUTES) {
   for (const [device, viewport] of Object.entries(VIEWPORTS)) {
     for (const theme of THEMES) {
-      const { ctx, page, res, errors } = await open(path, { viewport, theme });
+      const { ctx, page, res, errors, external } = await open(path, { viewport, theme });
       const id = `${path} ${device} ${theme}`;
       check('layout', `${id} répond 200`, res?.status() === 200, String(res?.status()));
       const applied = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
@@ -73,6 +76,14 @@ for (const path of ROUTES) {
       results.clsValues.push({ route: path, device, theme, cls: Number(cls.toFixed(4)) });
       check('cls', `${id} CLS de laboratoire < 0,1`, cls < 0.1, cls.toFixed(4));
       check('console', `${id} aucune erreur de console (politique de sécurité comprise)`, errors.length === 0, errors.slice(0, 3).join(' | '));
+      // Mesure d'audience désactivée par défaut : même après les clics mesurés (liens data-track), rien ne sort
+      await page.evaluate(() => {
+        document.addEventListener('click', e => e.preventDefault(), true);
+        document.querySelectorAll('[data-track]').forEach(a => a.click());
+      });
+      await page.waitForTimeout(100);
+      const analyticsMeta = await page.evaluate(() => !!document.querySelector('meta[name="tessera-analytics"]'));
+      check('privacy', `${id} aucune requête hors de l'origine, aucune balise de mesure`, external.length === 0 && !analyticsMeta, external.slice(0, 3).join(' | '));
       if (device === 'desktop' && theme === 'dark') {
         const meta = await page.evaluate(() => ({
           title: document.title,
@@ -109,7 +120,8 @@ for (const path of ROUTES) {
 }
 
 // ----- Mise en page de 320 à 1 600 px -----
-for (const width of [320, 768, 1024, 1600]) {
+// 640 px : 1 280 px zoomés à 200 % ; 320 px : zoom à 400 % (WCAG 1.4.10, refusion)
+for (const width of [320, 640, 768, 1024, 1600]) {
   for (const path of ['/', '/pricing']) {
     const { ctx, page } = await open(path, { viewport: { width, height: 900 } });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
