@@ -17,6 +17,8 @@ import type { CustomerFeatureId } from '../entitlements/plans';
 import type { SiteContext } from '../../components/site/context';
 import { siteRouteFor, type SiteRoute } from '../../components/site/routes';
 import { headTags, normalizeOrigin, robotsDirective, robotsTxt, routeIndexable, sitemapXml } from './seo';
+import type { AnalyticsSettings } from '../../components/site/analytics';
+import { analyticsMetaTag, cspWithAnalytics } from './analyticsConfig';
 
 export interface SiteConfig {
   /** Indexation ouverte (TESSERA_SITE_INDEXING=on) ; fermée par défaut */
@@ -29,6 +31,8 @@ export interface SiteConfig {
   withheld: readonly CustomerFeatureId[];
   /** Origine publique configurée ; null : hôte de la requête */
   publicOrigin: string | null;
+  /** Mesure d'audience activée explicitement (TESSERA_ANALYTICS) ; absente ou null : aucune balise, aucun envoi */
+  analytics?: AnalyticsSettings | null;
 }
 
 export interface SiteDeps {
@@ -53,6 +57,13 @@ export interface SiteService {
 const HEAD_BLOCK = /<!--site-head-->[\s\S]*?<!--\/site-head-->/;
 const BODY_MARK = '<!--site-body-->';
 const EMAIL = /^[^\s@<>"']{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
+
+/**
+ * Indexation des pages publiques : ouverte seulement par la valeur exacte `on` de TESSERA_SITE_INDEXING. Toute autre
+ * valeur (absente, `true`, `1`, `ON`…) la laisse fermée : retirer `noindex` est une décision de lancement explicite,
+ * jamais l'effet d'une faute de frappe ou d'un défaut. Les pages en projet (`draft`) restent fermées dans tous les cas.
+ */
+export const siteIndexingFrom = (env: Record<string, string | undefined>): boolean => env.TESSERA_SITE_INDEXING === 'on';
 
 /** Adresse de contact publiable, ou null (valeur absente ou mal formée) */
 export const contactEmailFrom = (value: string | undefined): string | null => {
@@ -104,12 +115,14 @@ export function createSiteService(config: SiteConfig, deps: SiteDeps): SiteServi
       const key = `${origin ?? ''}|${route.path}`;
       let out = deps.cache ? cache.get(key) : undefined;
       if (!out) {
-        const head = headTags({ route, origin, indexable: config.indexable });
+        const head = [headTags({ route, origin, indexable: config.indexable }), analyticsMetaTag(config.analytics ?? null)].filter(Boolean).join('\n    ');
         out = pack(composePage(await deps.template(), head, await deps.render(route, ctx)));
         // Hôtes en nombre borné (domaine et adresse de l'hébergeur) : la mémoire ne peut pas grossir sans fin
         if (deps.cache) { if (cache.size >= 32) cache.clear(); cache.set(key, out); }
       }
       robotsHeader(res, route);
+      const csp = res.getHeader('Content-Security-Policy');
+      if (config.analytics && typeof csp === 'string') res.setHeader('Content-Security-Policy', cspWithAnalytics(csp, config.analytics));
       send(req, res, 'text/html; charset=utf-8', out, 'no-cache');
     },
 
