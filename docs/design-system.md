@@ -377,6 +377,55 @@ Read for patterns only; nothing was copied and no dependency was added.
 | [ML-KULeuven/socceraction](https://github.com/ML-KULeuven/socceraction) (MIT) | Confirms the reading by action families (passing, carrying, shooting, defending, keeper) used by the tessellation rows | Models (VAEP, xT) and datasets: not imported |
 | trendshift.io | Not reachable from the build environment (proxy refusal); nothing taken | |
 
+## Analysis pages (phase 5C.4)
+
+Player comparison (`components/PlayerComparison.tsx`), Similar players (`components/SimilarityFinder.tsx`) and the
+Gem hunter (`components/Prospects.tsx`) were redesigned for presentation only. Values compared before and after on
+the production build with real data (comparison of four players of different positions, value and percentile
+tables; similar players for nine references: striker, centre-back, goalkeeper, defensive and attacking
+midfielders, winger, full-back, central midfielder, a low-coverage line, plus a 2024/25 reference; Gem hunter for
+eight roles plus one in 2024/25): identical tables, differences, similarity lists with their coverage, rankings,
+role indices and funnels.
+
+| Shared part | Content |
+|---|---|
+| `components/analysis/AnalysisParts.tsx` | `PlayerIdentity` (photo or initials, name never truncated, club, competition, nationality, then position, age or "Âge inconnu", season, cup, season in progress), `Fact`, `ContextNote`, `MarketLockNote`, `marketVisible()` |
+| `components/analysis/scroll.ts` | `scrollIntoContent`: scrolls the nearest scrolling container by an explicit offset (instant with reduced motion), then focuses without scrolling. `scrollIntoView` also scrolled the shell and pushed the header off-screen (found on the profile in 5C.3B, again on Similar players) |
+| `.sv-analysis` (`styles/index.css`) | Same rule as `.sv-profile`: nothing below 12 px, shared labels and tags included. Recharts ticks and media fallbacks (flag and competition codes) keep their size |
+
+- **Comparison**: one card per player (identity, minutes, main role with its index bar, actions "Voir la fiche",
+  "Remplacer", remove). "Remplacer" opens an inline search in the card: the slot, its series colour and the other
+  players stay in place (`replaceEntry` in `utils/comparison.ts`); Escape cancels and returns focus. Below 768 px
+  the metric table becomes a metric-by-metric list (same values, same best-value rule, remove button visible);
+  from 768 px the table is unchanged and its remove button is always visible. The radar has a text alternative.
+  A comparison prepared from another page shows "Retour à …" (the origin page keeps its memory).
+- **Similar players**: reference card with a "Changer" action; results as cards below 1440 px, where the table next to the reference card did not fit (rank, identity, score,
+  coverage, compare, profile) and the unchanged table above, with an index bar beside the score. The candidate
+  detail states what the score measures and does not (profile proximity, not level, value or fit), shows its rank,
+  and "Retour à la liste" returns focus to the row. Choosing a candidate no longer scrolls the shell.
+- **Gem hunter**: page title in the same serif style as the other pages; "Ce que l'indice mesure, et ce qu'il ne
+  mesure pas" (native `details`); active constraints as a labelled group; cards below 768 px with the threshold
+  metrics, the compact index breakdown, watchlist and a compare checkbox; selection of up to four players for the
+  comparison ("Comparer (n)" bar). Row icons are always visible (no hover-only actions).
+- **Market fields**: value, contract and estimate (Transfermarkt) are drawn only with `market.values`. Without it
+  the comparison and reference cards show no value and no "N/D", the Gem hunter hides its value and contract
+  columns and its value, contract and estimate filters, and says why (`lockedMessage`). The server already nulls
+  these fields for such accounts, so their ranking is unchanged; the Gem hunter also applies no market constraint
+  without the entitlement, so a hidden filter can never sort. The previous message,
+  "unavailable for this season", was wrong for these accounts.
+- **Not changed**: percentiles, role weights, the role index, the similarity score and its ranking, Gem hunter
+  thresholds and ranking, the AI panels, exports and their plan notes.
+
+### Open-source patterns (phase 5C.4)
+
+| Reference | Used | Rejected |
+|---|---|---|
+| TanStack Table | Column visibility driven by state (value and contract columns follow the entitlement); row selection with a cap (compare checkboxes) | The library itself: the existing tables are small and already accessible; no dependency added |
+| Recharts | The existing radar, with a text alternative; dot plot kept | New chart types, animation |
+| Radix UI | Patterns only: labelled groups, `aria-pressed`, disclosure (`details`), focus returned to the trigger on Escape | The packages (a second component system) |
+| socceraction | Vocabulary for "what a score is not" | Import, VAEP or xT computation in the browser |
+| TailAdmin, Trendshift | Card-on-mobile, table-on-desktop split for dense lists | Dashboard chrome, a second design system |
+
 ## Shared primitives
 
 - **`Button`** (`components/ui/Button.tsx`): variants `primary`, `secondary`, `ghost`, `danger`; sizes `md` (32 px)

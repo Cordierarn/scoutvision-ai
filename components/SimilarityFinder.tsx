@@ -8,7 +8,7 @@
  */
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GitCompare, ArrowLeftRight, Info, RotateCcw, Scale, Radar as RadarIcon, Award, Layers, MapPin } from 'lucide-react';
+import { GitCompare, ArrowLeftRight, Info, RotateCcw, Scale, Radar as RadarIcon, Award, Layers, MapPin, ArrowUp, Search } from 'lucide-react';
 import { ResponsiveContainer, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Tooltip } from 'recharts';
 import { PlayerData, TeamStats, getPlayerSeason, getPlayerSeasonTag } from '../types';
 import { dataLoader } from '../services/dataLoader';
@@ -25,7 +25,9 @@ import {
   findSimilar, rolePairs, defaultMinMinutes,
 } from '../utils/similarity';
 import { isRowActivation } from '../utils/rowKeys';
-import { PlayerAvatar, TeamLogo, CompetitionBadge, TeamLine } from './Media';
+import { PlayerAvatar, TeamLine } from './Media';
+import { ContextNote, Fact, PlayerIdentity, marketVisible } from './analysis/AnalysisParts';
+import { scrollIntoContent } from './analysis/scroll';
 import { PlayerSearch } from './PlayerSearch';
 import { prepareComparison } from './PlayerComparison';
 import { PageHeader, Panel, EmptyState, PolarTick, LegendItem, IndexBar, InfoTip } from './ui';
@@ -50,6 +52,9 @@ const memory = {
   scrollTop: 0,
 };
 
+/** Mémoire de la page (tests) : la référence se choisit normalement par la recherche */
+export const similarityMemory = (): typeof memory => memory;
+
 const INTEGER = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 const ONE_DECIMAL = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const CANDIDATE = SERIES[1];
@@ -61,51 +66,30 @@ const fmtNumber = (v: number | null, digits = 1) => (v === null ? '–' : digits
 // RÉFÉRENCE
 // ============================================
 
-const ReferenceCard: React.FC<{ player: PlayerData; onOpen: () => void }> = ({ player: p, onOpen }) => {
+const ReferenceCard: React.FC<{ player: PlayerData; onOpen: () => void; onChange: () => void }> = ({ player: p, onOpen, onChange }) => {
   const roles = useMemo(() => rankPresets(p, undefined, 2), [p]);
   const minutes = minutesOf(p);
   const market = metricValue(p, 'Market value');
-  const age = metricValue(p, 'Age');
-  const matches = metricValue(p, 'Matches played');
-  const inProgress = seasonInProgress(p);
+  const showMarket = marketVisible();
   return (
-    <Panel title="Référence">
-      <div className="flex items-start gap-3">
-        <PlayerAvatar player={p} size="lg" />
-        <div className="min-w-0 flex-1">
-          <div className="text-[15px] font-semibold text-ink leading-tight">{p.Player || 'Inconnu'}</div>
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-1 text-2xs text-ink-3">
-            <span className="inline-flex items-center gap-1"><TeamLogo src={p['Team logo'] as string | undefined} name={p.Team} size="xs" />{p.Team}</span>
-            <span aria-hidden>·</span>
-            <CompetitionBadge competition={p.Competition} />
-          </div>
-        </div>
+    <Panel title="Référence" right={<button onClick={onChange} className="sv-btn sv-btn-ghost sv-btn-sm" aria-label="Changer de joueur de référence"><Search className="w-3.5 h-3.5" aria-hidden /> Changer</button>}>
+      <PlayerIdentity player={p} size="lg" />
+      <div className={`mt-3 grid ${showMarket ? 'grid-cols-2' : 'grid-cols-1'} gap-px bg-line rounded-md overflow-hidden border border-line`}>
+        <Fact label="Minutes" value={minutes !== null ? INTEGER.format(minutes) : '–'} />
+        {showMarket && <Fact label="Valeur" value={market !== null ? formatEuro(market) : 'N/D'} />}
       </div>
-      <div className="flex flex-wrap items-center gap-1 mt-2.5">
-        <span className="sv-tag" title={positionName(p.Position)}>{positionLabel(p.Position)}</span>
-        <span className="sv-tag !font-normal">{age !== null ? `${age} ans` : 'Âge inconnu'}</span>
-        <span className="sv-tag !font-normal" title="Saison">{getPlayerSeasonTag(p)}</span>
-        {isCup(p) && <span className="sv-tag !font-normal">Coupe</span>}
-        {inProgress && (
-          <span className="sv-tag !font-normal text-ink-2" title="Échantillon limité : la saison n'est pas terminée.">
-            <span className="w-1.5 h-1.5 rounded-full bg-ink-3" aria-hidden />Saison en cours{matches !== null ? ` · ${matches} match${matches > 1 ? 's' : ''}` : ''}
-          </span>
-        )}
-      </div>
-      <div className="mt-2.5 pt-2 border-t border-line grid grid-cols-[1fr_1fr_auto] items-end gap-x-3 text-2xs">
-        <div><div className="sv-label">Minutes</div><div className="text-sm font-semibold text-ink num">{minutes !== null ? INTEGER.format(minutes) : '–'}</div></div>
-        <div><div className="sv-label">Valeur</div><div className="text-sm font-semibold text-ink num">{market !== null ? formatEuro(market) : 'N/D'}</div></div>
-        <button onClick={onOpen} className="sv-btn sv-btn-secondary sv-btn-sm" aria-label={`Voir la fiche de ${p.Player}`}>Voir la fiche</button>
-      </div>
-      <div className="mt-2 text-2xs">
+      <div className="mt-3">
         <div className="sv-label">Rôle principal</div>
         {roles[0] ? (
           <>
-            <div className="flex items-center justify-between gap-2 mt-0.5 text-xs"><span className="text-ink">{roles[0].name}</span><span className="num font-semibold text-ink">{roles[0].index}</span></div>
+            <div className="flex items-baseline justify-between gap-2 mt-1 text-xs"><span className="text-ink break-words">{roles[0].name}</span><span className="num font-semibold text-ink text-sm">{roles[0].index}</span></div>
             <IndexBar value={roles[0].index} className="mt-1" />
-            {roles[1] && <div className="flex items-center justify-between gap-2 mt-1 text-2xs text-ink-3"><span>Puis {roles[1].name}</span><span className="num">{roles[1].index}</span></div>}
+            {roles[1] && <div className="flex items-baseline justify-between gap-2 mt-1.5 text-xs text-ink-3"><span className="break-words">Puis {roles[1].name}</span><span className="num">{roles[1].index}</span></div>}
           </>
-        ) : <div className="text-xs text-ink-3 mt-0.5">{p.Position ? 'Aucun rôle évaluable' : 'Poste inconnu'}</div>}
+        ) : <div className="text-xs text-ink-3 mt-1">{p.Position ? 'Aucun rôle évaluable' : 'Poste inconnu'}</div>}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button onClick={onOpen} className="sv-btn sv-btn-secondary sv-btn-sm" aria-label={`Voir la fiche de ${p.Player}`}>Voir la fiche</button>
       </div>
     </Panel>
   );
@@ -181,7 +165,7 @@ const ContextRow: React.FC<{ label: string; a: React.ReactNode; b: React.ReactNo
   </tr>
 );
 
-const CandidateDetail: React.FC<{ reference: PlayerData; result: SimilarityResult; onOpen: () => void; onCompare?: () => void }> = ({ reference, result, onOpen, onCompare }) => {
+const CandidateDetail: React.FC<{ reference: PlayerData; result: SimilarityResult; rank: number; onOpen: () => void; onCompare?: () => void; onBack: () => void }> = ({ reference, result, rank, onOpen, onCompare, onBack }) => {
   const c = result.player;
   const names: [string, string] = useMemo(() => {
     const ln = (p: PlayerData) => String(p.Player || 'Inconnu').split(' ').pop() as string;
@@ -207,22 +191,28 @@ const CandidateDetail: React.FC<{ reference: PlayerData; result: SimilarityResul
     </ol>
   );
   return (
-    <div className="space-y-4" aria-label={`Détail de ${c.Player}`}>
+    <div className="space-y-4">
       <Panel title={<>Similarité globale <InfoTip align="end" text={`100 − écart moyen de percentile sur les métriques comparables du poste (${MIN_COVERAGE}/${result.total} au minimum).\nLes percentiles restent relatifs au poste, au niveau de compétition et à la saison.`} /></>} icon={Scale}
-        right={<div className="flex items-center gap-2">{onCompare && <button onClick={onCompare} className="sv-btn sv-btn-secondary sv-btn-sm"><ArrowLeftRight className="w-3.5 h-3.5" /> Comparer</button>}<button onClick={onOpen} className="sv-btn sv-btn-secondary sv-btn-sm" aria-label={`Voir la fiche de ${c.Player}`}>Voir la fiche</button></div>}>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <PlayerAvatar player={c} size="md" />
-            <div className="min-w-0">
-              <div className="text-[13px] font-medium text-ink">{c.Player}</div>
-              <div className="text-2xs text-ink-3"><TeamLine player={c} /></div>
+        subtitle={`Candidat n° ${rank} de la liste`}
+        right={<button onClick={onBack} className="sv-btn sv-btn-ghost sv-btn-sm"><ArrowUp className="w-3.5 h-3.5" aria-hidden /> Retour à la liste</button>}>
+        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-3 items-start">
+          <PlayerIdentity player={c} as="h3" size="lg" />
+          <div className="md:text-right md:min-w-[12rem]">
+            <div className="flex items-baseline gap-2 md:justify-end">
+              <span className="text-3xl font-semibold text-ink num leading-none">{fmtNumber(result.score)}</span>
+              <span className="text-xs text-ink-3">/ 100</span>
             </div>
-          </div>
-          <div className="flex items-baseline gap-2 ml-auto">
-            <span className="text-2xl font-semibold text-ink num leading-none">{fmtNumber(result.score)}</span>
-            <span className="text-xs text-ink-3">/ 100 · {result.covered} / {result.total} métriques comparables</span>
+            <IndexBar value={result.score} className="mt-2" />
+            <div className="text-xs text-ink-3 mt-1.5 num">{result.covered} / {result.total} métriques comparables</div>
           </div>
         </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {onCompare && <button onClick={onCompare} className="sv-btn sv-btn-primary sv-btn-sm" aria-label={`Comparer ${reference.Player} et ${c.Player}`}><ArrowLeftRight className="w-3.5 h-3.5" aria-hidden /> Comparer</button>}
+          <button onClick={onOpen} className="sv-btn sv-btn-secondary sv-btn-sm" aria-label={`Voir la fiche de ${c.Player}`}>Voir la fiche</button>
+        </div>
+        <ContextNote className="mt-3 pt-3 border-t border-line" label="Ce que mesure le score">
+          <p>Le score mesure la proximité des profils statistiques (percentiles du pipeline sur les métriques du poste). Il ne mesure ni le niveau, ni la valeur, ni l'adaptation à un club : un candidat très proche peut jouer dans un contexte très différent (voir « Contexte »).</p>
+        </ContextNote>
         {(reference.Position !== c.Position || reference['League tier'] !== c['League tier'] || getPlayerSeason(reference) !== getPlayerSeason(c)) && (
           <p className="text-2xs text-ink-3 mt-3 leading-relaxed flex gap-1.5"><Info className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden />
             Les percentiles sont relatifs au groupe de référence de chaque joueur (poste × niveau × saison) : {[reference.Position !== c.Position && 'postes', reference['League tier'] !== c['League tier'] && 'niveaux', getPlayerSeason(reference) !== getPlayerSeason(c) && 'saisons'].filter(Boolean).join(', ')} différents ici.</p>
@@ -306,6 +296,7 @@ const SimilarityFinder: React.FC<SimilarityFinderProps> = ({ data, teamStats = [
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const chipsRef = useRef<HTMLDivElement>(null);
   const filtersHeadingRef = useRef<HTMLInputElement>(null);
   const pendingFocus = useRef<(() => void) | null>(null);
@@ -349,11 +340,20 @@ const SimilarityFinder: React.FC<SimilarityFinderProps> = ({ data, teamStats = [
   const isDefault = JSON.stringify(filters) === JSON.stringify(defaults);
 
   const pickReference = (p: PlayerData) => { setEntry(comparisonEntry(p)); setCandidateId(null); setNotice(''); };
-  const selectCandidate = (r: SimilarityResult) => { setCandidateId(r.id); requestAnimationFrame(() => detailRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })); };
-  const compare = (r: SimilarityResult) => { if (!reference || !onNavigate) return; prepareComparison([reference, r.player]); onNavigate('COMPARISON'); };
+  // Détail du candidat : défilement de la zone de contenu seulement (scrollIntoView sortait l'en-tête de l'écran), focus sur le détail
+  const selectCandidate = (r: SimilarityResult) => {
+    setCandidateId(r.id);
+    requestAnimationFrame(() => scrollIntoContent(detailRef.current, { focus: detailRef.current }));
+  };
+  // Retour à la liste : ligne (ou carte) du candidat affichée, focus rendu dessus
+  const backToList = () => {
+    const target = [...(listRef.current?.querySelectorAll<HTMLElement>(`[data-candidate="${CSS.escape(candidateId ?? '')}"]`) ?? [])].find(el => el.offsetParent !== null) ?? null;
+    scrollIntoContent(target ?? listRef.current, { gap: 96, focus: target });
+  };
+  const compare = (r: SimilarityResult) => { if (!reference || !onNavigate) return; prepareComparison([reference, r.player], { view: 'SIMILARITY', label: 'Joueurs similaires' }); onNavigate('COMPARISON'); };
 
   return (
-    <div ref={rootRef} className="p-5 space-y-4 animate-fade-in">
+    <div ref={rootRef} className="sv-analysis p-4 sm:p-5 space-y-4 animate-fade-in">
       <PageHeader title="Joueurs similaires" icon={GitCompare}
         description={`Profils les plus proches d'un joueur de référence : 100 − écart moyen de percentile sur les ${referenceTotal} métriques du poste (percentiles du pipeline, relatifs au poste, au niveau et à la saison de chaque joueur). ${seasonsLoaded > 1 ? 'Toutes les saisons : chaque saison d\'un joueur est un profil distinct ; la référence est exclue pour sa propre saison seulement.' : 'Candidats : les lignes joueur-saison de la saison chargée.'}`} />
 
@@ -362,7 +362,7 @@ const SimilarityFinder: React.FC<SimilarityFinderProps> = ({ data, teamStats = [
           <div className="sv-panel p-3">
             <PlayerSearch label="Joueur de référence" inputRef={inputRef} onPick={pickReference} pickedMessage={p => `${p.Player} pris comme référence.`} />
           </div>
-          {reference && <ReferenceCard player={reference} onOpen={() => onSelectPlayer(reference)} />}
+          {reference && <ReferenceCard player={reference} onOpen={() => onSelectPlayer(reference)} onChange={() => inputRef.current?.focus()} />}
           {reference && (
             <Panel title="Filtres" right={<>
               <SavedFiltersMenu current={currentFilters} onApply={d => setFilters({ ...(d as SimilarityFilters), competition: competitions.some(c => c.key === (d as SimilarityFilters).competition) ? (d as SimilarityFilters).competition : '' })} size="sm" />
@@ -389,7 +389,7 @@ const SimilarityFinder: React.FC<SimilarityFinderProps> = ({ data, teamStats = [
                   </select></label>
                 {chips.length > 0 && (
                   <div ref={chipsRef} className="flex flex-wrap gap-1 pt-2 border-t border-line" aria-label="Filtres actifs">
-                    {chips.map((c, i) => <button key={c.key} onClick={() => removeChip(i, c.onRemove)} className="sv-chip sv-chip-on !h-6" aria-label={`Retirer : ${c.label}`}>{c.label} <span aria-hidden>×</span></button>)}
+                    {chips.map((c, i) => <button key={c.key} onClick={() => removeChip(i, c.onRemove)} className="sv-chip sv-chip-on !h-7" aria-label={`Retirer : ${c.label}`}>{c.label} <span aria-hidden>×</span></button>)}
                   </div>
                 )}
               </div>
@@ -410,39 +410,76 @@ const SimilarityFinder: React.FC<SimilarityFinderProps> = ({ data, teamStats = [
           ) : (
             <>
               <Panel flush title="Profils les plus proches" icon={Scale}
-                subtitle={<>{search!.candidates.toLocaleString('fr-FR')} candidat{search!.candidates > 1 ? 's' : ''} après filtres{search!.insufficient > 0 ? ` · ${search!.insufficient} sans score (moins de ${MIN_COVERAGE}/${referenceTotal} métriques comparables)` : ''} · {Math.min(RESULT_LIMIT, search!.results.length)} affichés. Cliquez une ligne pour le détail.</>}>
+                subtitle={<>{search!.candidates.toLocaleString('fr-FR')} candidat{search!.candidates > 1 ? 's' : ''} après filtres{search!.insufficient > 0 ? ` · ${search!.insufficient} sans score (moins de ${MIN_COVERAGE}/${referenceTotal} métriques comparables)` : ''} · {Math.min(RESULT_LIMIT, search!.results.length)} affichés. Choisissez un candidat pour le détail.</>}>
                 {search!.results.length === 0 ? (
                   <EmptyState icon={Scale} title="Aucun candidat scoré">{search!.candidates === 0 ? 'Aucun joueur ne passe les filtres : élargissez-les.' : 'Les candidats n\'ont pas assez de métriques comparables avec la référence.'}</EmptyState>
                 ) : (
-                  <div className="overflow-x-auto">
+                  <div ref={listRef}>
+                  {/* Moins de 1 440 px (le tableau, à côté de la référence, n'y tient pas) : cartes (identité, score, poste, club, âge) */}
+                  <ol className="min-[1440px]:hidden divide-y divide-line" aria-label={`Profils les plus proches de ${reference.Player}`}>
+                    {search!.results.map((r, i) => {
+                      const p = r.player; const isSel = r.id === candidateId; const age = metricValue(p, 'Age'); const min = minutesOf(p);
+                      return (
+                        <li key={r.id} className={`px-3 py-2.5 ${isSel ? 'bg-accent/[0.06]' : ''}`} data-analysis="similar-card">
+                          <button type="button" data-candidate={r.id} onClick={() => selectCandidate(r)} aria-current={isSel ? 'true' : undefined}
+                            aria-label={`${i + 1}. ${p.Player}, score ${fmtNumber(r.score, 0)} sur 100 : voir le détail`}
+                            className="w-full text-left flex items-start gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                            <span className="w-5 text-right text-xs text-ink-3 num shrink-0 mt-1.5">{i + 1}</span>
+                            <PlayerAvatar player={p} size="md" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-sm font-medium text-ink break-words leading-snug">{p.Player || 'Inconnu'}</span>
+                              <span className="block text-xs text-ink-2 mt-0.5 break-words">{p.Team || 'Club inconnu'} · {competitionName(p)}</span>
+                              <span className="flex flex-wrap items-center gap-1 mt-1">
+                                <span className="sv-tag" title={positionName(p.Position)}>{positionLabel(p.Position)}</span>
+                                <span className="sv-tag !font-normal">{age !== null ? `${age} ans` : 'Âge inconnu'}</span>
+                                <span className="sv-tag !font-normal">{getPlayerSeasonTag(p)}{isCup(p) ? ' · Coupe' : ''}</span>
+                                <span className="text-xs text-ink-3 num">{min !== null ? `${INTEGER.format(min)} min` : '– min'}</span>
+                              </span>
+                            </span>
+                            <span className="shrink-0 w-16 text-right">
+                              <span className="block text-lg font-semibold text-ink num leading-none">{fmtNumber(r.score, 0)}</span>
+                              <span className="block text-xs text-ink-3 num mt-1">{r.covered} / {r.total}</span>
+                            </span>
+                          </button>
+                          <div className="flex flex-wrap justify-end gap-2 mt-2">
+                            {onNavigate && <button onClick={() => compare(r)} className="sv-btn sv-btn-ghost sv-btn-sm" aria-label={`Comparer ${reference.Player} et ${p.Player}`}><ArrowLeftRight className="w-3.5 h-3.5" aria-hidden /> Comparer</button>}
+                            <button onClick={() => onSelectPlayer(p)} className="sv-btn sv-btn-ghost sv-btn-sm" aria-label={`Voir la fiche de ${p.Player}`}>Fiche</button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  <div className="hidden min-[1440px]:block overflow-x-auto">
                     <table className="sv-table">
                       <caption className="sr-only">Joueurs les plus similaires à {reference.Player}, par similarité décroissante</caption>
                       <thead><tr>
-                        <th scope="col" className="!pl-4 sticky left-0 !z-20 min-w-[11rem] sm:min-w-[14rem]"><span className="inline-block w-5 text-right mr-2.5">#</span>Joueur</th>
+                        <th scope="col" className="!pl-4 sticky left-0 !z-20 min-w-[10rem]"><span className="inline-block w-5 text-right mr-2.5">#</span>Joueur</th>
                         <th scope="col">Club · compétition</th>
                         <th scope="col" className="text-right">Âge</th>
                         <th scope="col">Poste</th>
                         <th scope="col" className="text-right">Min</th>
                         <th scope="col" className="text-right">Similarité</th>
                         <th scope="col" className="text-right" title="Métriques comparables sur le total du poste">Couverture</th>
-                        <th scope="col" className="w-[120px] !pr-4"><span className="sr-only">Actions</span></th>
+                        <th scope="col" className="!pr-4"><span className="sr-only">Actions</span></th>
                       </tr></thead>
                       <tbody>
                         {search!.results.map((r, i) => {
                           const p = r.player; const isSel = r.id === candidateId; const age = metricValue(p, 'Age'); const min = minutesOf(p);
                           return (
-                            <tr key={r.id} tabIndex={0} onClick={() => selectCandidate(r)} onKeyDown={e => { if (isRowActivation(e)) { e.preventDefault(); selectCandidate(r); } }}
+                            <tr key={r.id} data-candidate={r.id} tabIndex={0} onClick={() => selectCandidate(r)} onKeyDown={e => { if (isRowActivation(e)) { e.preventDefault(); selectCandidate(r); } }}
                               aria-label={`${i + 1}. ${p.Player}, similarité ${fmtNumber(r.score, 0)} : voir le détail`} aria-current={isSel ? 'true' : undefined}
                               className={`group cursor-pointer [&:hover>td]:!bg-raised [&:hover>th]:!bg-raised focus-visible:outline-none [&:focus-visible>td]:!bg-raised [&:focus-visible>th]:!bg-raised ${isSel ? 'sv-row-selected' : ''} ${r.id === selectedId ? 'ring-1 ring-inset ring-accent/30' : ''}`}>
                               <th scope="row" className="sticky left-0 z-10 bg-surface px-3 !pl-4 py-1.5 border-b border-line/70 text-left font-normal">
                                 <div className="flex items-center gap-2.5 min-w-0"><span className="w-5 text-right text-2xs text-ink-4 num shrink-0">{i + 1}</span><PlayerAvatar player={p} size="sm" />
-                                  <div className="min-w-0"><div className="text-[13px] font-medium text-ink truncate" title={String(p.Player)}>{p.Player || 'Inconnu'}</div><div className="text-2xs text-ink-3">{getPlayerSeasonTag(p)}{isCup(p) ? ' · Coupe' : ''}</div></div></div>
+                                  <div className="min-w-0 max-w-[10rem]"><div className="text-[13px] font-medium text-ink break-words leading-snug">{p.Player || 'Inconnu'}</div><div className="text-2xs text-ink-3">{getPlayerSeasonTag(p)}{isCup(p) ? ' · Coupe' : ''}</div></div></div>
                               </th>
-                              <td className="text-xs text-ink-2 whitespace-nowrap"><TeamLine player={p} className="max-w-[14rem]" /></td>
+                              <td className="text-xs text-ink-2 whitespace-nowrap"><TeamLine player={p} className="max-w-[8rem]" /></td>
                               <td className="text-right text-xs text-ink-2 num">{age ?? '–'}</td>
                               <td><span className="sv-tag" title={positionName(p.Position)}>{positionLabel(p.Position)}</span></td>
                               <td className="text-right text-xs text-ink-3 num whitespace-nowrap">{min !== null ? INTEGER.format(min) : '–'}</td>
-                              <td className="text-right whitespace-nowrap"><span className="text-sm font-semibold text-ink num">{fmtNumber(r.score, 0)}</span></td>
+                              <td className="text-right whitespace-nowrap">
+                                <span className="inline-flex items-center justify-end gap-2"><IndexBar value={r.score} className="w-12 hidden 2xl:block" /><span className="text-sm font-semibold text-ink num w-7">{fmtNumber(r.score, 0)}</span></span>
+                              </td>
                               <td className="text-right text-xs text-ink-3 num whitespace-nowrap">{r.covered} / {r.total}</td>
                               <td className="!pr-3 whitespace-nowrap text-right">
                                 {onNavigate && <button onClick={e => { e.stopPropagation(); compare(r); }} className="sv-icon-btn" aria-label={`Comparer ${reference.Player} et ${p.Player}`} data-tip="Comparer" data-tip-pos="left"><ArrowLeftRight className="w-3.5 h-3.5" /></button>}
@@ -454,11 +491,13 @@ const SimilarityFinder: React.FC<SimilarityFinderProps> = ({ data, teamStats = [
                       </tbody>
                     </table>
                   </div>
+                  </div>
                 )}
               </Panel>
-              <div ref={detailRef} className="scroll-mt-4">
+              <div ref={detailRef} tabIndex={-1} role="region" aria-label={selected ? `Détail de ${selected.player.Player}` : 'Détail du candidat'} className="scroll-mt-4 focus:outline-none">
                 {selected ? (
-                  <CandidateDetail reference={reference} result={selected} onOpen={() => onSelectPlayer(selected.player)} onCompare={onNavigate ? () => compare(selected) : undefined} />
+                  <CandidateDetail reference={reference} result={selected} rank={search!.results.indexOf(selected) + 1} onBack={backToList}
+                    onOpen={() => onSelectPlayer(selected.player)} onCompare={onNavigate ? () => compare(selected) : undefined} />
                 ) : search!.results.length > 0 && (
                   <div className="sv-panel"><EmptyState icon={GitCompare} title="Sélectionnez un candidat">Le détail montre pourquoi il est similaire (composantes du score), les dimensions, les rôles compatibles et le contexte.</EmptyState></div>
                 )}

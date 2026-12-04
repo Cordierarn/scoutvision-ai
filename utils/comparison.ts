@@ -35,6 +35,20 @@ export function addEntry(entries: ComparisonEntry[], entry: ComparisonEntry, max
   return { entries: [...entries, entry], status: 'added' };
 }
 
+export type ReplaceStatus = 'replaced' | 'duplicate' | 'invalid';
+
+/**
+ * Remplace l'entrée à la position `index` (l'ordre et donc la couleur des autres joueurs sont conservés).
+ * Refusé si la nouvelle entrée figure déjà ailleurs dans la sélection ; remplacer par elle-même ne change rien.
+ */
+export function replaceEntry(entries: ComparisonEntry[], index: number, entry: ComparisonEntry): { entries: ComparisonEntry[]; status: ReplaceStatus } {
+  if (!Number.isInteger(index) || index < 0 || index >= entries.length) return { entries, status: 'invalid' };
+  if (entries.some((e, i) => i !== index && e.id === entry.id)) return { entries, status: 'duplicate' };
+  const next = entries.slice();
+  next[index] = entry;
+  return { entries: next, status: 'replaced' };
+}
+
 /**
  * Retrouve les lignes sélectionnées dans les données chargées (ordre conservé). Une entrée absente
  * des données (autre saison chargée) est rendue dans `missing` : la sélection n'est jamais conservée
