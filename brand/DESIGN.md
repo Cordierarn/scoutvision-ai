@@ -527,6 +527,11 @@ low, grey for the middle third, cool for high. Values **MUST** be printed on or 
 - **MUST** keep at most four series per chart; series also differ by mark shape (circle, square, triangle, diamond).
 - **MUST NOT** use copper, semantic green or semantic red as data colours.
 - Chart theme: `brand/tokens/build/tessera.charts.json`.
+- Product discrepancy (phase 5C.4, kept on purpose): the Player comparison page compares up to four players, so its
+  radar overlays up to four profiles (solid strokes, one series colour each) and its "main differences" chart is a
+  dot plot with round marks for every series, not dumbbells with distinct shapes. Each series is also named in a
+  legend and in the text beside every mark, and the metric table gives every value. Aligning the page with the
+  two-profile radar and shaped marks is a brand decision left open.
 
 ## Accessibility
 
