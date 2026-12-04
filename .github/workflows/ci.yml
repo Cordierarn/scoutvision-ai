@@ -1,6 +1,6 @@
 # Intégration continue : types, tests et build à chaque PR vers main et à chaque push sur main.
 #
-# Trois jobs en parallèle, sans aucun secret, sans accès au dépôt de données (PitchApi-big-5),
+# Quatre jobs en parallèle, sans aucun secret, sans accès au dépôt de données (PitchApi-big-5),
 # sans data:pull et sans déploiement : rien de privé n'entre dans ce workflow, rien ne peut en sortir.
 # La base SaaS est un Postgres jetable (conteneur de service, détruit en fin de job) : jamais la production.
 # Les tests Vitest et unittest tournent sur des données fictives ; les quelques tests Vitest qui lisent
@@ -125,6 +125,46 @@ jobs:
             site-server.log
           retention-days: 14
           if-no-files-found: ignore
+
+  # Chaîne d'approvisionnement (phase 5E) : secrets dans l'arbre et l'historique, revue des dépendances ajoutées
+  # par la PR (gravité haute ou critique bloquante), audit complet (outils de développement compris) et SBOM
+  # CycloneDX des dépendances de production, gardée comme artefact. Aucun secret, aucun envoi externe.
+  supply-chain:
+    name: supply-chain (secrets, dependency review, SBOM)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Secrets (fichiers suivis et historique complet)
+        run: node scripts/secret_scan.mjs --history
+
+      - name: Revue des dépendances de la PR
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+
+      - name: Audit npm (toutes dépendances, haute et critique)
+        run: npm audit --audit-level=high
+
+      - name: SBOM CycloneDX (dépendances de production)
+        run: |
+          npm sbom --package-lock-only --sbom-format cyclonedx --omit dev > sbom.cdx.json
+          node -e "const s=require('./sbom.cdx.json'); if (s.bomFormat!=='CycloneDX' || !s.components.length) process.exit(1); console.log(s.components.length + ' composants')"
+
+      - name: SBOM (artefact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom.cdx.json
+          retention-days: 90
 
   python:
     name: python (unittest)
