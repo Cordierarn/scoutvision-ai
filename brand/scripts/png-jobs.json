@@ -154,6 +154,13 @@
    960,
    540,
    false
+  ],
+  [
+   "templates/social/social-preview-1200x630.svg",
+   "social-preview-1200x630.png",
+   1200,
+   630,
+   false
   ]
  ]
 }

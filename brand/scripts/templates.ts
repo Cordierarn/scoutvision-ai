@@ -30,6 +30,17 @@ export function banner(t: Theme, w: number, h: number, title: string) {
   s += field('figure', tess(t, w * 0.58, h * 0.14, w * 0.36, h * 0.72, { labels: false, legend: false }));
   return doc(w, h, s, title);
 }
+/** Aperçu de partage des pages publiques (Open Graph, X) : 1 200 × 630, profil fictif, aucune donnée réelle */
+export function socialPreview(t: Theme) {
+  let s = `<rect width="1200" height="630" fill="${t.canvas}"/>`;
+  s += logoAt(72, 72, 44, 'onDark').svg;
+  s += field('title', text(72, 300, 'Football', { size: 84, fill: t.text1, fam: SERIF, w: 500, ls: -1.5 }) + text(72, 390, 'intelligence', { size: 84, fill: t.text1, fam: SERIF, w: 500, ls: -1.5 }));
+  s += field('signature', text(72, 462, 'Evidence, assembled.', { size: 32, fill: t.accent, w: 500 }));
+  s += field('figure', tess(t, 640, 96, 488, 400, { labels: false, legend: false }));
+  s += `<line x1="72" x2="1128" y1="540" y2="540" stroke="${t.subtle}"/>`;
+  s += field('source', text(72, 578, 'Percentiles par rôle, comparaisons, liste de suivi, rapports de scouting', { size: 22, fill: t.text2 }) + text(1128, 578, 'Profil fictif', { size: 18, fill: t.text3, fam: MONO, anchor: 'end' }));
+  return doc(1200, 630, s, 'Aperçu de partage 1 200 × 630');
+}
 export function reportCover(t: Theme) {
   let s = `<rect width="595" height="842" fill="${t.canvas}"/>` + logoAt(48, 44, 22, 'onLight').svg + field('confidentiality', text(547, 60, 'Confidentiel', { size: 10, fill: t.text3, anchor: 'end' }));
   s += `<line x1="48" x2="547" y1="90" y2="90" stroke="${t.strong}"/>`;
@@ -98,6 +109,82 @@ export function emailSignature(light: Theme) {
 </table>
 </body></html>
 `;
+}
+
+/**
+ * E-mails transactionnels de Supabase Auth (confirmation d'adresse, nouveau mot de passe) : HTML sémantique à styles
+ * en ligne, version texte, aucune image ni pixel de suivi, aucun lien autre que celui du message. Variable Supabase
+ * par défaut ({{ .ConfirmationURL }}) : appliquer ces modèles ne change pas le parcours décrit dans
+ * docs/authentication.md. Thème clair par défaut, thème sombre pour les clients qui suivent prefers-color-scheme.
+ */
+export interface TransactionalEmail { id: string; subject: string; preheader: string; title: string; body: string[]; cta: string; note: string }
+export const TRANSACTIONAL_EMAILS: TransactionalEmail[] = [
+  {
+    id: 'auth-confirm-signup', subject: 'Confirmez votre adresse e-mail · Tessera',
+    preheader: 'Un clic pour confirmer votre adresse e-mail.',
+    title: 'Confirmez votre adresse e-mail',
+    body: ['Vous avez créé un compte Tessera avec cette adresse. Confirmez-la pour continuer.', 'L\'accès aux données football est ouvert une fois le compte validé par l\'équipe.'],
+    cta: 'Confirmer mon adresse',
+    note: 'Ouvrez ce lien dans les minutes qui suivent sa réception. Si vous n\'avez pas créé de compte, ignorez ce message : rien ne sera activé.',
+  },
+  {
+    id: 'auth-reset-password', subject: 'Choisissez un nouveau mot de passe · Tessera',
+    preheader: 'Lien pour choisir un nouveau mot de passe.',
+    title: 'Choisissez un nouveau mot de passe',
+    body: ['Une demande de nouveau mot de passe a été faite pour le compte Tessera lié à cette adresse.'],
+    cta: 'Choisir un nouveau mot de passe',
+    note: 'Ouvrez ce lien dans les minutes qui suivent sa réception ; passé ce délai, refaites la demande. Si vous n\'êtes pas à l\'origine de la demande, ignorez ce message : votre mot de passe ne change pas.',
+  },
+];
+const URL_VAR = '{{ .ConfirmationURL }}';
+export function transactionalEmailHtml(m: TransactionalEmail, light: Theme, dark: Theme) {
+  const p = (t: string) => `<p style="margin:0 0 16px 0">${esc(t)}</p>`;
+  return `<!doctype html>
+<html lang="fr" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark">
+<title>${esc(m.subject)}</title>
+<!-- Modèle Supabase Auth généré depuis les jetons Tessera (brand/scripts/templates.ts). Aucune image, aucun pixel de suivi. -->
+<style>
+@media (prefers-color-scheme: dark) {
+  .ts-body, .ts-outer { background:${dark.canvas} !important; }
+  .ts-card { background:${dark.surface} !important; border-color:${dark.subtle} !important; }
+  .ts-text1 { color:${dark.text1} !important; }
+  .ts-text2 { color:${dark.text2} !important; }
+  .ts-text3 { color:${dark.text3} !important; }
+  .ts-cta { background:${dark.accent} !important; color:${dark.onAccent} !important; }
+  .ts-link { color:${dark.text1} !important; }
+}
+</style>
+</head>
+<body class="ts-body" style="margin:0;padding:0;background:${light.canvas}">
+<div style="display:none;max-height:0;overflow:hidden">${esc(m.preheader)}</div>
+<table role="presentation" class="ts-outer" width="100%" cellpadding="0" cellspacing="0" style="background:${light.canvas}">
+<tr><td align="center" style="padding:32px 16px">
+<table role="presentation" class="ts-card" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:${light.surface};border:1px solid ${light.subtle};border-radius:8px">
+<tr><td style="padding:32px 32px 8px 32px;font-family:${SERIF};font-size:22px;line-height:28px;color:${light.text1}" class="ts-text1">Tessera</td></tr>
+<tr><td style="padding:16px 32px 0 32px;font-family:${SANS};font-size:16px;line-height:24px;color:${light.text2}" class="ts-text2">
+<h1 class="ts-text1" style="margin:0 0 16px 0;font-family:${SANS};font-size:22px;line-height:30px;font-weight:600;color:${light.text1}">${esc(m.title)}</h1>
+${m.body.map(p).join('\n')}
+</td></tr>
+<tr><td style="padding:8px 32px 24px 32px">
+<a class="ts-cta" href="${URL_VAR}" style="display:inline-block;padding:14px 22px;border-radius:4px;background:${light.accent};color:${light.onAccent};font-family:${SANS};font-size:16px;line-height:20px;font-weight:600;text-decoration:none">${esc(m.cta)}</a>
+</td></tr>
+<tr><td style="padding:0 32px 24px 32px;font-family:${SANS};font-size:14px;line-height:21px;color:${light.text3}" class="ts-text3">
+<p style="margin:0 0 12px 0">Le bouton ne fonctionne pas ? Copiez cette adresse dans votre navigateur :</p>
+<p style="margin:0 0 16px 0;word-break:break-all"><a class="ts-link" href="${URL_VAR}" style="color:${light.text1};text-decoration:underline">${URL_VAR}</a></p>
+<p style="margin:0">${esc(m.note)}</p>
+</td></tr>
+<tr><td style="padding:16px 32px 32px 32px;border-top:1px solid ${light.subtle};font-family:${SANS};font-size:13px;line-height:19px;color:${light.text3}" class="ts-text3">
+Message automatique lié à votre compte Tessera ; il ne contient aucune publicité. Tessera · Football intelligence · Evidence, assembled.
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body></html>
+`;
+}
+export function transactionalEmailText(m: TransactionalEmail) {
+  return [`${m.title}`, '', ...m.body.flatMap(t => [t, '']), `${m.cta} :`, URL_VAR, '', m.note, '', '--', 'Message automatique lié à votre compte Tessera ; il ne contient aucune publicité.', 'Tessera · Football intelligence · Evidence, assembled.', ''].join('\n');
 }
 
 export function landingSections(dark: Theme) {
