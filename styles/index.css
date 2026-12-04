@@ -163,6 +163,13 @@
 
   /* Popover (aide au clic, menu des colonnes) : panneau rendu dans un portail par Radix, habillé par les jetons */
   .sv-popover { @apply bg-overlay border border-line-strong rounded-md z-50; box-shadow: var(--ts-shadow-overlay); animation: sv-fade-in 0.15s ease-out both; }
+  /* Boîte de confirmation (ConfirmDialog, Radix AlertDialog) : voile sur la page, boîte centrée, surface des menus */
+  .sv-dialog-overlay { @apply fixed inset-0 z-50 bg-canvas/70; animation: sv-fade-in var(--ts-duration-fast) ease-out both; }
+  .sv-dialog {
+    @apply fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 w-[min(26rem,calc(100vw-2rem))] max-h-[calc(100dvh-2rem)]
+      overflow-y-auto bg-overlay border border-line-strong rounded-lg p-4 sm:p-5;
+    box-shadow: var(--ts-shadow-overlay); animation: sv-fade-in var(--ts-duration-fast) ease-out both;
+  }
   /* Bouton d'aide : icône de 12 px, cible de 24 px (pseudo-élément), cuivre quand le panneau est ouvert */
   .sv-help-tip { @apply relative inline-flex items-center justify-center w-4 h-4 rounded-sm text-ink-4 hover:text-ink-2 shrink-0 align-middle; }
   .sv-help-tip::after { content: ''; position: absolute; inset: -4px; }
@@ -197,7 +204,7 @@
 /* Sur le fond overlay (segment actif, infobulle, menu), l'encre tertiaire passe sous 4,5:1 : elle y devient l'encre
  * secondaire. Sélecteurs d'attribut : écrite avec .text-ink-3, la règle serait recopiée par Tailwind dans chaque classe
  * qui fait @apply text-ink-3 (boutons, libellés). */
-:is(.sv-seg-on, .sv-tooltip, .sv-menu, .sv-popover) :is([class~="text-ink-3"], [class~="text-ink-4"]) { color: var(--ts-color-text-secondary); }
+:is(.sv-seg-on, .sv-tooltip, .sv-menu, .sv-popover, .sv-dialog) :is([class~="text-ink-3"], [class~="text-ink-4"]) { color: var(--ts-color-text-secondary); }
 
 /* Légende Recharts (hors couche Tailwind : la classe vient de la bibliothèque) : le libellé reste en encre
  * lisible, la pastille porte la couleur de la série. */
