@@ -503,7 +503,7 @@ Reading order of the page: A team and context, B squad, C needs, D candidates, E
 | `components/recruitment/shared.tsx` | `SourceTag` (what a block shows: observed, model, indicative, third-party source, unavailable), `Tile` (a `dt` / `dd` fact, never truncated), `ZoneTitle` (numbered `h2` of the two zones), `NEED_LEGEND`, `formatDay` |
 | `components/recruitment/NeedsPanel.tsx` | One row per need under column headers (level, position, reference starter and best role with its signals, index now → projected, rank); the four levels defined in words with the thresholds of `slotNeeds`; formation choice inside the panel |
 | `components/recruitment/SearchControls.tsx` | Constraints that differ from the starting setting shown as removable chips (`activeConstraints`, the `ActiveFilters` of the player database) with a reset; the order in force written as a sentence (`SORT_LABELS`) |
-| `components/recruitment/CandidateTable.tsx` | Three presentations of the same rows in the same order, chosen from the measured width of the list (`candidateLayout`): full table, compact table (no avatar, no estimate column: the estimate stays in the dossier) and cards. The column that carries the order has `aria-sort` and an arrow. Names wrap, nothing is cut |
+| `components/recruitment/CandidateTable.tsx` | Three presentations of the same rows in the same order, chosen from the measured width of the list (`fitCandidateColumns` since phase 5C.5B.1, see below): full table, compact table (no avatar; the estimate column gives way when room is short and stays in the dossier) and cards. The column that carries the order has `aria-sort` and an arrow. Names wrap, nothing is cut |
 | `components/recruitment/CandidateDossier.tsx` | Identity (name as `h2`, club, league, age, position, minutes, role assessed), then the seven existing blocks, each tagged with its source. One sentence states that a projection guarantees no sporting result |
 | `components/recruitment/RecruitmentUnavailable.tsx` | The page when the session lacks `recruitment.use`: see below |
 | `.sv-analysis` on the page root | Nothing below 12 px |
@@ -536,6 +536,8 @@ Reading order of the page: A team and context, B squad, C needs, D candidates, E
 
 Repositories read for patterns only; no dependency added. Licences read on GitHub on 2026-12-04. Documentation sites
 (tanstack.com, mui.com, recharts.github.io) and Trendshift were not reachable from the test environment.
+The decisions of this table on TanStack Table, shadcn/ui and UI Pattern Atlas were revisited with measurements in
+phase 5C.5B.1 (next section), which supersedes them.
 
 | Reference | Used | Rejected |
 |---|---|---|
@@ -547,6 +549,121 @@ Repositories read for patterns only; no dependency added. Licences read on GitHu
 | shadcn dashboard template (MIT) | Inspiration: fact tiles above the working area, zone titles | The template (another component kit and theme) |
 | Trendshift | Not reachable from the test environment | — |
 
+## Recruitment interactions (phase 5C.5B.1)
+
+Phase 5C.5B.1 integrates open-source code into the Recruitment page where a measurement showed a gain. It touches
+presentation and interaction only: no file of `utils/recruitment.ts`, `server/` or `scripts/` changed, and the
+entitlement rules are the ones of phase 5C.5B. Two dependencies were added, both MIT, both loaded only when a team is
+opened in Recruitment: `@tanstack/react-table` 9.3.1 and `@radix-ui/react-popover` 1.3.1.
+
+### Decision matrix
+
+Licences read in each repository or package on 2026-12-04. "Cost" is the gzipped size measured by bundling the
+import alone with the project's Vite configuration.
+
+| Repository | Actual source file | Tessera target | Expected benefit | Dependency cost | Decision |
+|---|---|---|---|---|---|
+| [TanStack/table](https://github.com/TanStack/table) 9.3.1 (MIT) | `@tanstack/react-table` `useTable`, `FlexRender`; `@tanstack/table-core` features `row-sorting`, `column-visibility`, `row-selection`, `row-pagination` | `components/recruitment/candidateColumns.tsx`, `CandidateTable.tsx`, `ColumnMenu.tsx` | One definition per column (header, cell, whether it carries an order, whether it can be hidden); sort, visibility, selection and paging as controlled state; operable headers; a column menu | 14.6 kB gz, two transitive packages (`@tanstack/react-store`, `@tanstack/store`, MIT) | **Direct integration** |
+| [shadcn-ui/ui](https://github.com/shadcn-ui/ui) (MIT) | `apps/v4/registry/bases/radix/ui/popover.tsx` | `components/ui/Popover.tsx` (`Popover`, `PopoverContent`, `HelpTip`) | Help and the column menu open on click or key, stay open while read, close with Escape and return focus; usable on touch; kept inside the viewport | `@radix-ui/react-popover` 24.9 kB gz (MIT) | **Source adaptation** |
+| shadcn-ui/ui (MIT) | `slider.tsx` (Radix Slider) | — | Two-thumb slider | 10.6 kB gz | **Rejected**: two native range inputs give the same behaviour with no dependency |
+| shadcn-ui/ui (MIT) | `command.tsx`, `select.tsx`, `dialog.tsx`, `tooltip.tsx`, `checkbox.tsx` | — | — | cmdk and four Radix packages | **Rejected**: nine columns need no search; the native `select`, `checkbox` and `dialog` already used are accessible; a tooltip is the hover-only pattern this phase removes |
+| [ydj515/ui-pattern-atlas](https://github.com/ydj515/ui-pattern-atlas) (MIT) | `src/shared/ui/patterns/range-slider/RangeSlider.tsx` | `components/recruitment/AgeRange.tsx` | One age control with two handles that cannot cross, instead of two number fields that could | none | **Source adaptation** |
+| ydj515/ui-pattern-atlas (MIT) | `src/shared/ui/patterns/no-filter-results/NoFilterResults.tsx`, `search-filters/SearchFilters.tsx` | Empty state and result count in `components/RecruitmentPanel.tsx` | An empty result lists the constraints in force, each removable, with a reset; the count is announced | none | **Pattern reimplementation** |
+| ydj515/ui-pattern-atlas (MIT) | `src/shared/ui/patterns/scatter-plot/ScatterPlot.tsx` | `components/recruitment/ValueScatter.tsx` | A written readout of the chosen point and a data table under the chart | none | **Pattern reimplementation** |
+| [recharts/recharts](https://github.com/recharts/recharts) 3.5.1 (MIT) | `ReferenceArea`, `ReferenceLine`, `ReferenceDot`, `Scatter` `activeShape`, chart `accessibilityLayer` | `components/recruitment/ValueScatter.tsx` | Zone above the starter's projection, cross-hair and ring on the open dossier, hover ring, no keyboard trap in an image | already installed | **Direct integration** |
+| recharts/recharts (MIT) | `ResponsiveContainer`, chart `responsive`, `Legend` | — | Responsive sizing, legend | already installed | **Rejected**: the chart is mounted at the measured width of its container, which keeps every coordinate identical to phase 5C.5B; the HTML legend wraps and is read by screen readers |
+| [mui/mui-x](https://github.com/mui/mui-x) 9.19 (Community, MIT) | `@mui/x-data-grid` `hooks/features/keyboardNavigation/useGridKeyboardNavigation` | `CandidateTable.tsx`, `rovingIndex` in `utils/rowKeys.ts` | One tab stop for the list; arrows, Home and End between rows | none | **Pattern reimplementation** |
+| mui/mui-x (Community, MIT) | `DataGrid` | — | A complete grid | 242.9 kB gz with Material UI and Emotion | **Rejected**: a second table engine, a second styling system and a second visual identity. No Pro or Premium component was evaluated for use |
+| [ML-KULeuven/socceraction](https://github.com/ML-KULeuven/socceraction) (MIT) | — | — | — | — | **Reference only**: not installed, no model, no methodology change |
+
+The player database keeps its own engine (`utils/playerTable.ts`, see "Table engine decision"): it sorts and filters
+16,000 rows, which TanStack did about three times slower or worse. Recruitment is the opposite case: 100 rows whose
+order is decided elsewhere, and a growing amount of table state. There is still one table library in the project.
+
+### Candidate table
+
+| Concern | Before (5C.5B) | Now |
+|---|---|---|
+| Columns | Written twice (table header and cells) plus a third time for cards; visibility by viewport breakpoint and by `layout` | One list of definitions (`candidateColumns`), each with its label, description, alignment and what it needs (`market`, `complement`); `availableColumns` and `fitCandidateColumns` decide which are shown |
+| Order | Chosen in the select only; the header showed an arrow but did nothing | Age, projection, value and complementarity headers are buttons (`aria-pressed`, `aria-sort` on the cell). `manualSorting`: the table never sorts. A header asks the panel for one of the four existing orders, always in the direction the select already uses (`orderPatch`, `ORDER_DIRECTION`); a second press changes nothing |
+| Column choice | None | `ColumnMenu`: one checkbox per column with its description; player and projection cannot be hidden; the choice is kept per account (`scoutvision_recruitment_columns`, through `userStorage()`); a column removed for lack of room is said so |
+| Fit | Three layouts from breakpoints; with market values and complementarity the table scrolled sideways inside its panel between 1,536 and about 1,568 px | `fitCandidateColumns(width, wanted)` from the measured width and the measured width of each column (`COLUMN_WIDTH`): all columns, then without the club column (the club stays under the name), then compact, then without the estimate (it stays in the dossier), then cards. No sideways scroll at any width from 320 to 1,600 px |
+| Selection | `aria-current` on the open row | Same, driven by the row-selection state (single row) |
+| Paging | 20 rows, "20 more", local counter | Same sizes through the pagination state; the open dossier is always in the shown rows; focus goes to the first row added |
+| Keyboard | Every row a tab stop: 26 stops for 20 rows, 105 for 100 | One stop for the list (roving `tabIndex`); Arrow Up and Down, Home, End move between rows, Enter or Space opens the dossier; the keys are written above the list while a row has keyboard focus |
+| Rendering | Every row rendered again at each selection | Rows memoised on their candidate, selection and focus state |
+
+The engine is not used to compute anything: no sorting, filtering or grouping row model is registered
+(`tableFeatures` lists row sorting, column visibility, row selection and row pagination, the first as state only).
+
+### Filters
+
+- **Age**: one control with two handles (`AgeRange`), native range inputs named "Âge minimum" and "Âge maximum".
+  The handles cannot cross; a click on the track moves the nearest handle (no drag needed); the search runs when the
+  gesture ends, the label follows during the drag. Same filter fields (`minAge`, `maxAge`), same bounds, same search.
+  Keyboard focus shows the global ring around the track and fills the handle that has it.
+- **Empty result**: the constraints in force are listed as removable chips with a reset to the starting setting; the
+  number of candidates is announced (`role="status"`).
+- **Help**: every `InfoTip` of `components/recruitment/` became a `HelpTip` (a button with a 24 px target that opens a popover).
+  Signal icons in rows keep their label and hover text; their meaning is also written in the dossier.
+
+### Scatter plot
+
+Same points, axes, log scale, margins and frontier: coordinates and ticks compared with phase 5C.5B are identical.
+Added: a zone above the starter's projection (`ReferenceArea`, context colour), a copper cross-hair and ring on the
+open dossier (`ReferenceLine`, `ReferenceDot`), a neutral ring on the hovered point (`activeShape`), a tooltip with
+identity, age, projection, gain and value, a line of text for the open dossier, and the same values as a table under
+the chart, each name opening the dossier. `accessibilityLayer` is off: the chart is an image with a text alternative,
+and Recharts otherwise made it a focusable `role="application"` with nothing to operate.
+
+### Measured, before and after
+
+Production build, real data, owner session, 1,440 px, same team; median of three alternating runs, each the median
+of repeated interactions (time from the event to the next painted frame).
+
+| Measure | 5C.5B | 5C.5B.1 |
+|---|---|---|
+| First render after choosing a team | 210 ms | 218 ms |
+| Change of order, 20 rows | 29.5 ms | 30.2 ms |
+| Filter change (new search) | 66.8 ms | 63.3 ms |
+| Open a dossier, 20 rows | 16.8 ms | 17.5 ms |
+| Open a dossier, 100 rows | 31.4 ms | 17.8 ms |
+| "20 more" | 26.7 ms | 30.8 ms |
+| Change of order, 100 rows (range of the three runs) | 53–78 ms | 47–77 ms |
+| React render and commit in that change (profiled) | 19–20 ms | 11–13 ms |
+| Switch to the scatter | 51.3 ms | 58.4 ms |
+| Tab stops in the list, 20 and 100 rows | 26 and 105 | 7 and 6 |
+| DOM nodes of the list, 20 and 100 rows | 815 and 3,957 | 732 and 3,528 |
+| Event listeners on the page | 1,020 | 501 |
+| JS heap | 101.3 MB | 102.9 MB |
+| Main bundle | 1,772.9 kB (533.9 kB gz) | 1,698.8 kB (514.4 kB gz) |
+| Recruitment chunk, loaded when a team is opened | — | 216.4 kB (67.4 kB gz) |
+| Style sheet | 94.5 kB (16.7 kB gz) | 99.0 kB (17.3 kB gz) |
+
+Recruitment and its two libraries moved to a chunk of their own (`React.lazy` in `RecruitmentPage`): every other page
+loads 19.5 kB gz less, a Recruitment visit loads 47.9 kB gz more. Differences under about 10 ms are within the
+noise of the measure. The scatter costs about 7 ms more to open, for the zone, the cross-hair and the readout.
+
+Values compared with the phase 5C.5B capture (same six teams, same scenarios, both themes): 45,094 values per theme,
+all identical except the four scatter descriptions, whose text now also gives the number of candidates above the
+starter's projection. Free and Pro simulated sessions: same page, same requests, no recruitment file.
+
+### Accessibility checks (real browser, both themes)
+
+Sort buttons, column menu, help popovers and age handles operated with the keyboard alone; focus returns to its
+trigger after Escape; one tab stop for the list; no control inside the chart image; contrast of the new marks from
+3.6:1 (slider track, a control boundary) to 18:1, text at 5.2:1 or more; popover animation removed under reduced
+motion; help opened by touch at 390 px without sideways scroll; no duplicate id, no console error.
+
+### Known limits
+
+- When both age handles sit on the same value in the lower half of the range, the upper handle is underneath and
+  cannot be dragged; arrow keys and a click on the track still move it.
+- The AI comparison block of the dossier (`components/ai/GroundedAiPanel.tsx`, shared with other pages) keeps one
+  hover-only `InfoTip`.
+- The column choice is kept in the browser, per account, not on the server.
+- Free and Pro were checked in simulated sessions on a local build, as in phase 5C.5B.
+
 ## Shared primitives
 
 - **`Button`** (`components/ui/Button.tsx`): variants `primary`, `secondary`, `ghost`, `danger`; sizes `md` (32 px)
@@ -556,6 +673,11 @@ Repositories read for patterns only; no dependency added. Licences read on GitHu
 - **States** shared by every `.sv-*` control: hover, pressed (`active:`), keyboard focus (2 px ring in `focus`,
   2 px offset, global `:focus-visible`), disabled, invalid field (`aria-invalid="true"`), busy.
 - **`ThemeToggle`**: a two-state button (`aria-pressed`), named after the action.
+- **`Popover`, `PopoverTrigger`, `PopoverContent`, `HelpTip`** (`components/ui/Popover.tsx`, phase 5C.5B.1): the only
+  file that imports `@radix-ui/react-popover`. Content is rendered in a portal on the overlay surface (`.sv-popover`),
+  kept inside the viewport, closed by Escape or a click outside, focus returned to the trigger. `HelpTip` is the
+  click-to-open replacement of a hover-only `InfoTip` where the text must be reachable by keyboard and touch; it takes
+  a `label` so that several help buttons on a page have distinct names.
 
 ## Percentile tiers
 

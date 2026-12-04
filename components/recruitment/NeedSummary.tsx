@@ -9,7 +9,8 @@ import { RolePreset } from '../../utils/rolePresets';
 import { Models, RoleForecast, SlotNeed, displayIndex, forecastRole } from '../../utils/recruitment';
 import { positionName } from '../../utils/labels';
 import { PlayerAvatar } from '../Media';
-import { InfoTip, Panel } from '../ui';
+import { Panel } from '../ui';
+import { HelpTip } from '../ui/Popover';
 import { FlagChip, NEED_FLAGS, NeedChip, SourceTag, Tile, ordinal } from './shared';
 
 export interface NeedSummaryProps {
@@ -95,7 +96,7 @@ const NeedSummary: React.FC<NeedSummaryProps> = ({
             <dl className="grid grid-cols-3 gap-3">
               <Tile label="Actuel" value={displayIndex(incumbent.now)} sub="indice du rôle" />
               <Tile label="Projection" value={displayIndex(incumbent.next)} sub="saison prochaine" />
-              <Tile label={<span className="inline-flex items-center gap-1">Rang <InfoTip align="end" text="Rang de la projection du titulaire parmi les joueurs du championnat éligibles à son meilleur rôle, projetés de la même façon. Il fixe le niveau du besoin." /></span>}
+              <Tile label={<span className="inline-flex items-center gap-1">Rang <HelpTip align="end" label="rang" text="Rang de la projection du titulaire parmi les joueurs du championnat éligibles à son meilleur rôle, projetés de la même façon. Il fixe le niveau du besoin." /></span>}
                 value={need?.rank !== undefined && roleName === need.presetName ? `${ordinal(need.rank)} pct` : '–'}
                 sub={need?.rank !== undefined && roleName === need.presetName ? 'championnat' : 'meilleur rôle seul.'} />
             </dl>

@@ -17,7 +17,7 @@ import {
 } from '../../utils/recruitment';
 import { lockedHint } from '../shell/navigation';
 import RecruitmentPage from '../RecruitmentPage';
-import CandidateTable, { candidateLabel, candidateLayout } from './CandidateTable';
+import CandidateTable, { candidateLabel } from './CandidateTable';
 import CandidateDossier from './CandidateDossier';
 import NeedsPanel from './NeedsPanel';
 import { RecruitmentFacts, RecruitmentHeader, needCounts } from './RecruitmentHeader';
@@ -69,9 +69,11 @@ const BASELINE = 55;
 const search = (market: MarketValues | null) => searchCandidates({ pool: POOL, preset, target, models, baseline: BASELINE, filters: { ...DEFAULT_FILTERS, minMinutes: 900 }, market, asOf: AS_OF, limit: 100 });
 const CANDIDATES: Candidate[] = search(MARKET).candidates;
 
+// Largeurs de liste (px) qui donnent chaque présentation (fitCandidateColumns ; détail dans candidateTable.test.tsx)
+const WIDTHS = { table: 900, compact: 480, cards: 320 };
 const table = (layout: 'table' | 'compact' | 'cards', candidates = CANDIDATES, hasMarket = true) => renderToStaticMarkup(
   <CandidateTable candidates={candidates} selectedId="p1" onSelect={() => {}} incumbentNext={BASELINE} hasMarket={hasMarket} hasComplements={false}
-    fewMinutes={1200} sorted={{ column: 'projection', direction: 'descending' }} layout={layout} />,
+    fewMinutes={1200} sorted={{ column: 'projection', direction: 'descending' }} width={WIDTHS[layout]} />,
 );
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, '\'').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 // Montants et milliers au format fr-FR : espaces insécables ramenées à une espace, comme dans `text`
@@ -231,7 +233,7 @@ describe('Recrutement : contraintes actives et ordre', () => {
     const html = table('table');
     expect(html.match(/aria-sort="/g)).toHaveLength(1);
     expect(html).toMatch(/<th[^>]*aria-sort="descending"[^>]*>[\s\S]*?Proj\./);
-    const none = renderToStaticMarkup(<CandidateTable candidates={CANDIDATES} onSelect={() => {}} hasMarket hasComplements={false} fewMinutes={1200} sorted={null} />);
+    const none = renderToStaticMarkup(<CandidateTable candidates={CANDIDATES} onSelect={() => {}} hasMarket hasComplements={false} fewMinutes={1200} sorted={null} width={WIDTHS.table} />);
     expect(none).not.toContain('aria-sort=');
   });
 });
@@ -268,6 +270,8 @@ describe('Recrutement : liste des candidats', () => {
   it('le tableau resserré retire la colonne d\'estimation (elle reste dans le dossier) ; les cartes la gardent', () => {
     expect(text(table('table'))).toContain('Estim.');
     expect(text(table('compact'))).not.toContain('Estim.');
+    expect(table('compact')).toContain('data-density="compact"');
+    expect(text(table('compact'))).toContain('l\'estimation statistique figure dans le dossier');
     const cards = table('cards');
     expect(cards).toContain('data-recruit="candidate-cards"');
     expect(cards.split('data-field="estimate"').length - 1).toBe(CANDIDATES.length);
@@ -309,12 +313,12 @@ describe('Recrutement : liste des candidats', () => {
   });
 
   it('présentation selon la largeur mesurée : cartes tant que la largeur est inconnue ou étroite', () => {
-    expect(candidateLayout(0, true)).toBe('cards');
-    expect(candidateLayout(320, true)).toBe('cards');
-    expect(candidateLayout(566, true)).toBe('compact');
-    expect(candidateLayout(700, true)).toBe('table');
-    expect(candidateLayout(566, false)).toBe('table');
-    expect(candidateLayout(500, false)).toBe('cards');
+    const none = (width: number) => renderToStaticMarkup(
+      <CandidateTable candidates={CANDIDATES} onSelect={() => {}} hasMarket hasComplements={false} fewMinutes={1200} width={width} />);
+    expect(none(0)).toContain('data-recruit="candidate-cards"');
+    expect(none(320)).toContain('data-recruit="candidate-cards"');
+    expect(none(480)).toContain('data-density="compact"');
+    expect(none(700)).toContain('data-density="comfortable"');
   });
 });
 

@@ -540,6 +540,11 @@ low, grey for the middle third, cool for high. Values **MUST** be printed on or 
   the nature of its content (observed, model, indicative, third-party source). Copper marks the chosen need, the open
   dossier and the column carrying the order, never a projection or a gain. The candidate list has the same rows in
   the same order as a table or as cards. A market value is never shown as a sporting score, nor the reverse.
+- Recruitment interactions (phase 5C.5B.1): a column header that carries an order is a button; pressing it asks for
+  one of the existing orders and never a new one. Copper marks the active order, the open dossier (row, ring and
+  cross-hair on the scatter), an open help button and the selected age range; the zone above the starter's
+  projection uses the context colour, because it is a reference and not a selection. Help opens on click, not on
+  hover.
 
 ## Accessibility
 

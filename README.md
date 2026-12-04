@@ -221,6 +221,7 @@ Variables, first deployment, password change, session revocation and limits:
 |---|---|
 | Frontend | React 19 + TypeScript, Vite, Tailwind CSS |
 | Charts | Recharts |
+| Table state and popovers | TanStack Table (Recruitment candidate list) and Radix Popover, loaded with the Recruitment page only |
 | Data preparation | Python, pandas, pyarrow |
 | Statistical models | NumPy and custom modelling code (`scripts/models.py`, `scripts/lab.py`) |
 | AI summaries | Claude first, Gemini as fallback, through server-side endpoints (`server/`) |

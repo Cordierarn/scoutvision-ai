@@ -8,7 +8,8 @@ import { PositionDataCheck, SlotNeed, displayIndex } from '../../utils/recruitme
 import { FormationView, isExploitableFormation } from '../../utils/teamLineups';
 import { positionLabel, positionName } from '../../utils/labels';
 import { PlayerAvatar } from '../Media';
-import { InfoTip, Panel } from '../ui';
+import { Panel } from '../ui';
+import { HelpTip } from '../ui/Popover';
 import { NEED_FLAGS, NEED_LABELS, NEED_LEGEND, NEED_STATUS, NeedChip, Note, SourceTag, ordinal } from './shared';
 
 export const MANUAL_POSITIONS = ['GK', 'CB', 'FB', 'DM', 'CM', 'AM', 'W', 'ST'];
@@ -114,7 +115,7 @@ const NeedsPanel: React.FC<NeedsPanelProps> = ({
           <Note>
             <span className="inline-flex items-center gap-1 flex-wrap">
               Formation {fallbackFrom.formation} insuffisamment renseignée. Analyse des besoins basée sur {formation.formation}.
-              <InfoTip text={`La formation la plus utilisée (${fallbackFrom.formation}, ${fallbackFrom.matches} matchs) n'a que ${fallbackFrom.slots.length} case${fallbackFrom.slots.length > 1 ? 's' : ''} placée${fallbackFrom.slots.length > 1 ? 's' : ''} sur 11 dans les compositions : aucun besoin n'y est mesurable. Le Recrutement retient la formation la plus utilisée qui donne un onze exploitable.`} />
+              <HelpTip label="formation retenue" text={`La formation la plus utilisée (${fallbackFrom.formation}, ${fallbackFrom.matches} matchs) n'a que ${fallbackFrom.slots.length} case${fallbackFrom.slots.length > 1 ? 's' : ''} placée${fallbackFrom.slots.length > 1 ? 's' : ''} sur 11 dans les compositions : aucun besoin n'y est mesurable. Le Recrutement retient la formation la plus utilisée qui donne un onze exploitable.`} />
             </span>
           </Note>
         )}

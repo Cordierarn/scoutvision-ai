@@ -19,12 +19,14 @@ import { aiCompare } from '../../services/groundedAiService';
 import { Candidate, CandidateView, RoleForecast, displayIndex, leagueLevel, CONTRACT_MONTHS } from '../../utils/recruitment';
 import { metricLabel, positionName } from '../../utils/labels';
 import { CompetitionBadge, PlayerAvatar, TeamLogo } from '../Media';
-import { Delta, InfoTip } from '../ui';
+import { Delta } from '../ui';
+import { HelpTip } from '../ui/Popover';
+import { UncertaintyNote } from './UncertaintyNote';
 import { can, currentEntitlements, lockedMessage } from '../../services/entitlements';
 import { MarketLockNote, marketVisible } from '../analysis/AnalysisParts';
 import { REFERENCE, CONTEXT, DIVERGING } from '../../theme/charts';
 import {
-  CANDIDATE_FLAGS, COMPLEMENT_TIP, EFFICIENT_TIP, FlagChip, GAIN_TIP, INTEGER, SCOUTVISION_ESTIMATE_TIP, SourceKind, SourceTag, Tile, UncertaintyNote,
+  CANDIDATE_FLAGS, COMPLEMENT_TIP, EFFICIENT_TIP, FlagChip, GAIN_TIP, INTEGER, SCOUTVISION_ESTIMATE_TIP, SourceKind, SourceTag, Tile,
   decimal, formatEuros, formatMonth, signedDecimal,
 } from './shared';
 
@@ -38,7 +40,7 @@ const Section: React.FC<{ letter: string; title: string; help?: string; source?:
       {(source || help) && (
         <span className="flex items-center gap-2 shrink-0">
           {source && <SourceTag kind={source} />}
-          {help && <InfoTip text={help} align="end" />}
+          {help && <HelpTip text={help} align="end" label={title.toLowerCase()} />}
         </span>
       )}
     </div>
@@ -226,7 +228,7 @@ const CandidateDossier: React.FC<CandidateDossierProps> = ({
           <Tile label="Projection centrale" value={displayIndex(sport.next)} tone="reference" sub="chez nous" />
           <Tile label="Titulaire projeté" value={sport.incumbentNext !== undefined ? displayIndex(sport.incumbentNext) : '–'}
             sub={incumbentPlayer && sport.incumbentNext !== undefined ? incumbentPlayer.Player : 'pas de référence'} />
-          <Tile label={<span className="inline-flex items-center gap-1">Gain central <InfoTip text={GAIN_TIP} align="end" /></span>}
+          <Tile label={<span className="inline-flex items-center gap-1">Gain central <HelpTip text={GAIN_TIP} align="end" label="gain central" /></span>}
             value={sport.incumbentNext !== undefined ? <Delta value={displayIndex(sport.next) - displayIndex(sport.incumbentNext)} /> : '–'}
             sub="vs titulaire" />
         </dl>
@@ -280,7 +282,7 @@ const CandidateDossier: React.FC<CandidateDossierProps> = ({
           <>
             <dl className="grid grid-cols-2 gap-3">
               <Tile label="Valeur de marché Transfermarkt" value={formatEuros(value.market)} sub="au relevé" />
-              <Tile label={<span className="inline-flex items-center gap-1">Estimation statistique ScoutVision <InfoTip text={SCOUTVISION_ESTIMATE_TIP} align="end" /></span>}
+              <Tile label={<span className="inline-flex items-center gap-1">Estimation statistique ScoutVision <HelpTip text={SCOUTVISION_ESTIMATE_TIP} align="end" label="estimation statistique" /></span>}
                 value={formatEuros(value.estimate)} sub="pas un prix" />
               <Tile label="Contrat" value={formatMonth(value.contract)} tone={value.contractMonths !== undefined && value.contractMonths <= CONTRACT_MONTHS ? 'warn' : 'default'}
                 sub={value.contractMonths !== undefined ? (value.contractMonths < 0 ? 'échu' : `dans ${Math.round(value.contractMonths)} mois`) : 'inconnu'} />
