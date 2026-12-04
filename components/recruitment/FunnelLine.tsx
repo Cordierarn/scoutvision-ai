@@ -6,7 +6,7 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
 import { CandidateFunnel } from '../../utils/recruitment';
-import { InfoTip } from '../ui';
+import { HelpTip } from '../ui/Popover';
 import { INTEGER } from './shared';
 
 const FunnelLine: React.FC<{ funnel: CandidateFunnel; hasMarket: boolean; className?: string }> = ({ funnel: f, hasMarket, className = '' }) => {
@@ -40,7 +40,7 @@ const FunnelLine: React.FC<{ funnel: CandidateFunnel; hasMarket: boolean; classN
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs">
           <span className="text-ink-3">Exclus faute de donnée :</span>
           {excluded.map(([n, label, tip]) => (
-            <span key={label} className="inline-flex items-center gap-1"><span className="num text-ink-2">{INTEGER.format(n)}</span> {label} <InfoTip text={tip} /></span>
+            <span key={label} className="inline-flex items-center gap-1"><span className="num text-ink-2">{INTEGER.format(n)}</span> {label} <HelpTip text={tip} label={label} /></span>
           ))}
         </p>
       )}
