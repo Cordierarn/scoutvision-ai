@@ -23,7 +23,7 @@ import { useElementWidth } from '../Pitch';
 import { REFERENCE, INK } from '../../theme/charts';
 import { ObservationForm } from './ObservationForm';
 import { Note, STATUS_META, SectionBlock, StatusChip, TYPE_LABELS, fmtDate, fmtDateTime } from './shared';
-import { PdfMode } from '../../utils/scoutReportPdf';
+import type { PdfMode } from '../../utils/scoutReportExport';
 import { RATING_LABELS, gridGaps, isBlindHidden } from '../../utils/observationGrid';
 import { EyeOff } from 'lucide-react';
 import { can } from '../../services/entitlements';

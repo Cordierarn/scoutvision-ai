@@ -1,15 +1,17 @@
 /**
- * ScoutVision - export PDF d'un dossier de scouting (jsPDF, texte natif, pagination déterministe)
+ * Tessera - export PDF d'un dossier de scouting (jsPDF, texte natif, pagination déterministe, thème papier)
  *
  * Construit uniquement à partir du ScoutReportRecord (snapshot figé) : jamais depuis la fiche, les
- * données de la saison chargée ou le DOM. Document de base en quatre pages :
- *   1. Synthèse joueur : identité, KPI, valeur, rôles, radar, forces et limites ;
- *   2. Impact et développement : indicateurs des modèles, projection, contexte d'équipe ;
- *   3. Tirs et métriques par famille (sélection utile, annexe complète en mode « complet ») ;
- *   4. Scouting : synthèse ScoutVision (dernière version), priorités d'observation, observations
+ * données de la saison chargée ou le DOM. Document de base :
+ *   1. Couverture : logo, joueur, club · compétition · saison, repères du dossier ;
+ *   2. Synthèse joueur : identité, KPI, valeur, rôles, radar, forces et limites ;
+ *   3. Impact et développement : indicateurs des modèles, projection, contexte d'équipe ;
+ *   4. Tirs et métriques par famille (sélection utile, annexe complète en mode « complet ») ;
+ *   5. Scouting : synthèse Tessera (dernière version), priorités d'observation, observations
  *      du scout, conclusion du scout, puis note de méthodologie.
  * Mode « complet » : annexe avec l'historique des synthèses et toutes les métriques.
- * Primitives et grille : utils/scoutReportPdfKit.ts.
+ * Primitives, thème et grille : utils/scoutReportPdfKit.ts. Ce module porte jsPDF : les écrans l'atteignent par
+ * utils/scoutReportExport.ts, qui ne le charge qu'au premier export.
  */
 
 import { jsPDF } from 'jspdf';
@@ -21,13 +23,14 @@ import { getFlagUrl } from './flags';
 import { formatEuro } from './format';
 import { RATING_LABELS, UNMEASURED_DIMENSIONS, gridGaps, gridTemplate, isBlindHidden } from './observationGrid';
 import {
-  CONTENT_W, FONT, MARGIN, PdfAudit, PdfCanvas, PdfImage, SP, THEME, colX, drawCallout, drawIdentityBlock, drawIndicator,
-  drawBlankGrid, drawKpiRow, drawMethodologyNote, drawMetricRow, drawObservation, drawPageFooter, drawPageHeader, drawRadar, drawRoleBadge, drawSectionTitle, roleBadgeWidth,
+  CONTENT_W, FONT, MARGIN, PdfAudit, PdfCanvas, PdfFonts, PdfImage, SP, THEME, colX, drawCallout, drawCover, drawIdentityBlock, drawIndicator,
+  drawBlankGrid, drawKpiRow, drawMethodologyNote, drawMetricRow, drawNotice, drawObservation, drawPageFooter, drawPageHeader, drawRadar, drawRoleBadge, drawSectionTitle, roleBadgeWidth,
   drawTextBlock, fmtDate, fr, lineHeight, pdfText, signed, span,
 } from './scoutReportPdfKit';
+import { loadPdfFonts } from './scoutReportPdfFonts';
 
 export { pdfText };
-export type { PdfAudit, PdfImage };
+export type { PdfAudit, PdfFonts, PdfImage };
 
 // ============================================
 // OPTIONS, NOM DE FICHIER
@@ -42,6 +45,12 @@ export interface PdfOptions {
   dataGeneratedAt?: string;      // date des données affichée si le snapshot ne l'a pas
   photo?: PdfImage;              // photo du joueur déjà chargée (navigateur), facultative
   flag?: PdfImage;               // drapeau déjà chargé, facultatif
+  fonts?: PdfFonts;              // polices de marque déjà chargées ; absentes : polices standard du PDF
+  /**
+   * Phrase d'indisponibilité quand le compte n'a pas droit à la valeur de marché, au contrat et à l'estimation
+   * (source tierce) : le document ne les imprime pas, même si le snapshot ou un dossier importé les contient.
+   */
+  marketWithheld?: string;
   statusLabel?: (s: ScoutReportRecord['status']) => string;
   typeLabel?: (t: ScoutReportRecord['observations'][number]['type']) => string;
 }
@@ -49,12 +58,12 @@ export interface PdfOptions {
 const STATUS_FR: Record<ScoutReportRecord['status'], string> = { draft: 'Brouillon', to_observe: 'À observer', finalized: 'Finalisé', archived: 'Archivé' };
 const TYPE_FR: Record<ScoutReportRecord['observations'][number]['type'], string> = { video: 'Vidéo', live: 'Live', general: 'Général' };
 
-/** « ScoutVision_<nom>_<saison>_<date>.pdf », accents translittérés, jamais vide */
+/** « Tessera_<nom>_<saison>_<date>.pdf », accents translittérés, jamais vide */
 export function pdfFileName(record: ScoutReportRecord, now = new Date()): string {
   const slug = (s: string) => pdfText(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const name = slug(record.player.name) || 'joueur';
   const season = slug(record.player.season) || 'saison';
-  return `ScoutVision_${name}_${season}_${now.toISOString().slice(0, 10)}.pdf`;
+  return `Tessera_${name}_${season}_${now.toISOString().slice(0, 10)}.pdf`;
 }
 
 // ============================================
@@ -146,8 +155,10 @@ function page1Synthesis({ c, record, facts, options }: Ctx) {
     if (assists !== undefined || xa !== undefined) kpis.push({ label: 'Passes déc. · xA', value: `${assists !== undefined ? fmtValue(assists) : '—'} · ${xa !== undefined ? fr(xa, 1) : '—'}`, sub: 'saison' });
   }
   if (role) kpis.push({ label: 'Rôle principal', value: role, sub: roleIndex !== undefined ? `indice ${roleIndex} / 100` : undefined });
-  if (facts.values.marketValueTransfermarkt) kpis.push({ label: 'Valeur marché', value: facts.values.marketValueTransfermarkt, sub: 'Transfermarkt' });
-  else if (facts.values.estimatedValueScoutVision) kpis.push({ label: 'Estimation ScoutVision', value: facts.values.estimatedValueScoutVision, sub: 'statistique, pas un prix' });
+  if (!options.marketWithheld) {
+    if (facts.values.marketValueTransfermarkt) kpis.push({ label: 'Valeur marché', value: facts.values.marketValueTransfermarkt, sub: 'Transfermarkt' });
+    else if (facts.values.estimatedValueScoutVision) kpis.push({ label: 'Estimation Tessera', value: facts.values.estimatedValueScoutVision, sub: 'statistique, pas un prix' });
+  }
   drawKpiRow(c, kpis.slice(0, 6));
   c.closeSection();
   c.space(SP.xs);
@@ -170,10 +181,11 @@ function page1Synthesis({ c, record, facts, options }: Ctx) {
 
   const valueRows: { label: string; value: string; sub?: string }[] = [
     { label: 'Valeur de marché Transfermarkt', value: facts.values.marketValueTransfermarkt ?? 'Non disponible' },
-    { label: 'Estimation statistique ScoutVision', value: facts.values.estimatedValueScoutVision ?? 'Non disponible', sub: facts.values.estimatedValueScoutVision ? `erreur typique ${facts.values.estimatedValueTypicalError ?? '—'} · estimation statistique, pas un prix` : undefined },
+    { label: 'Estimation statistique Tessera', value: facts.values.estimatedValueScoutVision ?? 'Non disponible', sub: facts.values.estimatedValueScoutVision ? `erreur typique ${facts.values.estimatedValueTypicalError ?? '—'} · estimation statistique, pas un prix` : undefined },
     { label: 'Contrat', value: facts.contractUntil ? `jusqu'au ${fmtDate(facts.contractUntil)}` : 'Non renseigné' },
   ];
-  let rightY = drawCallout(c, rightX, top, rightW, 'Valeur', valueRows);
+  // Donnée d'une source tierce non remise à ce compte : l'encadré l'explique, aucune valeur n'est imprimée
+  let rightY = options.marketWithheld ? drawNotice(c, rightX, top, rightW, 'Valeur', options.marketWithheld) : drawCallout(c, rightX, top, rightW, 'Valeur', valueRows);
   rightY += SP.xs;
 
   const roles = snap.bestRoles.length ? snap.bestRoles : facts.scoutVisionRoleIndices;
@@ -189,8 +201,8 @@ function page1Synthesis({ c, record, facts, options }: Ctx) {
   });
   const secondaryRows = secondaries.length ? badgeLines.length : 0;
   const rolesH = 8 + (primary ? 9 : 0) + secondaryRows * 8 + (primary ? 0 : 6) + 6;
-  c.rect(rightX, rightY, rightW, rolesH, THEME.white, THEME.rule, 1.2); c.rect(rightX, rightY, rightW, 1.2, THEME.navy);
-  c.font(FONT.note, THEME.ink3, 'bold'); c.text('RÔLES SCOUTVISION', rightX + 3.5, rightY + 5.4);
+  c.rect(rightX, rightY, rightW, rolesH, THEME.surface, THEME.rule); c.rect(rightX, rightY, rightW, 0.7, THEME.ink);
+  c.font(FONT.note, THEME.ink3, 'bold'); c.text('RÔLES TESSERA', rightX + 3.5, rightY + 5.4);
   let ry = rightY + 8;
   if (primary) { drawRoleBadge(c, rightX + 3.5, ry, primary, true); ry += 9; }
   if (secondaries.length) {
@@ -212,22 +224,22 @@ function page1Synthesis({ c, record, facts, options }: Ctx) {
   const { strengths, limits } = strengthsAndLimits(facts, 5);
   const half = span(6);
   const colTop = c.y;
-  c.font(FONT.note, THEME.cyanInk, 'bold'); c.text('FORCES', MARGIN, colTop + 3);
-  c.font(FONT.note, THEME.red, 'bold'); c.text('LIMITES', colX(6), colTop + 3);
+  c.font(FONT.note, THEME.ink, 'bold'); c.text('FORCES', MARGIN, colTop + 3);
+  c.font(FONT.note, THEME.ink, 'bold'); c.text('LIMITES', colX(6), colTop + 3);
   let yl = colTop + 5, yr = colTop + 5;
   if (strengths.length) strengths.forEach(m => { yl = drawMetricRow(c, MARGIN, yl, half, rowOf(m)); });
   else { c.font(FONT.small, THEME.ink3); c.text('Aucune métrique au 75e percentile ou plus.', MARGIN, yl + 3.5); yl += 6; }
   if (limits.length) limits.forEach(m => { yr = drawMetricRow(c, colX(6), yr, half, rowOf(m)); });
   else { c.font(FONT.small, THEME.ink3); c.text('Aucune métrique au 25e percentile ou moins.', colX(6), yr + 3.5); yr += 6; }
   c.y = Math.max(yl, yr) + 1.5;
-  drawTextBlock(c, 'Percentiles du pipeline ScoutVision : rang parmi les joueurs du même groupe de poste, du même niveau de compétition et de la même saison. Ils classent un volume, pas une qualité ; « inv. » : moins c\'est mieux.', { size: FONT.note, color: THEME.ink3 });
+  drawTextBlock(c, 'Percentiles du pipeline Tessera : rang parmi les joueurs du même groupe de poste, du même niveau de compétition et de la même saison. Ils classent un volume, pas une qualité ; « inv. » : moins c\'est mieux.', { size: FONT.note, color: THEME.ink3 });
   c.closeSection();
 }
 
-function page2Impact({ c, record, facts }: Ctx) {
+function page2Impact({ c, record, facts, options }: Ctx) {
   const snap = record.dataSnapshot, ind = snap.indicators ?? {};
   c.addPage();
-  drawSectionTitle(c, 'Impact et développement', { tag: 'Données ScoutVision' });
+  drawSectionTitle(c, 'Impact et développement', { tag: 'Données Tessera' });
   const leftW = span(6), rightX = colX(6), rightW = span(6);
   const top = c.y;
   const pageBefore = c.page;
@@ -243,7 +255,7 @@ function page2Impact({ c, record, facts }: Ctx) {
       interpretation: `${r.off !== undefined ? `Offensif ${signed(r.off, 3)}` : ''}${r.off !== undefined && r.def !== undefined ? ' · ' : ''}${r.def !== undefined ? `défensif ${signed(r.def, 3)}` : ''}${r.pct !== undefined ? ` · P${r.pct} dans la ligue` : ''}`.trim() || undefined,
       context: `Plus-minus régularisé sur deux saisons${r.minutes !== undefined ? `, ${Math.round(r.minutes).toLocaleString('fr-FR')} min prises en compte` : ''}.`,
       limit: r.reliability ? `fiabilité ${reliabilityLabel(r.reliability.net)} dans cette ligue (nette ${fr(r.reliability.net, 2)}, défense ${fr(r.reliability.def, 2)} ; 1 = parfaitement fiable).` : 'fiabilité de la ligue inconnue.',
-      tone: r.net < 0 ? THEME.orange : THEME.cyan,
+      tone: r.net < 0 ? THEME.warning : undefined,
     }); items++;
   }
   if (ind.finishing) {
@@ -253,7 +265,7 @@ function page2Impact({ c, record, facts }: Ctx) {
       interpretation: f.skill > 0 ? 'Marque plus que son xG ne le prévoit.' : f.skill < 0 ? 'Marque moins que son xG ne le prévoit.' : 'Conforme à son xG.',
       context: `${f.shots} tirs en carrière, estimation resserrée vers la moyenne.`,
       limit: f.shots < 50 ? 'petit échantillon (moins de 50 tirs).' : 'la finition est l\'une des qualités les moins stables d\'une saison à l\'autre.',
-      tone: f.skill < 0 ? THEME.orange : THEME.cyan,
+      tone: f.skill < 0 ? THEME.warning : undefined,
     }); items++;
   }
   if (ind.passShare) {
@@ -269,13 +281,13 @@ function page2Impact({ c, record, facts }: Ctx) {
   if (relay) {
     drawIndicator(c, MARGIN, leftW, { title: 'Rôle de relais', value: `${fmtValue(relay.value)} · P${relay.percentile}`, interpretation: 'Centralité dans le réseau de passes : part des circuits qui passent par le joueur.', context: 'Décrit une fonction dans le jeu de l\'équipe, pas une qualité.' }); items++;
   }
-  if (ind.valuation?.market || ind.valuation?.estimate) {
-    const v = ind.valuation;
+  if (!options.marketWithheld && (ind.valuation?.market || ind.valuation?.estimate)) {
+    const v = ind.valuation!;
     const ratio = v.market && v.estimate ? Math.round((v.estimate / v.market) * 100) : undefined;
     drawIndicator(c, MARGIN, leftW, {
       title: 'Valeur et performance', value: v.estimate ? `${formatEuro(v.estimate)} estimés` : `${formatEuro(v.market!)} de valeur de marché`,
       interpretation: ratio !== undefined ? `Estimation statistique = ${ratio} % de la valeur de marché Transfermarkt (${formatEuro(v.market!)}).` : v.estimate ? 'Valeur de marché Transfermarkt non disponible.' : 'Estimation statistique non disponible.',
-      context: 'Modèle de valeur ScoutVision à partir de la performance.',
+      context: 'Modèle de valeur Tessera à partir de la performance.',
       limit: v.estimate ? `erreur typique ${facts.values.estimatedValueTypicalError ?? '×1,7'} ; une estimation statistique, pas un prix.` : undefined,
     }); items++;
   }
@@ -291,7 +303,7 @@ function page2Impact({ c, record, facts }: Ctx) {
   drawSectionTitle(c, 'Développement', { level: 2, x, width: w });
   const age = record.player.age ?? facts.player.age;
   if (snap.projection && snap.projection.length) {
-    drawTextBlock(c, `Projection statistique ScoutVision : percentile actuel → percentile attendu la saison prochaine, d'après les courbes d'âge du rôle${age !== undefined ? ` (${age} ans)` : ''}. Effet de l'âge et retour vers la moyenne inclus. Une tendance, pas un verdict.`, { size: FONT.small, color: THEME.ink2, x, width: w });
+    drawTextBlock(c, `Projection statistique Tessera : percentile actuel → percentile attendu la saison prochaine, d'après les courbes d'âge du rôle${age !== undefined ? ` (${age} ans)` : ''}. Effet de l'âge et retour vers la moyenne inclus. Une tendance, pas un verdict.`, { size: FONT.small, color: THEME.ink2, x, width: w });
     c.space(2);
     c.font(FONT.note, THEME.ink3, 'bold');
     c.text('MÉTRIQUE', x, c.y + 3); c.text('ACTUEL → PROJETÉ', x + w - 16, c.y + 3, { align: 'right' }); c.text('ÉCART', x + w, c.y + 3, { align: 'right' });
@@ -302,19 +314,19 @@ function page2Impact({ c, record, facts }: Ctx) {
       const d = pr.projected - pr.current;
       c.font(FONT.body, THEME.ink); c.text(c.fit(pr.label, w - 44), x, c.y + lh * 0.7);
       c.font(FONT.body, THEME.ink, 'bold'); c.text(`P${pr.current} → P${pr.projected}`, x + w - 16, c.y + lh * 0.7, { align: 'right' });
-      c.font(FONT.body, d > 0 ? THEME.cyanInk : d < 0 ? THEME.orange : THEME.ink3, 'bold'); c.text(signed(d, 0), x + w, c.y + lh * 0.7, { align: 'right' });
-      c.rule(c.y + lh, x, w, THEME.fill, 0.2);
+      c.font(FONT.body, d > 0 ? THEME.positive : d < 0 ? THEME.negative : THEME.ink3, 'bold'); c.text(signed(d, 0), x + w, c.y + lh * 0.7, { align: 'right' });
+      c.rule(c.y + lh, x, w, THEME.rule, 0.2);
       c.y += lh;
     });
     c.space(2);
     const up = snap.projection.filter(q => q.projected > q.current).length, down = snap.projection.filter(q => q.projected < q.current).length, flat = snap.projection.length - up - down;
     drawTextBlock(c, `Évolution attendue sur un an : ${up} métrique${up > 1 ? 's' : ''} en hausse, ${down} en baisse, ${flat} stable${flat > 1 ? 's' : ''}. Les percentiles extrêmes reviennent vers la moyenne ; l'effet de l'âge dépend du rôle.`, { size: FONT.small, color: THEME.ink2, x, width: w });
   } else {
-    drawTextBlock(c, 'Projection statistique ScoutVision indisponible : courbes d\'âge absentes pour ce rôle ou âge inconnu.', { size: FONT.small, color: THEME.ink3, x, width: w });
+    drawTextBlock(c, 'Projection statistique Tessera indisponible : courbes d\'âge absentes pour ce rôle ou âge inconnu.', { size: FONT.small, color: THEME.ink3, x, width: w });
   }
   if (snap.seasonInProgress || facts.sample.seasonInProgress === true) {
     c.space(2);
-    drawTextBlock(c, 'Saison en cours au moment du snapshot : échantillon partiel, les percentiles et la projection peuvent encore bouger.', { size: FONT.small, color: THEME.orange, x, width: w });
+    drawTextBlock(c, 'Saison en cours au moment du snapshot : échantillon partiel, les percentiles et la projection peuvent encore bouger.', { size: FONT.small, color: THEME.warning, x, width: w });
   }
   // Métriques du rôle : percentile actuel, point de départ de la projection
   const roleRows = roleMetrics(facts, record.role ?? snap.bestRoles[0]?.role, 8);
@@ -345,7 +357,7 @@ function page2Impact({ c, record, facts }: Ctx) {
 
 function page3Metrics({ c, facts, mode }: Ctx) {
   c.addPage();
-  drawSectionTitle(c, 'Tirs et métriques', { tag: 'Données ScoutVision' });
+  drawSectionTitle(c, 'Tirs et métriques', { tag: 'Données Tessera' });
 
   if (facts.shots) {
     c.openSection('Tirs');
@@ -383,7 +395,7 @@ function page3Metrics({ c, facts, mode }: Ctx) {
   families.forEach(fam => {
     const rows = Math.ceil(fam.metrics.length / 2);
     c.ensureSpace(Math.min(7 + rows * lh, 40));
-    c.font(FONT.small, THEME.navy, 'bold'); c.text(fam.label.toUpperCase(), MARGIN, c.y + 3.2);
+    c.font(FONT.small, THEME.ink, 'bold'); c.text(fam.label.toUpperCase(), MARGIN, c.y + 3.2);
     c.rule(c.y + 4.6, MARGIN, CONTENT_W, THEME.rule, 0.2);
     c.y += 6.5;
     for (let i = 0; i < fam.metrics.length; i += 2) {
@@ -397,7 +409,7 @@ function page3Metrics({ c, facts, mode }: Ctx) {
   });
   if (mode === 'complet' && facts.otherStats.length) {
     c.ensureSpace(14);
-    c.font(FONT.small, THEME.navy, 'bold'); c.text('TOTAUX DE SAISON SANS PERCENTILE', MARGIN, c.y + 3.2);
+    c.font(FONT.small, THEME.ink, 'bold'); c.text('TOTAUX DE SAISON SANS PERCENTILE', MARGIN, c.y + 3.2);
     c.rule(c.y + 4.6, MARGIN, CONTENT_W, THEME.rule, 0.2); c.y += 6.5;
     drawTextBlock(c, facts.otherStats.map(s => `${s.stat} ${fmtValue(s.value)}`).join('  ·  '), { size: FONT.small, color: THEME.ink2 });
   }
@@ -475,15 +487,15 @@ function page4Scouting({ c, record, summary, typeLabel }: Ctx) {
   c.addPage();
   drawSectionTitle(c, 'Scouting', { tag: 'trois couches : synthèse générée · priorités · observations du scout' });
 
-  // A. Synthèse ScoutVision
-  c.openSection('Synthèse ScoutVision');
-  drawSectionTitle(c, 'A · Synthèse ScoutVision', { level: 2, tag: summary ? `texte généré · ${summary.model} · prompt ${summary.promptVersion} · ${fmtDate(summary.generatedAt)}` : 'aucune synthèse générée' });
+  // A. Synthèse Tessera
+  c.openSection('Synthèse Tessera');
+  drawSectionTitle(c, 'A · Synthèse Tessera', { level: 2, tag: summary ? `texte généré · ${summary.model} · prompt ${summary.promptVersion} · ${fmtDate(summary.generatedAt)}` : 'aucune synthèse générée' });
   if (summary) {
-    drawTextBlock(c, 'Synthèse rédigée par le modèle à partir des seuls faits du snapshot (grounding ScoutVision). À relire : elle résume les chiffres, elle n\'évalue pas le joueur.', { size: FONT.note, color: THEME.ink3 });
+    drawTextBlock(c, 'Synthèse rédigée par le modèle à partir des seuls faits du snapshot (grounding Tessera). À relire : elle résume les chiffres, elle n\'évalue pas le joueur.', { size: FONT.note, color: THEME.ink3 });
     c.space(1.5);
     drawSummary(c, summary.content, true);
   } else {
-    drawTextBlock(c, 'Aucune synthèse ScoutVision dans ce dossier : les données des pages précédentes et les observations ci-dessous constituent le rapport.', { size: FONT.body, color: THEME.ink2 });
+    drawTextBlock(c, 'Aucune synthèse Tessera dans ce dossier : les données des pages précédentes et les observations ci-dessous constituent le rapport.', { size: FONT.body, color: THEME.ink2 });
     c.space(SP.xs);
   }
   c.closeSection();
@@ -499,8 +511,8 @@ function page4Scouting({ c, record, summary, typeLabel }: Ctx) {
       c.font(FONT.body + 0.5);
       const lines = c.wrap(pr, CONTENT_W - 12);
       c.ensureSpace(lines.length * lh + 2);
-      c.rect(MARGIN, c.y + 0.6, 6, 6, THEME.fillNavy, undefined, 1);
-      c.font(FONT.small, THEME.navy, 'bold'); c.text(String(i + 1), MARGIN + 3, c.y + 4.9, { align: 'center' });
+      c.rect(MARGIN, c.y + 0.6, 6, 6, THEME.surface, THEME.ruleStrong);
+      c.font(FONT.small, THEME.ink, 'bold'); c.text(String(i + 1), MARGIN + 3, c.y + 4.9, { align: 'center' });
       c.font(FONT.body + 0.5, THEME.ink);
       lines.forEach(l => { c.text(l, MARGIN + 9, c.y + lh * 0.75); c.y += lh; });
       c.y += 1.6;
@@ -556,16 +568,20 @@ function methodology({ c, record, facts, summary, options, statusLabel }: Ctx) {
   const snap = record.dataSnapshot;
   const dataDate = snap.dataUpdatedAt ?? options.dataGeneratedAt;
   const lines = [
-    `Dossier ${statusLabel(record.status).toLowerCase()} créé le ${fmtDate(record.createdAt)}, modifié le ${fmtDate(record.updatedAt)} ; données ScoutVision du ${dataDate ? fmtDate(dataDate) : 'date non renseignée'} figées dans le dossier (snapshot) ; export du ${fmtDate((options.now ?? new Date()).toISOString())}.`,
+    `Dossier ${statusLabel(record.status).toLowerCase()} créé le ${fmtDate(record.createdAt)}, modifié le ${fmtDate(record.updatedAt)} ; données Tessera du ${dataDate ? fmtDate(dataDate) : 'date non renseignée'} figées dans le dossier (snapshot) ; export du ${fmtDate((options.now ?? new Date()).toISOString())}.`,
     `Ligne joueur-saison ${record.player.playerSeasonId} : ${record.player.team}, ${record.player.competitionName ?? record.player.competition}, saison ${record.player.season}. Un joueur a un dossier par club et par compétition.`,
     'Percentiles : rang (0-100) parmi les joueurs du même groupe de poste, du même niveau de compétition et de la même saison ; ils classent un volume, pas une qualité. Métriques « inv. » : moins c\'est mieux.',
-    'Indice de rôle ScoutVision : composite pondéré de percentiles (0-100), le même que celui du Chasseur de pépites ; ce n\'est ni un percentile ni une note globale.',
+    'Indice de rôle Tessera : composite pondéré de percentiles (0-100), le même que celui du Chasseur de pépites ; ce n\'est ni un percentile ni une note globale.',
     'RAPM : plus-minus régularisé sur deux saisons (xG par 90, net = offensif + défensif) avec la fiabilité de la ligue ; finition : buts au-delà de l\'xG par 100 tirs, resserrée vers la moyenne ; part des passes : réseau de passes de l\'équipe.',
-    `Valeur : valeur de marché Transfermarkt et estimation statistique ScoutVision (erreur typique ${facts.values.estimatedValueTypicalError ?? '×1,7'}) ; une estimation, jamais un prix de transfert.`,
-    'Projection statistique ScoutVision : courbes d\'âge du rôle, effet de l\'âge et retour vers la moyenne ; une tendance, pas une prévision de niveau.',
+    options.marketWithheld
+      ? `Valeur de marché, contrat et estimation : non imprimés dans ce document. ${options.marketWithheld}`
+      : `Valeur : valeur de marché Transfermarkt et estimation statistique Tessera (erreur typique ${facts.values.estimatedValueTypicalError ?? '×1,7'}) ; une estimation, jamais un prix de transfert.`,
+    'Projection statistique Tessera : courbes d\'âge du rôle, effet de l\'âge et retour vers la moyenne ; une tendance, pas une prévision de niveau.',
     summary ? `Synthèse : générée par ${summary.model}${summary.requestedModel && summary.requestedModel !== summary.model ? ` (modèle demandé ${summary.requestedModel})` : ''}, prompt ${summary.promptVersion}, le ${fmtDate(summary.generatedAt)} ; ${record.generatedSummaries.length} version${record.generatedSummaries.length > 1 ? 's' : ''} dans le dossier.` : 'Synthèse : aucune version générée dans ce dossier.',
     'Observations du scout : saisies par l\'observateur (vidéo, live, général) ; elles ne sont ni générées ni complétées par un modèle et ne modifient aucun chiffre.',
-    'Polices standard du PDF : caractères hors Latin-1 translittérés (ł → l, Đ → D).',
+    c.brandFonts
+      ? 'Polices incorporées : IBM Plex Sans et Newsreader (SIL OFL 1.1) ; un caractère absent de ces polices est translittéré ou remplacé par « ? ».'
+      : 'Polices standard du PDF (polices de marque non chargées) : les caractères hors Latin-1 sont translittérés, sans leurs signes diacritiques.',
   ];
   if (record.evaluation?.blind) lines.push(isBlindHidden(record.evaluation)
     ? 'Évaluation en aveugle : ce document ne contient aucun percentile, indice, valeur ni synthèse ; ils seront visibles après la première note globale du scout.'
@@ -579,11 +595,15 @@ function methodology({ c, record, facts, summary, options, statusLabel }: Ctx) {
 // DOCUMENT
 // ============================================
 
-export interface BuiltPdf { doc: jsPDF; pages: number; summary: GeneratedSummary | undefined; audit: PdfAudit }
+export interface BuiltPdf {
+  doc: jsPDF; pages: number; summary: GeneratedSummary | undefined; audit: PdfAudit;
+  /** Texte écrit sur chaque page, tel qu'il est imprimé (tests, contrôles d'intégrité) */
+  texts: string[];
+}
 
 /**
- * Document PDF d'un dossier. Renvoie le document, le nombre de pages, la synthèse imprimée et
- * l'audit de mise en page (police minimale, textes hors marges, sections vides) ; `pdfFileName` donne le nom.
+ * Document PDF d'un dossier. Renvoie le document, le nombre de pages, la synthèse imprimée,
+ * l'audit de mise en page (police minimale, textes hors marges, sections vides) et le texte des pages ; `pdfFileName` donne le nom.
  */
 export function buildReportPdf(record: ScoutReportRecord, options: PdfOptions = {}): BuiltPdf {
   const now = options.now ?? new Date();
@@ -592,11 +612,27 @@ export function buildReportPdf(record: ScoutReportRecord, options: PdfOptions = 
   const typeLabel = options.typeLabel ?? (t => TYPE_FR[t]);
   const summaries = record.generatedSummaries;
   const summary = (options.summaryId ? summaries.find(s => s.id === options.summaryId) : undefined) ?? summaries[summaries.length - 1];
-  const p = record.player;
-  const headerInfo = { status: statusLabel(record.status), date: `exporté le ${fmtDate(now.toISOString())}`, player: p.name, season: p.seasonLabel ?? p.season };
-  const c = new PdfCanvas((canvas, page) => drawPageHeader(canvas, page, headerInfo));
-  const ctx: Ctx = { c, record, facts: record.dataSnapshot.facts, summary, options: { ...options, now }, mode, statusLabel, typeLabel };
+  const p = record.player, snap = record.dataSnapshot;
+  const season = p.seasonLabel ?? p.season, competition = p.competitionName ?? p.competition;
+  const dataDate = snap.dataUpdatedAt ?? options.dataGeneratedAt;
+  const cover = {
+    kicker: 'Rapport de scouting', name: p.name,
+    subtitle: [p.team, competition, `saison ${season}`].filter(Boolean).join('  ·  '),
+    detail: `Dossier créé le ${fmtDate(record.createdAt)}, modifié le ${fmtDate(record.updatedAt)}, exporté le ${fmtDate(now.toISOString())}`,
+    facts: [
+      { label: 'Rôle analysé', value: record.role ?? snap.bestRoles[0]?.role ?? 'Non défini' },
+      { label: 'Statut du dossier', value: statusLabel(record.status) },
+      { label: 'Données du', value: dataDate ? fmtDate(dataDate) : 'Date non renseignée' },
+    ],
+    disclaimer: 'Ce rapport éclaire une décision de recrutement ; il ne remplace pas une observation en direct. Données statistiques : aucun score n\'est un verdict.',
+  };
+  // Page 1 : couverture ; pages suivantes : rappel du document en tête
+  const c = new PdfCanvas((canvas, page) => (page === 1 ? drawCover(canvas, cover) : drawPageHeader(canvas, { player: p.name, season })), options.fonts);
+  c.doc.setProperties({ title: `Rapport de scouting – ${p.name} – ${season}`, subject: `Rapport de scouting Tessera : ${[p.team, competition, `saison ${season}`].filter(Boolean).join(', ')}`, author: 'Tessera', creator: 'Tessera', keywords: 'scouting, football, Tessera' });
+  c.doc.setLanguage('fr-FR');
+  const ctx: Ctx = { c, record, facts: snap.facts, summary, options: { ...options, now }, mode, statusLabel, typeLabel };
 
+  c.addPage();
   if (isBlindHidden(record.evaluation)) {
     // Dossier en aveugle non révélé : fiche d'observation sans aucune donnée chiffrée, quel que soit le mode
     blindSheet(ctx);
@@ -610,9 +646,9 @@ export function buildReportPdf(record: ScoutReportRecord, options: PdfOptions = 
   methodology(ctx);
 
   const total = c.page;
-  const footer = { player: p.name, season: p.seasonLabel ?? p.season, status: statusLabel(record.status), reportDate: fmtDate(record.updatedAt) };
-  for (let i = 1; i <= total; i++) drawPageFooter(c, i, total, footer);
-  return { doc: c.doc, pages: total, summary, audit: c.audit() };
+  const footer = { player: p.name, season, status: statusLabel(record.status), reportDate: fmtDate(record.updatedAt) };
+  for (let i = 2; i <= total; i++) drawPageFooter(c, i, total, footer);   // la couverture compte dans la numérotation, sans pied de page
+  return { doc: c.doc, pages: total, summary, audit: c.audit(), texts: c.pageTexts() };
 }
 
 // ============================================
@@ -651,21 +687,16 @@ export function loadPdfImage(url: string | undefined | null, opts: { maxPx?: num
   });
 }
 
-/** Télécharge le PDF du dossier (photo et drapeau chargés si possible) ; renvoie le nom, le nombre de pages et l'audit */
+/** Télécharge le PDF du dossier (polices de marque, photo et drapeau chargés si possible) ; renvoie le nom, le nombre de pages et l'audit */
 export async function downloadReportPdf(record: ScoutReportRecord, options: PdfOptions = {}): Promise<{ fileName: string; pages: number; audit: PdfAudit }> {
   const code = record.dataSnapshot.facts.player.nationalityCode;
-  const [photo, flag] = await Promise.all([
+  const [photo, flag, fonts] = await Promise.all([
     options.photo ?? loadPdfImage(record.player.image, { maxPx: 240, format: 'JPEG' }),
     options.flag ?? loadPdfImage(getFlagUrl(code ? String(code) : undefined), { maxPx: 64, format: 'PNG' }),
+    options.fonts ?? loadPdfFonts(),
   ]);
-  const { doc, pages, audit } = buildReportPdf(record, { ...options, photo, flag });
+  const { doc, pages, audit } = buildReportPdf(record, { ...options, photo, flag, fonts });
   const fileName = pdfFileName(record, options.now);
   doc.save(fileName);
   return { fileName, pages, audit };
-}
-
-/** Texte des pages (flux de contenu), pour les tests : le texte est écrit tel quel par les polices standard */
-export function pdfPageTexts(doc: jsPDF): string[] {
-  const pages = (doc as unknown as { internal: { pages: string[][] } }).internal.pages;
-  return pages.slice(1).map(p => (Array.isArray(p) ? p.join('\n') : String(p)));
 }

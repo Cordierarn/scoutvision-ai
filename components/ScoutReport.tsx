@@ -18,7 +18,7 @@ import {
 } from '../services/scoutReportStore';
 import { ScoutReportError } from '../services/scoutReportService';
 import { ReportStatus, ScoutReportRecord } from '../types/scoutReport';
-import { PdfMode, downloadReportPdf } from '../utils/scoutReportPdf';
+import { PdfMode, downloadReportPdf } from '../utils/scoutReportExport';
 import { EmptyState, PageHeader } from './ui';
 import { createDossier, generateAndStore } from './reports/generateReport';
 import { PlayerPicker } from './reports/PlayerPicker';

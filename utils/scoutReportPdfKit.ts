@@ -1,22 +1,25 @@
 /**
- * ScoutVision - kit de primitives PDF (jsPDF, texte natif, vecteurs)
+ * Tessera - kit de primitives PDF (jsPDF, texte natif, vecteurs), thème papier
  *
  * Grille, thème et composants réutilisés par utils/scoutReportPdf.ts pour composer le dossier :
- * en-tête et pied de page, titres, bloc d'identité, tuiles KPI, lignes de métrique avec barre de
+ * couverture, en-tête et pied de page, titres, bloc d'identité, tuiles KPI, lignes de métrique avec barre de
  * percentile, badges de rôle, radar vectoriel, blocs de texte paginés, observations, note de
  * méthodologie. Chaque primitive dessine à partir de la position courante (ou d'une position
  * donnée) et renvoie la nouvelle position Y. Le canevas trace aussi ce que les tests vérifient :
- * taille minimale de police utilisée, texte hors marges, sections sans contenu.
+ * taille minimale de police utilisée, texte hors marges, sections sans contenu, texte écrit page par page.
  *
- * Polices : Helvetica standard (WinAnsi), donc texte extractible et PDF léger ; les caractères
- * hors Latin-1 sont translittérés (pdfText). Une police Unicode embarquée (Inter, Noto Sans)
- * pèserait 300 à 600 Ko par style sans sous-ensemble : écartée, voir docs/ai-reports.md.
+ * Couleurs : thème papier des jetons de marque (theme/tokens.generated.ts), aucune couleur écrite ici.
+ * Polices : IBM Plex Sans et Newsreader incorporées quand elles sont fournies (PdfFonts : le moteur n'en garde
+ * que les glyphes utilisés, texte Unicode extractible) ; sinon polices standard du PDF (WinAnsi) et caractères hors
+ * Latin-1 translittérés (pdfText). Voir docs/ai-reports.md.
  */
 
 import { jsPDF } from 'jspdf';
+import { CHART_VALUES, PERCENTILE_BOUNDS } from '../theme/tokens.generated';
+import { LOGO_HORIZONTAL, LOGO_INKS, LOGO_SYMBOL, LOGO_WORDMARK } from '../components/brand/logo.generated';
 
 // ============================================
-// TEXTE : polices standard (WinAnsi) → caractères hors Latin-1 translittérés
+// TEXTE : polices standard (WinAnsi) → caractères hors Latin-1 translittérés ; polices de marque → Unicode
 // ============================================
 
 // Ponctuation WinAnsi rendue telle quelle par les polices standard (puce, points de suspension, tirets, guillemets, €, œ)
@@ -46,25 +49,32 @@ export function pdfText(input: string): string {
 
 export type Rgb = readonly [number, number, number];
 
-/** Identité ScoutVision sur fond blanc : navy pour les bandeaux et titres, cyan pour les accents */
+const PAPER = CHART_VALUES.paper;
+const rgb = (hex: string): Rgb => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+
+/** Thème papier (jetons de marque) : fond ivoire, encres obsidienne, cuivre réservé à l'identité, jamais à la performance */
 export const THEME = {
-  navy: [11, 17, 26] as Rgb,          // #0B111A
-  cyan: [0, 229, 255] as Rgb,         // #00E5FF : barres, accents (jamais pour du texte sur blanc)
-  cyanInk: [0, 122, 140] as Rgb,      // cyan assombri pour un texte lisible sur blanc (contraste ≥ 4,5)
-  ink: [17, 24, 39] as Rgb,           // #111827
-  ink2: [75, 85, 99] as Rgb,
-  ink3: [107, 114, 128] as Rgb,       // notes (contraste 4,6 sur blanc)
-  orange: [180, 83, 9] as Rgb,        // projection négative, avertissement
-  red: [185, 28, 28] as Rgb,          // limite forte uniquement
-  rule: [209, 213, 219] as Rgb,
-  fill: [243, 244, 246] as Rgb,
-  fillNavy: [232, 236, 242] as Rgb,
-  white: [255, 255, 255] as Rgb,
+  page: rgb(PAPER.canvas),            // fond de page
+  surface: rgb(PAPER.surface),        // tuiles, encadrés, puces
+  rule: rgb(PAPER.grid),              // filets, pistes des barres
+  ruleStrong: rgb(PAPER.axis),        // filets d'en-tête, cases à cocher
+  ink: rgb(PAPER.textStrong),
+  ink2: rgb(PAPER.text),
+  ink3: rgb(PAPER.textMuted),         // notes (contraste 5,4 sur le fond de page)
+  accent: rgb(PAPER.selection),       // cuivre : logo, repère de chapitre, filet de couverture
+  series: rgb(PAPER.series[0]),       // tracé du radar
+  positive: rgb(PAPER.positive),      // sens d'une évolution, toujours avec son signe
+  negative: rgb(PAPER.negative),
+  warning: rgb(PAPER.warning),        // limites et avertissements, toujours avec un mot
+  tiers: PAPER.percentile.map(rgb),   // paliers de percentile, du plus bas au plus haut
 };
+
+/** Couleur du palier d'un percentile (bornes de présentation des jetons) ; la valeur est toujours écrite à côté */
+export const tierColor = (pct: number): Rgb => THEME.tiers[Math.max(0, PERCENTILE_BOUNDS.findIndex(([lo, hi]) => pct >= lo && pct <= hi))] ?? THEME.tiers[2];
 
 export const PAGE_W = 210, PAGE_H = 297;
 export const MARGIN = 15;                       // marges latérales et verticales
-export const HEADER_H = 14;                     // zone haute réservée (bandeau ou rappel)
+export const HEADER_H = 10;                     // zone haute réservée (rappel du document)
 export const FOOTER_H = 9;                      // pied de page sur une ligne
 export const CONTENT_W = PAGE_W - 2 * MARGIN;
 export const CONTENT_TOP = MARGIN + HEADER_H;
@@ -80,10 +90,10 @@ export const colX = (i: number) => MARGIN + i * (COL_W + GRID.gutter);
 export const span = (n: number) => n * COL_W + (n - 1) * GRID.gutter;
 
 /** Tailles de police (pt) ; MIN est la plus petite autorisée sur le document */
-export const FONT = { title: 20, name: 18, h2: 11, h3: 9.5, body: 9, small: 8, note: 7.5, kpi: 13 } as const;
+export const FONT = { title: 27.75, name: 18, h2: 11, h3: 9.5, body: 9, small: 8, note: 7.5, kpi: 13 } as const;
 export const MIN_FONT = FONT.note;
-/** Interligne (mm) pour une taille en points */
-export const lineHeight = (size: number) => size * 0.3528 * 1.3;
+/** Interligne (mm) pour une taille en points : celui du corps de rapport (jeton report-body) à partir de 9,5 pt */
+export const lineHeight = (size: number) => size * 0.3528 * (size >= 9.5 ? 1.472 : 1.3);
 
 export const fmtDate = (iso: string | undefined): string => {
   if (!iso) return '—';
@@ -99,68 +109,122 @@ export const signed = (v: number, digits = 1) => `${v > 0 ? '+' : v < 0 ? '−' 
 
 export interface PdfImage { dataUrl: string; format: 'JPEG' | 'PNG'; width: number; height: number }
 
+/** Polices de marque du document : fichiers TrueType en chaîne binaire (utils/scoutReportPdfFonts.ts) */
+export interface PdfFonts { sans: string; sansBold: string; serif: string }
+
 export interface PdfAudit {
   minFont: number;                 // plus petite taille de police effectivement utilisée
   outOfBounds: string[];           // textes dessinés hors des marges (vide attendu)
   emptySections: string[];         // sections ouvertes sans contenu (vide attendu)
   pages: number;
+  fonts: 'brand' | 'standard';     // polices de marque incorporées, ou polices standard du PDF
 }
 
 export interface FooterInfo { player: string; season: string; status: string; reportDate: string }
+
+export type FontFamily = 'sans' | 'serif';
+type Zone = 'header' | 'footer' | 'cover';
 
 export interface TextOpts {
   size?: number; color?: Rgb; style?: 'normal' | 'bold'; x?: number; width?: number;
   align?: 'left' | 'right' | 'center'; indent?: number; bullet?: string; keep?: number;  // keep : lignes gardées avec la première
 }
 
+const SANS = 'IBMPlexSans', SERIF = 'Newsreader';
+
 export class PdfCanvas {
   readonly doc: jsPDF;
+  /** Polices de marque incorporées : texte Unicode ; sinon polices standard et translittération */
+  readonly brandFonts: boolean;
   y = CONTENT_TOP;
   private minFont = Infinity;
   private outOfBounds: string[] = [];
   private emptySections: string[] = [];
   private sectionStack: { title: string; items: number }[] = [];
+  private written: string[][] = [[]];
   private readonly pageHeader: (c: PdfCanvas, page: number) => void;
 
-  constructor(pageHeader: (c: PdfCanvas, page: number) => void) {
-    this.doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+  constructor(pageHeader: (c: PdfCanvas, page: number) => void, fonts?: PdfFonts) {
+    const create = () => new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+    let doc = create();
+    const brand = !!fonts && registerFonts(doc, fonts);
+    if (fonts && !brand) doc = create();   // police refusée : document neuf, sans police à moitié enregistrée
+    this.doc = doc;
     this.doc.setLineHeightFactor(1.3);
+    this.brandFonts = brand;
     this.pageHeader = pageHeader;
+    this.background();
     this.pageHeader(this, 1);
   }
 
+  /** Nombre de pages ; pendant la composition, c'est aussi la page en cours */
   get page() { return this.doc.getNumberOfPages(); }
   get remaining() { return CONTENT_BOTTOM - this.y; }
+  private get current() { return this.doc.getCurrentPageInfo().pageNumber; }
 
   // ----- police et texte instrumentés -----
 
-  font(size: number, color: Rgb = THEME.ink, style: 'normal' | 'bold' = 'normal') {
+  font(size: number, color: Rgb = THEME.ink, style: 'normal' | 'bold' = 'normal', family: FontFamily = 'sans') {
     const s = Math.max(size, MIN_FONT);
     this.minFont = Math.min(this.minFont, s);
-    this.doc.setFont('helvetica', style); this.doc.setFontSize(s); this.doc.setTextColor(color[0], color[1], color[2]);
+    if (!this.brandFonts) this.doc.setFont(family === 'serif' ? 'times' : 'helvetica', style);
+    else if (family === 'serif') this.doc.setFont(SERIF, 'normal');
+    else this.doc.setFont(SANS, style);
+    this.doc.setFontSize(s); this.doc.setTextColor(color[0], color[1], color[2]);
     return s;
   }
 
-  /** Texte brut (une ligne ou un tableau de lignes) avec contrôle des marges ; `zone` autorise l'en-tête ou le pied */
-  text(value: string | string[], x: number, y: number, opts: { align?: 'left' | 'right' | 'center'; zone?: 'header' | 'footer'; maxWidth?: number } = {}) {
-    const lines = (Array.isArray(value) ? value : [value]).map(pdfText);
+  /** La police courante a-t-elle un glyphe pour chaque caractère ? (toujours vrai pour les polices standard, qui translittèrent) */
+  covers(value: string): boolean {
+    const map = this.codeMap();
+    if (!map) return true;
+    for (const ch of value) if (map[ch.codePointAt(0)!] === undefined) return false;
+    return true;
+  }
+
+  /** Texte imprimable par la police courante : Unicode conservé si la police a le glyphe, sinon translittéré, sinon « ? » */
+  clean(value: string): string {
+    const map = this.codeMap();
+    if (!map) return pdfText(value);
+    let out = '';
+    for (const ch of value) {
+      if (map[ch.codePointAt(0)!] !== undefined) { out += ch; continue; }
+      const alt = pdfText(ch);
+      out += alt && [...alt].every(c => map[c.codePointAt(0)!] !== undefined) ? alt : alt === '' ? '' : '?';
+    }
+    return out;
+  }
+
+  private codeMap(): Record<number, number> | undefined {
+    if (!this.brandFonts) return undefined;
+    const font = (this.doc as unknown as { internal: { getFont(): { metadata?: { cmap?: { unicode?: { codeMap?: Record<number, number> } } } } } }).internal.getFont();
+    return font.metadata?.cmap?.unicode?.codeMap;
+  }
+
+  /** Texte brut (une ligne ou un tableau de lignes) avec contrôle des marges ; `zone` autorise l'en-tête, le pied ou la couverture */
+  text(value: string | string[], x: number, y: number, opts: { align?: 'left' | 'right' | 'center'; zone?: Zone; maxWidth?: number } = {}) {
+    const lines = (Array.isArray(value) ? value : [value]).map(l => this.clean(l));
     const widest = Math.max(0, ...lines.map(l => this.doc.getTextWidth(l)));
     const left = opts.align === 'right' ? x - widest : opts.align === 'center' ? x - widest / 2 : x;
-    const minY = opts.zone === 'header' ? 0 : opts.zone === 'footer' ? CONTENT_BOTTOM : CONTENT_TOP - 1;
-    const maxY = opts.zone === 'footer' ? PAGE_H : opts.zone === 'header' ? CONTENT_TOP : CONTENT_BOTTOM + 1;
+    const minY = opts.zone === 'header' ? 0 : opts.zone === 'footer' ? CONTENT_BOTTOM : opts.zone === 'cover' ? MARGIN : CONTENT_TOP - 1;
+    const maxY = opts.zone === 'footer' ? PAGE_H : opts.zone === 'header' ? CONTENT_TOP : opts.zone === 'cover' ? PAGE_H - MARGIN : CONTENT_BOTTOM + 1;
     const bottom = y + (lines.length - 1) * lineHeight(this.doc.getFontSize());
     if (left < MARGIN - 0.5 || left + widest > PAGE_W - MARGIN + 0.5 || y < minY || bottom > maxY) {
-      this.outOfBounds.push(`p${this.page} « ${lines[0].slice(0, 30)} » x=${left.toFixed(1)} w=${widest.toFixed(1)} y=${y.toFixed(1)}`);
+      this.outOfBounds.push(`p${this.current} « ${lines[0].slice(0, 30)} » x=${left.toFixed(1)} w=${widest.toFixed(1)} y=${y.toFixed(1)}`);
     }
     this.doc.text(lines, x, y, { align: opts.align, maxWidth: opts.maxWidth });
+    (this.written[this.current - 1] ??= []).push(...lines);
     this.count();
   }
 
-  wrap(value: string, width: number): string[] { return this.doc.splitTextToSize(pdfText(value), width) as string[]; }
+  wrap(value: string, width: number): string[] { return this.doc.splitTextToSize(this.clean(value), width) as string[]; }
+
+  /** Largeur (mm) du texte tel qu'il sera imprimé par la police courante */
+  width(value: string): number { return this.doc.getTextWidth(this.clean(value)); }
 
   /** Texte tronqué (« ... ») pour tenir dans la largeur donnée, avec la police courante */
   fit(value: string, width: number): string {
-    const t0 = pdfText(value);
+    const t0 = this.clean(value);
     if (this.doc.getTextWidth(t0) <= width) return t0;
     let t = t0;
     while (t.length > 1 && this.doc.getTextWidth(t + '...') > width) t = t.slice(0, -1);
@@ -176,11 +240,15 @@ export class PdfCanvas {
 
   addPage() {
     this.doc.addPage();
+    this.written.push([]);
     this.y = CONTENT_TOP;
+    this.background();
     this.pageHeader(this, this.page);
   }
 
   space(h: number) { this.y = Math.min(this.y + h, CONTENT_BOTTOM); }
+
+  private background() { this.doc.setFillColor(THEME.page[0], THEME.page[1], THEME.page[2]); this.doc.rect(0, 0, PAGE_W, PAGE_H, 'F'); }
 
   // ----- sections (suivi des sections vides) -----
 
@@ -205,28 +273,143 @@ export class PdfCanvas {
     this.doc.setDrawColor(color[0], color[1], color[2]); this.doc.setLineWidth(width); this.doc.line(x, y, x + w, y);
   }
 
+  /** Texte écrit, page par page, tel qu'il est imprimé (une ligne par appel) : ce que lisent les tests et les contrôles d'intégrité */
+  pageTexts(): string[] { return this.written.map(lines => lines.join('\n')); }
+
   audit(): PdfAudit {
-    return { minFont: this.minFont === Infinity ? MIN_FONT : this.minFont, outOfBounds: [...this.outOfBounds], emptySections: [...this.emptySections], pages: this.page };
+    return { minFont: this.minFont === Infinity ? MIN_FONT : this.minFont, outOfBounds: [...this.outOfBounds], emptySections: [...this.emptySections], pages: this.page, fonts: this.brandFonts ? 'brand' : 'standard' };
   }
+}
+
+/** Incorpore les polices de marque (Identity-H : texte Unicode, sous-ensemble des glyphes utilisés) ; false si le moteur les refuse */
+function registerFonts(doc: jsPDF, fonts: PdfFonts): boolean {
+  const truetype = (data: string) => typeof data === 'string' && data.length > 1024 && data.startsWith('\x00\x01\x00\x00');
+  if (![fonts.sans, fonts.sansBold, fonts.serif].every(truetype)) return false;
+  try {
+    const add = (file: string, data: string, family: string, style: 'normal' | 'bold') => {
+      doc.addFileToVFS(file, data); doc.addFont(file, family, style, undefined, 'Identity-H');
+      doc.setFont(family, style);
+      if (!(doc.getTextWidth('Aé1') > 0)) throw new Error('police sans métriques');
+    };
+    add('IBMPlexSans-Regular.ttf', fonts.sans, SANS, 'normal');
+    add('IBMPlexSans-SemiBold.ttf', fonts.sansBold, SANS, 'bold');
+    add('Newsreader-Medium.ttf', fonts.serif, SERIF, 'normal');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ============================================
+// LOGO (tracés des masters de marque, jamais du texte)
+// ============================================
+
+/** Remplit un tracé SVG (commandes M L H V Q Z, et h v relatifs) après transformation des points */
+function fillPath(doc: jsPDF, d: string, at: (x: number, y: number) => [number, number], color: Rgb) {
+  const tokens = d.match(/[A-Za-z]|-?\d*\.?\d+/g) ?? [];
+  let i = 0, cmd = '', x = 0, y = 0, sx = 0, sy = 0;
+  const num = () => parseFloat(tokens[i++]);
+  const line = () => { const [px, py] = at(x, y); doc.lineTo(px, py); };
+  while (i < tokens.length) {
+    if (/[A-Za-z]/.test(tokens[i])) cmd = tokens[i++];
+    if (cmd === 'M') { x = num(); y = num(); sx = x; sy = y; const [px, py] = at(x, y); doc.moveTo(px, py); cmd = 'L'; }
+    else if (cmd === 'L') { x = num(); y = num(); line(); }
+    else if (cmd === 'H') { x = num(); line(); }
+    else if (cmd === 'h') { x += num(); line(); }
+    else if (cmd === 'V') { y = num(); line(); }
+    else if (cmd === 'v') { y += num(); line(); }
+    else if (cmd === 'Q') {
+      const cx = num(), cy = num(), nx = num(), ny = num();
+      const [a1, b1] = at(x + (2 / 3) * (cx - x), y + (2 / 3) * (cy - y)), [a2, b2] = at(nx + (2 / 3) * (cx - nx), ny + (2 / 3) * (cy - ny)), [a3, b3] = at(nx, ny);
+      doc.curveTo(a1, b1, a2, b2, a3, b3); x = nx; y = ny;
+    } else if (cmd === 'Z' || cmd === 'z') { doc.close(); x = sx; y = sy; }
+    else throw new Error(`Commande de tracé inattendue : ${cmd}`);
+  }
+  doc.setFillColor(color[0], color[1], color[2]);
+  doc.fill();
+}
+
+const LOGO = { body: rgb(LOGO_INKS.onLight.body), inlay: rgb(LOGO_INKS.onLight.inlay), mark: LOGO_SYMBOL[LOGO_INKS.onLight.polarity] };
+const translate = (t: string): [number, number, number] => {
+  const m = /translate\((-?[\d.]+) (-?[\d.]+)\) scale\((-?[\d.]+)\)/.exec(t);
+  if (!m) throw new Error(`Transformation de logo inattendue : ${t}`);
+  return [parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3])];
+};
+
+/** Symbole Tessera (T assemblé), version sur fond clair ; `h` = hauteur en mm. Renvoie la largeur. */
+export function drawLogoSymbol(c: PdfCanvas, x: number, y: number, h: number): number {
+  const k = h / LOGO_SYMBOL.height, [ox, oy] = LOGO_SYMBOL.viewBox.split(' ').map(Number);
+  const at = (px: number, py: number): [number, number] => [x + (px - ox) * k, y + (py - oy) * k];
+  LOGO.mark.halves.forEach(d => fillPath(c.doc, d, at, LOGO.body));
+  fillPath(c.doc, LOGO.mark.inlay, at, LOGO.inlay);
+  return LOGO_SYMBOL.width * k;
+}
+
+/** Logo horizontal (symbole et mot-symbole vectorisé) ; `h` = hauteur en mm. Renvoie la largeur. */
+export function drawLogoHorizontal(c: PdfCanvas, x: number, y: number, h: number): number {
+  const k = h / LOGO_HORIZONTAL.height;
+  const [sx, sy, ss] = translate(LOGO_HORIZONTAL.symbolTransform), [wx, wy, ws] = translate(LOGO_HORIZONTAL.wordmarkTransform);
+  const symbol = (px: number, py: number): [number, number] => [x + (sx + px * ss) * k, y + (sy + py * ss) * k];
+  LOGO.mark.halves.forEach(d => fillPath(c.doc, d, symbol, LOGO.body));
+  fillPath(c.doc, LOGO.mark.inlay, symbol, LOGO.inlay);
+  fillPath(c.doc, LOGO_WORDMARK.d, (px, py) => [x + (wx + px * ws) * k, y + (wy + py * ws) * k], LOGO.body);
+  return LOGO_HORIZONTAL.width * k;
 }
 
 // ============================================
 // PRIMITIVES DE PAGE
 // ============================================
 
-/** En-tête : bandeau navy sur la première page, rappel discret ensuite */
-export function drawPageHeader(c: PdfCanvas, page: number, info: { status: string; date: string; player: string; season: string }) {
-  if (page === 1) {
-    c.rect(MARGIN, MARGIN, CONTENT_W, HEADER_H - 3, THEME.navy, undefined, 1.2);
-    c.font(8, THEME.cyan, 'bold'); c.text('SCOUTVISION', MARGIN + 5, MARGIN + 4.6, { zone: 'header' });
-    c.font(12, THEME.white, 'bold'); c.text('Rapport de scouting', MARGIN + 5, MARGIN + 9.2, { zone: 'header' });
-    c.font(8, THEME.white); c.text(`${info.status}  ·  ${info.date}`, PAGE_W - MARGIN - 5, MARGIN + 7.4, { align: 'right', zone: 'header' });
-  } else {
-    c.font(7.5, THEME.cyanInk, 'bold'); c.text('SCOUTVISION', MARGIN, MARGIN + 5, { zone: 'header' });
-    c.font(7.5, THEME.ink3); c.text('Rapport de scouting', MARGIN + 22, MARGIN + 5, { zone: 'header' });
-    c.font(7.5, THEME.ink2, 'bold'); c.text(c.fit(`${info.player}  ·  ${info.season}`, CONTENT_W / 2), PAGE_W - MARGIN, MARGIN + 5, { align: 'right', zone: 'header' });
-    c.rule(MARGIN + 7.5, MARGIN, CONTENT_W, THEME.rule, 0.3);
-  }
+export interface CoverInfo {
+  kicker: string;                              // « Rapport de scouting »
+  name: string;
+  subtitle: string;                            // club · compétition · saison
+  detail: string;                              // dates du dossier
+  facts: { label: string; value: string }[];   // trois repères au plus, jamais une valeur masquée
+  disclaimer: string;
+}
+
+/** Couverture (modèle brand/templates/report) : logo, titre en Newsreader, repères du dossier, signature */
+export function drawCover(c: PdfCanvas, info: CoverInfo) {
+  const x = 17, right = PAGE_W - 17, w = right - x;
+  drawLogoHorizontal(c, x, 15.5, 7.8);
+  c.font(FONT.small, THEME.ink3); c.text('Football intelligence', right, 21, { align: 'right', zone: 'cover' });
+  c.rule(31.8, x, w, THEME.ruleStrong, 0.3);
+  c.font(10, THEME.accent, 'bold'); c.text(info.kicker, x, 60, { zone: 'cover' });
+  // Titre : Newsreader si elle couvre le nom (latin), sinon IBM Plex Sans (cyrillique, grec, vietnamien)
+  let size: number = FONT.title;
+  c.font(size, THEME.ink, 'normal', 'serif');
+  const serif = c.covers(info.name);
+  if (!serif) c.font(size, THEME.ink, 'bold');
+  let lines = c.wrap(info.name, w);
+  while (lines.length > 2 && size > 18) { size -= 1.5; c.font(size, THEME.ink, serif ? 'normal' : 'bold', serif ? 'serif' : 'sans'); lines = c.wrap(info.name, w); }
+  lines = lines.slice(0, 3);
+  const lh = size * 0.3528 * 1.135;
+  lines.forEach((l, i) => c.text(i === 2 ? c.fit(l, w) : l, x, 74 + i * lh, { zone: 'cover' }));
+  let y = 74 + (lines.length - 1) * lh + 10;
+  c.font(11, THEME.ink2); c.wrap(info.subtitle, w).slice(0, 2).forEach(l => { c.text(l, x, y, { zone: 'cover' }); y += 5.4; });
+  c.font(FONT.body, THEME.ink3); c.text(c.fit(info.detail, w), x, y + 1.5, { zone: 'cover' });
+  c.rect(x, y + 9, 14, 1, THEME.accent);
+  // Repères du dossier, en bas de page
+  const fy = 236, fw = w / 3;
+  c.rule(fy - 8, x, w, THEME.rule, 0.25);
+  info.facts.slice(0, 3).forEach((f, i) => {
+    c.font(FONT.small, THEME.ink3); c.text(f.label, x + i * fw, fy, { zone: 'cover' });
+    c.font(10.5, THEME.ink, 'bold'); c.text(c.fit(f.value, fw - 4), x + i * fw, fy + 6, { zone: 'cover' });
+  });
+  c.rule(266, x, w, THEME.ruleStrong, 0.3);
+  c.font(11, THEME.ink, 'normal', 'serif'); c.text('Evidence, assembled.', x, 273, { zone: 'cover' });
+  c.font(FONT.note, THEME.ink3); c.wrap(info.disclaimer, w).slice(0, 2).forEach((l, i) => c.text(l, x, 278.5 + i * lineHeight(FONT.note), { zone: 'cover' }));
+}
+
+/** En-tête des pages de contenu : symbole, nature du document, joueur et saison */
+export function drawPageHeader(c: PdfCanvas, info: { player: string; season: string }) {
+  const lw = drawLogoSymbol(c, MARGIN, MARGIN + 1.2, 4.2);
+  c.font(7.5, THEME.ink, 'bold'); c.text('Tessera', MARGIN + lw + 2, MARGIN + 4.5, { zone: 'header' });
+  const tw = c.width('Tessera');
+  c.font(7.5, THEME.ink3); c.text('Rapport de scouting', MARGIN + lw + 2 + tw + 3, MARGIN + 4.5, { zone: 'header' });
+  c.font(7.5, THEME.ink2, 'bold'); c.text(c.fit(`${info.player}  ·  ${info.season}`, CONTENT_W / 2), PAGE_W - MARGIN, MARGIN + 4.5, { align: 'right', zone: 'header' });
+  c.rule(MARGIN + 7.2, MARGIN, CONTENT_W, THEME.ruleStrong, 0.3);
 }
 
 /** Pied de page sur une ligne : mention, joueur · saison · statut · date, numéro de page */
@@ -234,26 +417,24 @@ export function drawPageFooter(c: PdfCanvas, page: number, total: number, info: 
   c.doc.setPage(page);
   const y = PAGE_H - MARGIN - 3;
   c.rule(y - 4, MARGIN, CONTENT_W, THEME.rule, 0.3);
-  c.font(FONT.note, THEME.ink3); c.text('ScoutVision · Rapport de scouting', MARGIN, y, { zone: 'footer' });
-  c.font(FONT.note, THEME.ink2); c.text(c.fit(`${info.player}  ·  ${info.season}  ·  ${info.status}  ·  rapport du ${info.reportDate}`, CONTENT_W - 92), PAGE_W / 2, y, { align: 'center', zone: 'footer' });
-  c.font(FONT.note, THEME.ink3); c.text(`Page ${page} / ${total}`, PAGE_W - MARGIN, y, { align: 'right', zone: 'footer' });
+  const mention = 'Tessera · Rapport de scouting';
+  c.font(FONT.note, THEME.ink3); c.text(mention, MARGIN, y, { zone: 'footer' });
+  c.text(`Page ${page} / ${total}`, PAGE_W - MARGIN, y, { align: 'right', zone: 'footer' });
+  // Texte centré : la place laissée de part et d'autre par la mention de gauche
+  const room = CONTENT_W - 2 * (c.width(mention) + 4);
+  c.font(FONT.note, THEME.ink2); c.text(c.fit(`${info.player}  ·  ${info.season}  ·  ${info.status}  ·  rapport du ${info.reportDate}`, room), PAGE_W / 2, y, { align: 'center', zone: 'footer' });
 }
 
-/** Titre de chapitre (niveau 1, navy, barre cyan) ou de sous-section (niveau 2) ; gardé avec deux lignes de corps */
+/** Titre de chapitre (niveau 1, repère cuivre) ou de sous-section (niveau 2) ; gardé avec deux lignes de corps */
 export function drawSectionTitle(c: PdfCanvas, title: string, opts: { level?: 1 | 2; tag?: string; x?: number; width?: number } = {}): number {
   const level = opts.level ?? 1, x = opts.x ?? MARGIN, width = opts.width ?? CONTENT_W;
   const h = level === 1 ? 9 : 6.5;
   c.ensureSpace(h + 2 * lineHeight(FONT.body));
   if (level === 1) {
-    c.rect(x, c.y + 0.5, 1.6, 6, THEME.cyan);
-    c.font(FONT.h2, THEME.navy, 'bold'); c.text(title.toUpperCase(), x + 4.5, c.y + 5);
-    if (opts.tag) {
-      c.font(FONT.note, THEME.ink3);
-      const tw = c.doc.getTextWidth(pdfText(opts.tag)) + 4;
-      c.rect(x + width - tw, c.y + 1.2, tw, 4.4, THEME.fill, undefined, 1);
-      c.text(opts.tag, x + width - tw + 2, c.y + 4.3);
-    }
-    c.rule(c.y + 8, x, width, THEME.rule, 0.3);
+    c.rect(x, c.y + 2.6, 2.4, 2.4, THEME.accent);
+    c.font(FONT.h2, THEME.ink, 'bold'); c.text(title.toUpperCase(), x + 4.5, c.y + 5);
+    if (opts.tag) { c.font(FONT.note, THEME.ink3); c.text(opts.tag, x + width, c.y + 4.8, { align: 'right' }); }
+    c.rule(c.y + 8, x, width, THEME.ink, 0.35);
   } else {
     c.font(FONT.h3, THEME.ink, 'bold'); c.text(title, x, c.y + 4);
     if (opts.tag) { c.font(FONT.note, THEME.ink3); c.text(opts.tag, x + width, c.y + 4, { align: 'right' }); }
@@ -273,28 +454,28 @@ export function drawTextBlock(c: PdfCanvas, value: string, opts: TextOpts = {}):
   c.ensureSpace(lh * keep);
   lines.forEach((line, i) => {
     if (c.y + lh > CONTENT_BOTTOM) { c.addPage(); c.font(size, opts.color ?? THEME.ink, opts.style ?? 'normal'); }
-    if (i === 0 && opts.bullet) { c.font(size, THEME.cyanInk, 'bold'); c.text(opts.bullet, x, c.y + lh * 0.75); c.font(size, opts.color ?? THEME.ink, opts.style ?? 'normal'); }
+    if (i === 0 && opts.bullet) { c.font(size, THEME.ink3, 'bold'); c.text(opts.bullet, x, c.y + lh * 0.75); c.font(size, opts.color ?? THEME.ink, opts.style ?? 'normal'); }
     c.text(line, x + (opts.bullet ? 4 : 0), c.y + lh * 0.75, { align: opts.align });
     c.y += lh;
   });
   return c.y;
 }
 
-/** Tuile KPI : libellé, valeur, sous-texte ; hauteur fixe pour aligner une rangée */
+/** Tuile KPI : libellé, valeur, sous-texte ; hauteur fixe pour aligner une rangée. `tone` : filet haut (avertissement) */
 export const KPI_H = 23;
 export function drawKpi(c: PdfCanvas, x: number, y: number, w: number, kpi: { label: string; value: string; sub?: string; tone?: Rgb }, h = KPI_H): number {
   const inner = w - 6.5;
-  c.rect(x, y, w, h, THEME.fill, undefined, 1);
-  c.rect(x, y, 1, h, kpi.tone ?? THEME.cyan);
+  c.rect(x, y, w, h, THEME.surface, THEME.rule);
+  c.rect(x, y, w, 0.7, kpi.tone ?? THEME.ink);
   // Libellé sur deux lignes au plus ; valeur réduite jusqu'à 9 pt, puis sur deux lignes, puis tronquée
   c.font(FONT.note, THEME.ink3, 'bold');
   const label = c.wrap(kpi.label.toUpperCase(), inner).slice(0, 2);
-  label.forEach((l, i) => c.text(l, x + 3.5, y + 3.8 + i * 3));
-  let size = FONT.kpi;
+  label.forEach((l, i) => c.text(l, x + 3.5, y + 4.6 + i * 3));
+  let size: number = FONT.kpi;
   c.font(size, THEME.ink, 'bold');
-  while (size > 9 && c.doc.getTextWidth(pdfText(kpi.value)) > inner) { size -= 0.5; c.font(size, THEME.ink, 'bold'); }
-  const valueLines = c.doc.getTextWidth(pdfText(kpi.value)) > inner ? c.wrap(kpi.value, inner).slice(0, 2) : [pdfText(kpi.value)];
-  valueLines.forEach((l, i) => c.text(i === valueLines.length - 1 ? c.fit(l, inner) : l, x + 3.5, y + 12 + i * lineHeight(size)));
+  while (size > 9 && c.width(kpi.value) > inner) { size -= 0.5; c.font(size, THEME.ink, 'bold'); }
+  const valueLines = c.width(kpi.value) > inner ? c.wrap(kpi.value, inner).slice(0, 2) : [c.clean(kpi.value)];
+  valueLines.forEach((l, i) => c.text(i === valueLines.length - 1 ? c.fit(l, inner) : l, x + 3.5, y + 12.6 + i * size * 0.3528 * 1.2));
   if (kpi.sub) { c.font(FONT.note, THEME.ink2); c.text(c.fit(kpi.sub, inner), x + 3.5, y + h - 2.6); }
   return y + h;
 }
@@ -309,23 +490,22 @@ export function drawKpiRow(c: PdfCanvas, kpis: { label: string; value: string; s
   return c.y;
 }
 
-/** Barre de percentile (0-100) ; teinte selon le sens de lecture */
+/** Barre de percentile (0-100) : longueur = percentile, teinte = palier du sens de lecture, repère à la médiane */
 export function drawPercentileBar(c: PdfCanvas, x: number, y: number, w: number, pct: number, oriented: number) {
-  const col = oriented >= 75 ? THEME.cyanInk : oriented <= 25 ? THEME.red : THEME.ink3;
-  c.rect(x, y, w, 2.2, THEME.fill, undefined, 0.6);
-  c.rect(x, y, Math.max(0.6, (w * Math.max(0, Math.min(100, pct))) / 100), 2.2, col, undefined, 0.6);
-  c.doc.setDrawColor(THEME.rule[0], THEME.rule[1], THEME.rule[2]); c.doc.setLineWidth(0.2); c.doc.line(x + w / 2, y - 0.4, x + w / 2, y + 2.6);
+  c.rect(x, y, w, 2.2, THEME.rule);
+  c.rect(x, y, Math.max(0.6, (w * Math.max(0, Math.min(100, pct))) / 100), 2.2, tierColor(oriented));
+  c.doc.setDrawColor(THEME.ink2[0], THEME.ink2[1], THEME.ink2[2]); c.doc.setLineWidth(0.2); c.doc.line(x + w / 2, y - 0.5, x + w / 2, y + 2.7);
 }
 
 export interface MetricRowData { label: string; value: string; percentile: number; oriented: number; note?: string }
 
 /** Ligne de métrique : libellé, valeur brute, barre, Pxx ; jamais coupée entre deux pages */
-export function drawMetricRow(c: PdfCanvas, x: number, y: number, w: number, m: MetricRowData, size = FONT.body): number {
-  const lh = lineHeight(size) + 1.4;
+export function drawMetricRow(c: PdfCanvas, x: number, y: number, w: number, m: MetricRowData, size: number = FONT.body): number {
+  const lh = size * 0.3528 * 1.3 + 1.4;
   const pctX = x + w, barW = Math.min(34, w * 0.3), barX = pctX - 10 - barW;
   c.font(size, THEME.ink, 'bold'); const pctText = `P${m.percentile}`; c.text(pctText, pctX, y + lh * 0.7, { align: 'right' });
   drawPercentileBar(c, barX, y + lh * 0.7 - 2.2, barW, m.percentile, m.oriented);
-  c.font(size, THEME.ink2); const vw = c.doc.getTextWidth(pdfText(m.value)); c.text(m.value, barX - 3, y + lh * 0.7, { align: 'right' });
+  c.font(size, THEME.ink2); const vw = c.width(m.value); c.text(m.value, barX - 3, y + lh * 0.7, { align: 'right' });
   c.font(size, THEME.ink); c.text(c.fit(m.label + (m.note ? ` ${m.note}` : ''), barX - 3 - vw - 3 - x), x, y + lh * 0.7);
   return y + lh;
 }
@@ -333,17 +513,16 @@ export function drawMetricRow(c: PdfCanvas, x: number, y: number, w: number, m: 
 /** Largeur d'un badge de rôle, pour décider s'il tient sur la ligne */
 export function roleBadgeWidth(c: PdfCanvas, role: { role: string; index: number }, primary = false): number {
   c.font(primary ? FONT.body : FONT.small, THEME.ink, 'bold');
-  return c.doc.getTextWidth(pdfText(role.role)) + c.doc.getTextWidth(` ${role.index}`) + 8;
+  return c.width(role.role) + c.width(` ${role.index}`) + 8;
 }
 
-/** Badge de rôle : nom et indice ; le rôle principal est en navy */
+/** Badge de rôle : nom et indice ; le rôle principal est en encre pleine */
 export function drawRoleBadge(c: PdfCanvas, x: number, y: number, role: { role: string; index: number }, primary = false): number {
   const w = roleBadgeWidth(c, role, primary);
-  c.font(primary ? FONT.body : FONT.small, primary ? THEME.white : THEME.ink, 'bold');
-  const label = pdfText(role.role);
-  c.rect(x, y, w, primary ? 7.2 : 6.2, primary ? THEME.navy : THEME.fillNavy, undefined, 1.2);
-  c.text(label, x + 3, y + (primary ? 4.9 : 4.3));
-  c.font(primary ? FONT.body : FONT.small, primary ? THEME.cyan : THEME.cyanInk, 'bold');
+  if (primary) c.rect(x, y, w, 7.2, THEME.ink); else c.rect(x, y, w, 6.2, THEME.page, THEME.ruleStrong);
+  c.font(primary ? FONT.body : FONT.small, primary ? THEME.surface : THEME.ink, 'bold');
+  c.text(role.role, x + 3, y + (primary ? 4.9 : 4.3));
+  c.font(primary ? FONT.body : FONT.small, primary ? THEME.surface : THEME.ink2, 'bold');
   c.text(String(role.index), x + w - 3, y + (primary ? 4.9 : 4.3), { align: 'right' });
   return w;
 }
@@ -351,30 +530,34 @@ export function drawRoleBadge(c: PdfCanvas, x: number, y: number, role: { role: 
 export interface RadarAxis { label: string; value: number }
 
 /** Radar vectoriel : polygone, grille à 4 niveaux, libellés sur deux lignes à l'extérieur. `size` = largeur totale (mm) */
-export function drawRadar(c: PdfCanvas, x: number, y: number, size: number, axes: RadarAxis[], labelSize = FONT.small): number {
+export function drawRadar(c: PdfCanvas, x: number, y: number, size: number, axes: RadarAxis[], labelSize: number = FONT.small): number {
   const n = axes.length;
   const labelW = 24;
   const r = Math.max(14, size / 2 - labelW - 2);
+  const llh = labelSize * 0.3528 * 1.3;
   // Hauteur du bloc : rayon, écart et deux lignes de libellé plus le percentile, en haut et en bas
-  const height = 2 * (r + 3.5 + 2 * lineHeight(labelSize) + lineHeight(FONT.note)) + 2;
+  const height = 2 * (r + 3.5 + 2 * llh + lineHeight(FONT.note)) + 2;
   const cx = x + size / 2, cy = y + height / 2;
   if (n < 3) return y;
   const angle = (i: number) => -Math.PI / 2 + (2 * Math.PI * i) / n;
   const doc = c.doc;
-  doc.setDrawColor(THEME.rule[0], THEME.rule[1], THEME.rule[2]); doc.setLineWidth(0.2);
   [0.25, 0.5, 0.75, 1].forEach(k => {
+    // Anneau de la médiane plus marqué : repère de lecture, y compris en niveaux de gris
+    const strong = k === 0.5;
+    doc.setDrawColor(...(strong ? THEME.ruleStrong : THEME.rule) as [number, number, number]); doc.setLineWidth(strong ? 0.3 : 0.2);
     const pts = axes.map((_, i) => [cx + r * k * Math.cos(angle(i)), cy + r * k * Math.sin(angle(i))]);
     pts.forEach((p, i) => { const q = pts[(i + 1) % n]; doc.line(p[0], p[1], q[0], q[1]); });
   });
+  doc.setDrawColor(THEME.rule[0], THEME.rule[1], THEME.rule[2]); doc.setLineWidth(0.2);
   axes.forEach((_, i) => doc.line(cx, cy, cx + r * Math.cos(angle(i)), cy + r * Math.sin(angle(i))));
   const poly = axes.map((a, i) => [cx + (r * Math.max(0, Math.min(100, a.value))) / 100 * Math.cos(angle(i)), cy + (r * Math.max(0, Math.min(100, a.value))) / 100 * Math.sin(angle(i))]);
   const rel = poly.slice(1).map((p, i) => [p[0] - poly[i][0], p[1] - poly[i][1]]).concat([[poly[0][0] - poly[n - 1][0], poly[0][1] - poly[n - 1][1]]]);
-  doc.setFillColor(THEME.cyan[0], THEME.cyan[1], THEME.cyan[2]); doc.setGState(doc.GState({ opacity: 0.22 }));
+  doc.setFillColor(THEME.series[0], THEME.series[1], THEME.series[2]); doc.setGState(doc.GState({ opacity: 0.16 }));
   doc.lines(rel, poly[0][0], poly[0][1], [1, 1], 'F', true);
   doc.setGState(doc.GState({ opacity: 1 }));
-  doc.setDrawColor(THEME.cyanInk[0], THEME.cyanInk[1], THEME.cyanInk[2]); doc.setLineWidth(0.6);
+  doc.setDrawColor(THEME.series[0], THEME.series[1], THEME.series[2]); doc.setLineWidth(0.6);
   doc.lines(rel, poly[0][0], poly[0][1], [1, 1], 'S', true);
-  doc.setFillColor(THEME.cyanInk[0], THEME.cyanInk[1], THEME.cyanInk[2]);
+  doc.setFillColor(THEME.series[0], THEME.series[1], THEME.series[2]);
   poly.forEach(p => doc.circle(p[0], p[1], 0.9, 'F'));
   // Libellés : à l'extérieur, alignés selon le quadrant, deux lignes au plus, avec le percentile
   c.font(labelSize, THEME.ink2);
@@ -382,14 +565,13 @@ export function drawRadar(c: PdfCanvas, x: number, y: number, size: number, axes
     const ang = angle(i), cos = Math.cos(ang), sin = Math.sin(ang);
     const lx = cx + (r + 3.5) * cos, ly = cy + (r + 3.5) * sin;
     const align = cos > 0.3 ? 'left' : cos < -0.3 ? 'right' : 'center';
-    const lines = c.wrap(a.label, labelW).slice(0, 2);
-    const lh = lineHeight(labelSize);
-    const block = lines.length * lh;
-    const top = sin < -0.3 ? ly - block + lh * 0.8 : sin > 0.3 ? ly + lh * 0.8 : ly - block / 2 + lh * 0.8;
     c.font(labelSize, THEME.ink2);
-    lines.forEach((line, k) => c.text(line, lx, top + k * lh, { align }));
-    c.font(FONT.note, THEME.cyanInk, 'bold');
-    c.text(`P${a.value}`, lx, top + lines.length * lh, { align });
+    const lines = c.wrap(a.label, labelW).slice(0, 2);
+    const block = lines.length * llh;
+    const top = sin < -0.3 ? ly - block + llh * 0.8 : sin > 0.3 ? ly + llh * 0.8 : ly - block / 2 + llh * 0.8;
+    lines.forEach((line, k) => c.text(line, lx, top + k * llh, { align }));
+    c.font(FONT.note, THEME.ink, 'bold');
+    c.text(`P${a.value}`, lx, top + lines.length * llh, { align });
   });
   return y + height;
 }
@@ -401,19 +583,19 @@ export function drawIdentityBlock(c: PdfCanvas, id: {
   const photoW = 24, top = c.y;
   const textX = MARGIN + photoW + SP.sm;
   const textW = CONTENT_W - photoW - SP.sm;
+  c.rect(MARGIN, top, photoW, photoW, THEME.surface, THEME.rule);
   if (id.photo) {
     const ratio = id.photo.height / id.photo.width;
-    c.rect(MARGIN, top, photoW, photoW, THEME.fill, THEME.rule, 1.5);
     c.doc.addImage(id.photo.dataUrl, id.photo.format, MARGIN + 0.5, top + 0.5, photoW - 1, (photoW - 1) * Math.min(1, ratio), undefined, 'FAST');
   } else {
-    c.rect(MARGIN, top, photoW, photoW, THEME.fillNavy, THEME.rule, 1.5);
     const initials = id.name.split(/\s+/).filter(Boolean).slice(0, 2).map(s => s[0]!.toUpperCase()).join('');
-    c.font(14, THEME.navy, 'bold'); c.text(initials || '?', MARGIN + photoW / 2, top + photoW / 2 + 2, { align: 'center' });
+    c.font(14, THEME.ink2, 'bold'); c.text(initials || '?', MARGIN + photoW / 2, top + photoW / 2 + 2, { align: 'center' });
   }
+  const nameLh = FONT.name * 0.3528 * 1.2;
   c.font(FONT.name, THEME.ink, 'bold');
   const nameLines = c.wrap(id.name, textW).slice(0, 2);
-  nameLines.forEach((l, i) => c.text(l, textX, top + 6.5 + i * lineHeight(FONT.name)));
-  let y = top + 6.5 + (nameLines.length - 1) * lineHeight(FONT.name) + 6;
+  nameLines.forEach((l, i) => c.text(l, textX, top + 6.5 + i * nameLh));
+  let y = top + 6.5 + (nameLines.length - 1) * nameLh + 6;
   c.font(FONT.body + 1, THEME.ink2);
   c.text(c.fit([id.team, id.competition, `saison ${id.season}`].filter(Boolean).join('  ·  '), textW), textX, y);
   y += 6.5;
@@ -428,9 +610,9 @@ export function drawIdentityBlock(c: PdfCanvas, id: {
   } else if (id.nationality) chips.unshift(id.nationality);
   c.font(FONT.small, THEME.ink2);
   chips.forEach(chip => {
-    const t = pdfText(chip); const w = c.doc.getTextWidth(t) + 4;
+    const t = c.clean(chip); const w = c.doc.getTextWidth(t) + 4;
     if (x + w > MARGIN + CONTENT_W) { x = textX; y += 6; }
-    c.rect(x, y - 3.6, w, 5, THEME.fill, undefined, 1);
+    c.rect(x, y - 3.6, w, 5, THEME.surface, THEME.rule);
     c.text(t, x + 2, y);
     x += w + 2;
   });
@@ -439,11 +621,11 @@ export function drawIdentityBlock(c: PdfCanvas, id: {
 }
 
 /** Encadré : titre, paires libellé / valeur (deux par ligne au besoin) ou lignes de texte */
-export function drawCallout(c: PdfCanvas, x: number, y: number, w: number, title: string, rows: { label: string; value: string; sub?: string }[], tone: Rgb = THEME.navy): number {
-  const lh = lineHeight(FONT.body);
-  const h = 8 + rows.reduce((s, r) => s + lh + 3.2 + (r.sub ? lineHeight(FONT.note) : 0), 0) + 1;
-  c.rect(x, y, w, h, THEME.white, THEME.rule, 1.2);
-  c.rect(x, y, w, 1.2, tone);
+export function drawCallout(c: PdfCanvas, x: number, y: number, w: number, title: string, rows: { label: string; value: string; sub?: string }[], tone: Rgb = THEME.ink): number {
+  const lh = (FONT.body + 1.5) * 0.3528 * 1.3;
+  const h = 8 + rows.reduce((s, r) => s + lh + 3.2 + (r.sub ? lineHeight(FONT.note) : 0) + 0.8, 0) + 1;
+  c.rect(x, y, w, h, THEME.surface, THEME.rule);
+  c.rect(x, y, w, 0.7, tone);
   c.font(FONT.note, THEME.ink3, 'bold'); c.text(title.toUpperCase(), x + 3.5, y + 5.4);
   let yy = y + 8;
   rows.forEach(r => {
@@ -452,19 +634,34 @@ export function drawCallout(c: PdfCanvas, x: number, y: number, w: number, title
     c.font(FONT.body + 1.5, THEME.ink, 'bold'); c.text(c.fit(r.value, w - 7), x + 3.5, yy + lh * 0.75);
     yy += lh;
     if (r.sub) { c.font(FONT.note, THEME.ink2); c.text(c.fit(r.sub, w - 7), x + 3.5, yy + 1.8); yy += lineHeight(FONT.note); }
+    yy += 0.8;
   });
+  return y + h;
+}
+
+/** Encadré de texte : titre et paragraphe (donnée non remise au compte, explication) ; renvoie le bas de l'encadré */
+export function drawNotice(c: PdfCanvas, x: number, y: number, w: number, title: string, text: string): number {
+  c.font(FONT.small, THEME.ink2);
+  const lines = c.wrap(text, w - 7), lh = lineHeight(FONT.small);
+  const h = 8 + lines.length * lh + 2.5;
+  c.rect(x, y, w, h, THEME.surface, THEME.rule);
+  c.rect(x, y, w, 0.7, THEME.ruleStrong);
+  c.font(FONT.note, THEME.ink3, 'bold'); c.text(title.toUpperCase(), x + 3.5, y + 5.4);
+  c.font(FONT.small, THEME.ink2);
+  lines.forEach((l, i) => c.text(l, x + 3.5, y + 8 + lh * 0.75 + i * lh));
   return y + h;
 }
 
 /** Indicateur de modèle : valeur principale, interprétation, contexte, limite (page Impact) */
 export function drawIndicator(c: PdfCanvas, x: number, w: number, ind: { title: string; value: string; interpretation?: string; context?: string; limit?: string; tone?: Rgb }): number {
+  c.font(FONT.small, THEME.ink2);
   const lines = [ind.interpretation, ind.context].filter((s): s is string => !!s).flatMap(s => c.wrap(s, w - 4));
   c.font(FONT.note);
   const limitLines = ind.limit ? c.wrap(`Limite : ${ind.limit}`, w - 4) : [];
   const h = 4 + 4 + 7 + lines.length * lineHeight(FONT.small) + (limitLines.length ? limitLines.length * lineHeight(FONT.note) + 1 : 0) + 2;
   c.ensureSpace(h);
   const top = c.y;
-  c.rect(x, top, 1, h - 2, ind.tone ?? THEME.cyan);
+  c.rect(x, top, 0.8, h - 2, ind.tone ?? THEME.ink);
   c.font(FONT.note, THEME.ink3, 'bold'); c.text(ind.title.toUpperCase(), x + 4, top + 3.6);
   c.font(FONT.kpi, THEME.ink, 'bold'); c.text(c.fit(ind.value, w - 4), x + 4, top + 9.4);
   let yy = top + 12.5;
@@ -472,14 +669,14 @@ export function drawIndicator(c: PdfCanvas, x: number, w: number, ind: { title: 
   lines.forEach(l => { c.text(l, x + 4, yy + lineHeight(FONT.small) * 0.75); yy += lineHeight(FONT.small); });
   if (limitLines.length) {
     yy += 0.8;
-    c.font(FONT.note, THEME.orange);
+    c.font(FONT.note, THEME.warning);
     limitLines.forEach(l => { c.text(l, x + 4, yy + lineHeight(FONT.note) * 0.75); yy += lineHeight(FONT.note); });
   }
   c.y = top + h;
   return c.y;
 }
 
-/** Observation du scout : carte à bord navy, type et date, texte, forces / à revoir / conclusion */
+/** Observation du scout : carte à bord d'encre, type et date, texte, forces / à revoir / conclusion */
 export function drawObservation(c: PdfCanvas, obs: { type: string; date: string; text: string; strengths?: string; toReview?: string; conclusion?: string; grid?: string[] }): number {
   const w = CONTENT_W, inner = w - 8;
   c.font(FONT.body);
@@ -496,14 +693,14 @@ export function drawObservation(c: PdfCanvas, obs: { type: string; date: string;
   if (h <= CONTENT_BOTTOM - CONTENT_TOP) c.ensureSpace(h); else c.ensureSpace(8 + 2 * lh);
   const top = c.y;
   const cardH = Math.min(h, CONTENT_BOTTOM - top);
-  c.rect(MARGIN, top, w, cardH, THEME.white, THEME.rule, 1.2);
-  c.rect(MARGIN, top, 1.4, cardH, THEME.navy);
-  c.font(FONT.note, THEME.navy, 'bold'); c.text('OBSERVATION DU SCOUT', MARGIN + 5, top + 4.4);
+  c.rect(MARGIN, top, w, cardH, THEME.surface, THEME.rule);
+  c.rect(MARGIN, top, 1.2, cardH, THEME.ink);
+  c.font(FONT.note, THEME.ink, 'bold'); c.text('OBSERVATION DU SCOUT', MARGIN + 5, top + 4.4);
   c.font(FONT.note, THEME.ink3); c.text(`${obs.type}  ·  ${obs.date}`, MARGIN + w - 3, top + 4.4, { align: 'right' });
   c.y = top + 7.5;
   c.font(FONT.body, THEME.ink);
   body.forEach(line => {
-    if (c.y + lh > CONTENT_BOTTOM) { c.addPage(); c.rect(MARGIN, c.y, 1.4, 1, THEME.navy); c.font(FONT.body, THEME.ink); }
+    if (c.y + lh > CONTENT_BOTTOM) { c.addPage(); c.rect(MARGIN, c.y, 1.2, 1, THEME.ink); c.font(FONT.body, THEME.ink); }
     c.text(line, MARGIN + 5, c.y + lh * 0.75); c.y += lh;
   });
   extras.forEach(e => {
@@ -518,7 +715,7 @@ export function drawObservation(c: PdfCanvas, obs: { type: string; date: string;
   return c.y;
 }
 
-/** Note de méthodologie (dernière page) : encadré gris, lignes courtes */
+/** Note de méthodologie (dernière page) : encadré, lignes courtes */
 export function drawMethodologyNote(c: PdfCanvas, title: string, lines: string[]): number {
   c.font(FONT.note);
   const wrapped = lines.flatMap(l => c.wrap(`•  ${l}`, CONTENT_W - 8));
@@ -528,12 +725,12 @@ export function drawMethodologyNote(c: PdfCanvas, title: string, lines: string[]
   c.ensureSpace(Math.min(h, CONTENT_BOTTOM - CONTENT_TOP));
   const top = c.y;
   const fits = top + h <= CONTENT_BOTTOM;
-  c.rect(MARGIN, top, CONTENT_W, fits ? h : CONTENT_BOTTOM - top, THEME.fill, undefined, 1.2);
-  c.font(FONT.small, THEME.navy, 'bold'); c.text(title.toUpperCase(), MARGIN + 4, top + 5.2);
+  c.rect(MARGIN, top, CONTENT_W, fits ? h : CONTENT_BOTTOM - top, THEME.surface, THEME.rule);
+  c.font(FONT.small, THEME.ink, 'bold'); c.text(title.toUpperCase(), MARGIN + 4, top + 5.2);
   c.y = top + 8;
   c.font(FONT.note, THEME.ink2);
   wrapped.forEach(line => {
-    if (c.y + lh > CONTENT_BOTTOM) { c.addPage(); c.rect(MARGIN, c.y, CONTENT_W, 1, THEME.fill); c.font(FONT.note, THEME.ink2); }
+    if (c.y + lh > CONTENT_BOTTOM) { c.addPage(); c.rect(MARGIN, c.y, CONTENT_W, 1, THEME.surface); c.font(FONT.note, THEME.ink2); }
     c.text(line, MARGIN + 4, c.y + lh * 0.75); c.y += lh;
   });
   c.y += 4;
@@ -555,9 +752,9 @@ export function drawBlankGrid(c: PdfCanvas, title: string, criteria: { label: st
     if (cr.hint) { c.font(FONT.note, THEME.ink3); c.text(c.fit(cr.hint, CONTENT_W - 60), MARGIN, y + 7); }
     for (let k = 0; k < 5; k++) {
       const x = MARGIN + CONTENT_W - 27 + k * 5.6;
-      c.rect(x, y + 0.8, 4, 4, THEME.white, THEME.rule, 0.6);
+      c.rect(x, y + 0.8, 4, 4, THEME.surface, THEME.ruleStrong);
     }
-    c.rule(y + lh - 0.6, MARGIN, CONTENT_W, THEME.fill, 0.2);
+    c.rule(y + lh - 0.6, MARGIN, CONTENT_W, THEME.rule, 0.2);
     c.y = y + lh;
   });
   c.y += 2;
