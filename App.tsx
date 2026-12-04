@@ -5,7 +5,7 @@ import PlayerList from './components/PlayerList';
 import PlayerCard from './components/PlayerCard';
 import SimilarityFinder from './components/SimilarityFinder';
 import PlayerComparison from './components/PlayerComparison';
-import ScoutReport from './components/ScoutReport';
+import ScoutReport, { type ReportRequest } from './components/ScoutReport';
 import { takeSharedFilters } from './utils/savedFilters';
 import TeamAnalysis from './components/TeamAnalysis';
 import RecruitmentPage from './components/RecruitmentPage';
@@ -14,7 +14,7 @@ import Prospects from './components/Prospects';
 import Watchlist from './components/Watchlist';
 import Forecast from './components/Forecast';
 import LabPage from './components/lab/LabPage';
-import { PlayerData, TeamStats, ViewState, getPlayerSeasonId } from './types';
+import { PlayerData, TeamStats, ViewState, getPlayerSeasonId, getPlayerSeasonTag } from './types';
 import { dataLoader, DataIndex, LoadingState } from './services/dataLoader';
 import { queryService } from './services/queryService';
 import { resolveView, useAuth, viewAllowed } from './services/authService';
@@ -42,6 +42,7 @@ const App: React.FC = () => {
   );
   const [selectedPlayer, setSelectedPlayer] = useState<PlayerData | null>(null);
   const [returnView, setReturnView] = useState<string>(ViewState.DASHBOARD);
+  const [reportRequest, setReportRequest] = useState<ReportRequest | null>(null);
   const [globalSeason, setGlobalSeason] = useState<string>('');
 
   // Charger l'index puis la saison la plus récente
@@ -115,6 +116,12 @@ const App: React.FC = () => {
     setSelectedPlayer(player);
     if (view !== ViewState.PLAYER_DETAIL) setReturnView(view);
     setView(ViewState.PLAYER_DETAIL);
+  };
+
+  // Liste de suivi → Rapports : le dossier de la ligne suivie y est ouvert (ou créé) à l'arrivée
+  const handleOpenReport = (player: PlayerData) => {
+    setReportRequest({ playerSeasonId: getPlayerSeasonId(player), name: String(player.Player ?? 'Joueur'), season: getPlayerSeasonTag(player) });
+    handleNavigate(ViewState.SCOUT_REPORT);
   };
 
   // Afficher l'écran de chargement
@@ -191,7 +198,7 @@ const App: React.FC = () => {
       {view === ViewState.LAB && viewAllowed(role, view) && <LabPage playerData={players} />}
 
       {view === ViewState.WATCHLIST && (
-        <Watchlist onSelectPlayer={handleSelectPlayer} />
+        <Watchlist onSelectPlayer={handleSelectPlayer} onOpenReport={handleOpenReport} onBrowsePlayers={() => handleNavigate(ViewState.DASHBOARD)} />
       )}
 
       {view === ViewState.DASHBOARD && (
@@ -222,7 +229,7 @@ const App: React.FC = () => {
       )}
 
       {view === ViewState.SCOUT_REPORT && (
-        <ScoutReport data={players} onSelectPlayer={handleSelectPlayer} />
+        <ScoutReport data={players} onSelectPlayer={handleSelectPlayer} request={reportRequest} onRequestHandled={() => setReportRequest(null)} />
       )}
 
       {view === ViewState.PLAYER_DETAIL && selectedPlayer && (

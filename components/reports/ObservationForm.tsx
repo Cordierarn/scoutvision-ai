@@ -1,5 +1,5 @@
 /**
- * ScoutVision - Rapports : saisie d'une observation humaine (vidéo, live, général)
+ * Tessera - Rapports : saisie d'une observation humaine (vidéo, live, général)
  * Champs exclusivement humains : rien n'est prérempli par un modèle. La grille d'observation
  * (critères du rôle visé et dimensions non mesurées) est facultative ; ses notes sont celles du
  * scout, la donnée n'y apparaît pas pendant la saisie.
@@ -9,7 +9,7 @@ import React, { useId, useState } from 'react';
 import { CRITERION_RATINGS, CriterionRating, OBSERVATION_TYPES, ObservationGrid, ObservationType } from '../../types/scoutReport';
 import { ObservationInput } from '../../services/scoutReportStore';
 import { RATING_LABELS, UNMEASURED_DIMENSIONS, gridTemplate } from '../../utils/observationGrid';
-import { InfoTip } from '../ui';
+import { HelpTip } from '../ui/Popover';
 import { TYPE_LABELS, today } from './shared';
 
 /** Cinq boutons radio 1 à 5, avec « non notée » implicite quand aucun n'est coché */
@@ -86,11 +86,13 @@ export const ObservationForm: React.FC<{
 
       {canGrid && (
         <div className="border-t border-line pt-2.5">
-          <label className="inline-flex items-center gap-2 text-xs text-ink-2">
-            <input type="checkbox" checked={withGrid} onChange={e => setWithGrid(e.target.checked)} />
-            Grille d'observation{grid.role ? ` · ${grid.role}` : ''}
-            <InfoTip text="Notez de 1 (très en dessous du niveau attendu) à 5 (très au-dessus) ce que vous avez observé sur les critères du rôle et sur des dimensions que les données ne mesurent pas. Les percentiles ne sont pas affichés ici ; l'écart avec la donnée est calculé après l'enregistrement." />
-          </label>
+          <span className="inline-flex items-center gap-2">
+            <label className="inline-flex items-center gap-2 text-xs text-ink-2">
+              <input type="checkbox" checked={withGrid} onChange={e => setWithGrid(e.target.checked)} />
+              Grille d'observation{grid.role ? ` · ${grid.role}` : ''}
+            </label>
+            <HelpTip label="grille d'observation" align="start" text="Notez de 1 (très en dessous du niveau attendu) à 5 (très au-dessus) ce que vous avez observé sur les critères du rôle et sur des dimensions que les données ne mesurent pas. Les percentiles ne sont pas affichés ici ; l'écart avec la donnée est calculé après l'enregistrement." />
+          </span>
           {withGrid && (
             <div className="mt-2 space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-raised px-2.5 py-1.5">
@@ -108,7 +110,7 @@ export const ObservationForm: React.FC<{
                         <li key={c.key} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 items-center">
                           <span className="text-xs text-ink-2 min-w-0">
                             {c.label}
-                            {kind === 'unmeasured' && <InfoTip text={UNMEASURED_DIMENSIONS.find(d => d.key === c.key)?.hint ?? ''} />}
+                            {kind === 'unmeasured' && <HelpTip className="ml-1" label={c.label} align="start" text={UNMEASURED_DIMENSIONS.find(d => d.key === c.key)?.hint ?? ''} />}
                             <input value={c.note ?? ''} onChange={e => setCriterion(c.key, { note: e.target.value })} placeholder="note facultative" aria-label={`${c.label} : remarque`}
                               className="sv-input sv-input-sm !h-6 ml-2 !w-40 inline-block normal-case tracking-normal font-normal" />
                           </span>
