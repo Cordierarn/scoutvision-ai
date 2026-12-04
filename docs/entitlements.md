@@ -192,6 +192,13 @@ the side of cost protection.
 While entitlements are off, the previous in-memory limit (20 AI calls per day for non-owner accounts)
 keeps applying, unchanged.
 
+The account page (`/compte`) shows these quotas from the session summary only (`quotas` of
+`/api/auth/session`): for the day and for the month, the remaining requests, the limit and the reset
+time the server sent (`resetsAt`, shown in the reader's local time). It computes none of them
+(`describeQuotas` in `components/auth/account/accountView.ts`): the remaining count is the server's,
+a quota without a limit or with a limit of zero is not listed, an unreadable date is not shown, and the
+owner has no quota. Reading the page makes no AI request.
+
 ## Database
 
 Migration `0004_offres_et_quotas.sql`, additive, in the private schema `tessera`, RLS enabled without

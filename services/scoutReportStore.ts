@@ -351,7 +351,7 @@ export function importReportsJson(text: string, storage: StorageLike | null = de
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return { added: 0, updated: 0, skipped: 0, errors: ['Fichier illisible : JSON invalide.'] }; }
   const list = Array.isArray(raw) ? raw : isObject(raw) && raw.kind === EXPORT_KIND && Array.isArray(raw.reports) ? raw.reports : null;
-  if (!list) return { added: 0, updated: 0, skipped: 0, errors: ['Fichier non reconnu : ce n\'est pas un export de dossiers ScoutVision.'] };
+  if (!list) return { added: 0, updated: 0, skipped: 0, errors: ['Fichier non reconnu : ce n\'est pas un export de dossiers Tessera.'] };
   const result: ImportResult = { added: 0, updated: 0, skipped: 0, errors: [] };
   const incoming: ScoutReportRecord[] = [];
   list.forEach((item, i) => {

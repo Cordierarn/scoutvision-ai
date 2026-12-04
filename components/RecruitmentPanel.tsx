@@ -390,7 +390,7 @@ const RecruitmentPanel: React.FC<RecruitmentPanelProps> = ({ teamKey, playerData
           {ready!.fromCup && <Note>Analyse faite sur le championnat de l'équipe ({ready!.leagueName}) : l'entrée choisie est une coupe d'Europe.</Note>}
           {ready!.inProgress && <Note>Saison en cours : percentiles sur peu de matchs (seuil abaissé à {IN_PROGRESS_MIN_MINUTES} minutes), championnats en année civile plus avancés. Recoupez avec la saison précédente.</Note>}
           {!seasonMkt && marketData.status === 'success' && (marketVisible() ? (
-            <Note>Saison {ready!.season} : pas de valeur Transfermarkt, de contrat ni d'estimation ScoutVision. Le relevé{market?.scrapedAt ? ` du ${formatDay(market.scrapedAt)}` : ''} ne décrit que la saison en cours ; il n'est pas appliqué à une saison passée. Âges et percentiles restent ceux de la saison analysée.</Note>
+            <Note>Saison {ready!.season} : pas de valeur Transfermarkt, de contrat ni d'estimation Tessera. Le relevé{market?.scrapedAt ? ` du ${formatDay(market.scrapedAt)}` : ''} ne décrit que la saison en cours ; il n'est pas appliqué à une saison passée. Âges et percentiles restent ceux de la saison analysée.</Note>
           ) : <Note>{marketLockedText('Valeur, contrat et estimation')} Les projections sportives ne changent pas.</Note>)}
           {transfer && targetTiltMissing && (
             <Note>Contexte équipe indisponible : la domination territoriale de {ready!.name} n'est pas connue cette saison. Le terme de contexte n'a pas été appliqué aux projections.</Note>

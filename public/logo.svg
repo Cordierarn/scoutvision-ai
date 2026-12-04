@@ -1,7 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="100%" height="100%">
-  <rect width="128" height="128" rx="28" fill="#0B111A" />
-  <g transform="translate(24, 16)">
-    <polygon points="0,0 40,0 80,48 54,48 26,16 0,16" fill="#F8FAFC" />
-    <polygon points="80,96 40,96 0,48 26,48 54,80 80,80" fill="#00E5FF" />
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="crispEdges"><style>.b{fill:#121416}.i{fill:#9A5730}@media (prefers-color-scheme:dark){.b{fill:#F0EDE6}.i{fill:#C58A64}}</style><path class="b" d="M3 4H16V7H13V14H16V28H11V11H3Z"/><path class="b" d="M30 4H17V7H20V14H17V28H22V11H30Z"/><path class="i" d="M14 8h5v5h-5Z"/></svg>

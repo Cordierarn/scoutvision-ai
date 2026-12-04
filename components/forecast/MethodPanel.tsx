@@ -66,16 +66,16 @@ const MethodPanel: React.FC<{ forecastMarket?: MarketEvaluation }> = ({ forecast
               </tbody>
             </table>
             <div className="text-sm text-ink-2 leading-relaxed space-y-2">
-              <p>ScoutVision est le meilleur des modèles sportifs testés en prévision de match{sportModels.length > 1 && ` (${sportModels.slice(0, 3).map(([m, v]) => `${MODEL_LABELS[m as keyof typeof MODEL_LABELS] ?? m} ${num(v, 4)}`).join(', ')} sur l'ensemble des rencontres de 2025-26)`}, mais le marché de clôture reste plus précis
+              <p>Tessera est le meilleur des modèles sportifs testés en prévision de match{sportModels.length > 1 && ` (${sportModels.slice(0, 3).map(([m, v]) => `${MODEL_LABELS[m as keyof typeof MODEL_LABELS] ?? m} ${num(v, 4)}`).join(', ')} sur l'ensemble des rencontres de 2025-26)`}, mais le marché de clôture reste plus précis
                 {retro.vsMarket.scoutvision_reproduced && ` : écart de log-loss ${num(retro.vsMarket.scoutvision_reproduced.delta, 4)} par rencontre, intervalle 90 % [${num(retro.vsMarket.scoutvision_reproduced.ci90[0], 4)} ; ${num(retro.vsMarket.scoutvision_reproduced.ci90[1], 4)}]`}.</p>
-              <p>Poids optimal de ScoutVision dans un mélange avec le marché : {bench.pool.scoutvision_reproduced?.selectedWeight ?? 'N/D'} — {bench.pool.scoutvision_reproduced?.interpretation ?? ''} {MARKET_RESULT.divergence}</p>
+              <p>Poids optimal de Tessera dans un mélange avec le marché : {bench.pool.scoutvision_reproduced?.selectedWeight ?? 'N/D'} — {bench.pool.scoutvision_reproduced?.interpretation ?? ''} {MARKET_RESULT.divergence}</p>
               {dates.market && <p className="text-xs text-ink-3">Benchmark marché du modèle publié : {dates.market}.</p>}
             </div>
           </div>
         ) : <p className="text-sm text-ink-3">Le résultat de référence est décrit dans l'onglet Modèle vs marché dès que le benchmark est publié.</p>}
       </Panel>
 
-      <Panel title="Validation saison" subtitle="Erreur moyenne du rang final projeté par ScoutVision, replays historiques (ligue × saison), selon le point de départ.">
+      <Panel title="Validation saison" subtitle="Erreur moyenne du rang final projeté par Tessera, replays historiques (ligue × saison), selon le point de départ.">
         <table className="sv-table">
           <caption className="sr-only">MAE du rang par point de départ</caption>
           <thead><tr><th scope="col">Point de départ</th><th scope="col" className="text-right">MAE rang</th><th scope="col" className="text-right">MAE points</th><th scope="col" className="text-right">Couverture 80 %</th><th scope="col" className="text-right">Replays</th></tr></thead>
@@ -86,7 +86,7 @@ const MethodPanel: React.FC<{ forecastMarket?: MarketEvaluation }> = ({ forecast
             })}
           </tbody>
         </table>
-        <p className="text-xs text-ink-3 mt-2">L'erreur diminue à mesure que la saison avance ; en projection saisonnière, Elo, la référence marché et ScoutVision sont très proches (voir la comparaison historique du simulateur).</p>
+        <p className="text-xs text-ink-3 mt-2">L'erreur diminue à mesure que la saison avance ; en projection saisonnière, Elo, la référence marché et Tessera sont très proches (voir la comparaison historique du simulateur).</p>
       </Panel>
 
       <Panel title="Limites">

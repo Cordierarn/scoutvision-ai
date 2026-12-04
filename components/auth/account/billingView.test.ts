@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type BillingStatus, describeBilling, formatDay, formatPrice, parseBillingStatus, returnFlag, stripeRedirect } from './billingView';
+import { type BillingStatus, billingState, describeBilling, formatDay, formatPrice, parseBillingStatus, returnFlag, stripeRedirect } from './billingView';
 
 const UTC = { timeZone: 'UTC' };
 const base = (patch: Record<string, unknown> = {}) => ({
@@ -118,5 +118,39 @@ describe('ce que la page du compte affiche', () => {
   it('prix non reconnu par le serveur : affiché comme tel', () => {
     const view = describeBilling(parsed({ canCheckout: false, canManage: true, subscription: subscription({ plan: null, planLabel: null, access: false, accessUntil: null }) }), UTC);
     expect(view.rows[0]).toEqual({ label: 'Abonnement', value: 'Offre non reconnue · Actif' });
+  });
+});
+
+describe('badge de statut de l\'abonnement', () => {
+  const state = (patch: Record<string, unknown>) => billingState(parsed({ subscription: subscription(patch) }));
+
+  it('aucun badge sans abonnement', () => {
+    expect(billingState(parsed())).toBeNull();
+  });
+
+  it('libellé et offre : ceux du serveur, jamais réécrits', () => {
+    expect(state({})).toEqual({ plan: 'Pro', label: 'Actif', detail: null, tone: 'positive' });
+    expect(state({ planLabel: null })).toMatchObject({ plan: 'Offre non reconnue' });
+    expect(state({ status: 'inconnu', statusLabel: 'État inconnu', access: false })).toEqual({ plan: 'Pro', label: 'État inconnu', detail: null, tone: 'neutral' });
+  });
+
+  it('un ton par situation que le serveur distingue', () => {
+    expect(state({ status: 'trialing', statusLabel: 'Période d\'essai' })?.tone).toBe('positive');
+    expect(state({ cancelAtPeriodEnd: true })).toMatchObject({ label: 'Actif', detail: 'résiliation programmée', tone: 'warning' });
+    // Résiliation d'un abonnement déjà fermé : rien à préciser
+    expect(state({ status: 'canceled', statusLabel: 'Résilié', access: false, cancelAtPeriodEnd: true })?.detail).toBeNull();
+    expect(state({ cancelAt: '2027-01-02T12:00:00.000Z' })?.tone).toBe('warning');
+    expect(state({ status: 'past_due', statusLabel: 'Paiement en retard' })?.tone).toBe('warning');
+    expect(state({ status: 'past_due', statusLabel: 'Paiement en retard', access: false })?.tone).toBe('negative');
+    expect(state({ status: 'unpaid', statusLabel: 'Impayé', access: false })?.tone).toBe('negative');
+    expect(state({ status: 'incomplete', statusLabel: 'Paiement à finaliser', access: false })?.tone).toBe('pending');
+    expect(state({ status: 'paused', statusLabel: 'En pause', access: false })?.tone).toBe('pending');
+    expect(state({ status: 'canceled', statusLabel: 'Résilié', access: false })?.tone).toBe('neutral');
+    expect(state({ status: 'incomplete_expired', statusLabel: 'Souscription expirée', access: false })?.tone).toBe('neutral');
+  });
+
+  it('abonnement actif sans accès confirmé par le serveur : en attente, jamais positif', () => {
+    expect(state({ access: false })?.tone).toBe('pending');
+    expect(state({ status: 'trialing', access: false })?.tone).toBe('pending');
   });
 });

@@ -1,89 +1,91 @@
 /**
- * Tessera - cadre et éléments de formulaire des pages de compte (même langage visuel que la page de connexion)
+ * Tessera - cadre des pages de connexion et de compte (bundle public login.html)
+ *
+ * Identité : logo horizontal Tessera (master, jamais redessiné), descripteur de la marque, titre de page en
+ * Newsreader ; le titre de l'onglet suit la page. Champs, messages et boutons viennent de `components/ui`
+ * (`Field`, `Notice`, `Button`) : ce fichier ne garde que le cadre, le bouton d'envoi et les liens.
+ *
+ * `size` : `form` (un formulaire centré, 24 rem) ou `page` (page du compte, sections empilées, 40 rem).
  */
 
-import React, { useState } from 'react';
-import { AlertCircle, CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import React, { useEffect, useId } from 'react';
+import { TesseraLogo } from '../../brand/TesseraLogo';
+import { Button } from '../../ui/Button';
+import { documentTitle } from './accountView';
 
-const Mark: React.FC = () => (
-  <svg viewBox="0 0 80 96" className="w-9 h-11" aria-hidden>
-    <polygon points="0,0 40,0 80,48 54,48 26,16 0,16" className="fill-ink" />
-    <polygon points="80,96 40,96 0,48 26,48 54,80 80,80" className="fill-accent" />
-  </svg>
-);
-
-export const AuthShell: React.FC<{ title: string; titleId: string; children: React.ReactNode; footer?: React.ReactNode }> = ({ title, titleId, children, footer }) => (
-  <div className="fixed inset-0 overflow-y-auto bg-canvas">
-    <main className="min-h-full flex flex-col items-center justify-center px-4 py-10">
-      <div className="w-full max-w-[24rem]">
-        <div className="flex flex-col items-center text-center mb-8">
-          <Mark />
-          <p className="mt-4 text-ink text-[15px] font-semibold tracking-[0.32em] pl-[0.32em]">SCOUTVISION</p>
-          <p className="mt-1.5 text-[13px] text-ink-3">Football scouting, measured.</p>
-        </div>
-        <section className="sv-panel p-5 sm:p-6" aria-labelledby={titleId}>
-          <h1 id={titleId} className="sv-label mb-4">{title}</h1>
-          {children}
-        </section>
-        {footer && <div className="mt-5 text-center text-[13px] text-ink-3 space-y-2">{footer}</div>}
-      </div>
-    </main>
-  </div>
-);
-
-export const Notice: React.FC<{ kind: 'error' | 'success' | 'info'; id?: string; children: React.ReactNode }> = ({ kind, id, children }) => {
-  const tone = kind === 'error' ? 'border-neg/40 bg-neg/10' : kind === 'success' ? 'border-pos/40 bg-pos/10' : 'border-line bg-raised';
+export const AuthShell: React.FC<{
+  title: string;
+  titleId: string;
+  /** Phrase sous le titre : à quoi sert la page */
+  intro?: React.ReactNode;
+  size?: 'form' | 'page';
+  /** Page du compte : action placée à droite du titre */
+  action?: React.ReactNode;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+}> = ({ title, titleId, intro, size = 'form', action, children, footer }) => {
+  useEffect(() => { document.title = documentTitle(title); }, [title]);
+  const heading = (
+    <>
+      <h1 id={titleId} className="font-serif text-[22px] leading-7 font-medium text-ink tracking-[-0.01em]">{title}</h1>
+      {intro && <p className="mt-1.5 text-[13px] leading-relaxed text-ink-3">{intro}</p>}
+    </>
+  );
   return (
-    <div id={id} role={kind === 'error' ? 'alert' : 'status'} className={`flex items-start gap-2 rounded-md border px-3 py-2 text-[13px] text-ink ${tone}`}>
-      {kind === 'error' ? <AlertCircle className="w-4 h-4 mt-px shrink-0 text-neg" aria-hidden />
-        : kind === 'success' ? <CheckCircle2 className="w-4 h-4 mt-px shrink-0 text-pos" aria-hidden /> : null}
-      <span>{children}</span>
+    <div className="fixed inset-0 overflow-y-auto bg-canvas" data-auth-shell={size}>
+      <main className={`min-h-full flex flex-col items-center px-4 py-10 ${size === 'form' ? 'justify-center' : ''}`}>
+        <div className={`w-full ${size === 'form' ? 'max-w-[24rem]' : 'max-w-[40rem]'}`}>
+          <div className="flex flex-col items-center text-center mb-8">
+            <TesseraLogo variant="horizontal" size={32} />
+            <p className="mt-2.5 text-xs text-ink-3">Football intelligence</p>
+          </div>
+          {size === 'form' ? (
+            <section className="sv-panel p-5 sm:p-6" aria-labelledby={titleId}>
+              <div className="mb-5">{heading}</div>
+              {children}
+            </section>
+          ) : (
+            <>
+              <div className="mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+                <div className="min-w-0">{heading}</div>
+                {action}
+              </div>
+              {children}
+            </>
+          )}
+          {footer && <div className="mt-5 flex flex-col items-center gap-1 text-center text-[13px] text-ink-3">{footer}</div>}
+        </div>
+      </main>
     </div>
   );
 };
 
-interface FieldProps extends React.InputHTMLAttributes<HTMLInputElement> { id: string; label: string; hint?: string; invalid?: boolean }
-
-export const Field = React.forwardRef<HTMLInputElement, FieldProps>(({ id, label, hint, invalid, className, ...input }, ref) => (
-  <div>
-    <label htmlFor={id} className="block text-[13px] text-ink-2 mb-1.5">{label}</label>
-    <input ref={ref} id={id} aria-invalid={invalid || undefined} aria-describedby={hint ? `${id}-hint` : undefined}
-      className={`sv-input h-10 text-[15px] ${className ?? ''}`} {...input} />
-    {hint && <p id={`${id}-hint`} className="mt-1 text-2xs text-ink-4">{hint}</p>}
-  </div>
-));
-Field.displayName = 'Field';
-
-export const PasswordField = React.forwardRef<HTMLInputElement, FieldProps>(({ id, label, hint, invalid, ...input }, ref) => {
-  const [visible, setVisible] = useState(false);
+/** Section titrée de la page du compte */
+export const AccountSection: React.FC<{ title: string; aside?: React.ReactNode; children: React.ReactNode }> = ({ title, aside, children }) => {
+  const id = useId();
   return (
-    <div>
-      <label htmlFor={id} className="block text-[13px] text-ink-2 mb-1.5">{label}</label>
-      <div className="relative">
-        <input ref={ref} id={id} type={visible ? 'text' : 'password'} aria-invalid={invalid || undefined} aria-describedby={hint ? `${id}-hint` : undefined}
-          className="sv-input h-10 text-[15px] pr-11" {...input} />
-        <button type="button" onClick={() => setVisible(v => !v)} aria-controls={id} aria-pressed={visible}
-          aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-          className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-8 h-8 rounded-md text-ink-3 hover:text-ink hover:bg-overlay transition-colors">
-          {visible ? <EyeOff className="w-4 h-4" aria-hidden /> : <Eye className="w-4 h-4" aria-hidden />}
-        </button>
+    <section className="sv-panel p-5 sm:p-6" aria-labelledby={id}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <h2 id={id} className="text-[15px] font-semibold text-ink">{title}</h2>
+        {aside}
       </div>
-      {hint && <p id={`${id}-hint`} className="mt-1 text-2xs text-ink-4">{hint}</p>}
-    </div>
+      {children}
+    </section>
   );
-});
-PasswordField.displayName = 'PasswordField';
+};
 
-export const Submit: React.FC<{ busy: boolean; label: string; busyLabel: string; variant?: 'primary' | 'secondary' }> = ({ busy, label, busyLabel, variant = 'primary' }) => (
+/** Bouton d'envoi d'un formulaire : reste focalisable pendant l'attente, qui est aussi annoncée */
+export const Submit: React.FC<{ busy: boolean; label: string; busyLabel: string; variant?: 'primary' | 'secondary'; wide?: boolean }> = ({ busy, label, busyLabel, variant = 'primary', wide = true }) => (
   <>
-    <button type="submit" disabled={busy} className={`sv-btn ${variant === 'primary' ? 'sv-btn-primary' : 'sv-btn-secondary'} w-full h-10 text-[14px]`}>
-      {busy && <span className="w-3.5 h-3.5 border-2 border-current/30 border-t-current rounded-full animate-spin" aria-hidden />}
-      {busy ? busyLabel : label}
-    </button>
+    <Button type="submit" variant={variant} loading={busy} loadingLabel={busyLabel} className={`h-10 text-[14px] ${wide ? 'w-full' : 'w-full sm:w-auto'}`}>{label}</Button>
     <p role="status" className="sr-only">{busy ? busyLabel : ''}</p>
   </>
 );
 
-export const Link: React.FC<{ href: string; children: React.ReactNode }> = ({ href, children }) => (
-  <a href={href} className="text-accent hover:text-accent-strong underline-offset-2 hover:underline">{children}</a>
+/**
+ * Lien : toujours souligné (la couleur ne le distingue pas seule). `block` : lien seul sur sa ligne, cible d'au
+ * moins 24 px de haut ; sans `block`, lien dans une phrase.
+ */
+export const Link: React.FC<{ href: string; block?: boolean; children: React.ReactNode }> = ({ href, block = false, children }) => (
+  <a href={href} className={`text-accent hover:text-accent-strong underline underline-offset-2 rounded-sm ${block ? 'inline-flex items-center min-h-6 px-1' : ''}`}>{children}</a>
 );

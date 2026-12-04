@@ -75,7 +75,7 @@ export const GroundedAiPanel: React.FC<{
         </div>
       )}
       {!result && !loading && !error && (
-        <p id={`${uid}-note`} className="text-xs text-ink-4">{disabled && disabledReason ? disabledReason : 'Texte rédigé par l\'IA à partir des seuls faits ScoutVision affichés sur cette page, contrôlé par le serveur. À relire : il décrit, il ne décide pas.'}</p>
+        <p id={`${uid}-note`} className="text-xs text-ink-4">{disabled && disabledReason ? disabledReason : 'Texte rédigé par l\'IA à partir des seuls faits Tessera affichés sur cette page, contrôlé par le serveur. À relire : il décrit, il ne décide pas.'}</p>
       )}
     </Panel>
   );

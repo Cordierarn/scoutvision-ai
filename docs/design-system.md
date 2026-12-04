@@ -130,8 +130,9 @@ assistive technology unless `decorative` is set.
 
 Since phase 5C.2 the logo is the brand of the application shell: horizontal logo in the expanded sidebar and the
 navigation drawer, symbol in the collapsed rail and in the header below 768 px, horizontal logo on the loading
-screen. The former two-chevron mark is removed. The sign-in and account pages keep their current mark until their
-own phase.
+screen. The former two-chevron mark is removed. Since phase 5C.7 the sign-in and account pages carry the horizontal
+logo too, and the browser tab icon (`/logo.svg`, written to `public/logo.svg` by `npm run brand:build`) is the
+adaptive favicon of `brand/assets/favicon/`.
 
 ## Application shell
 
@@ -763,6 +764,105 @@ the dialog animation is removed under reduced motion.
   it is not a tagged PDF and PDF/UA conformance is not claimed.
 - Free and Pro were checked in simulated sessions on a local build, not with customer accounts in production.
 
+## Authentication and account pages (phase 5C.7)
+
+Phase 5C.7 covers the public pages: the legacy sign-in (`/login`) and the Supabase account pages (`/compte/…`:
+sign-in, sign-up, address confirmation, forgotten password, new password, account). It changes presentation and form
+interaction only. No route, request, server message, redirect, cookie, entitlement rule, quota rule, billing rule or
+Content Security Policy directive changed; nothing under `server/` was edited. One dependency was added
+(`react-hook-form`, MIT), in the public sign-in bundle only.
+
+### Decision matrix
+
+Licences read in each repository or package on 2026-12-04. Same classification as above.
+
+| Repository | Source file or package API | Tessera target | Dependency | What it brings, and how it was measured | Decision |
+|---|---|---|---|---|---|
+| [react-hook-form/react-hook-form](https://github.com/react-hook-form/react-hook-form) 7.92.0 (MIT) | `useForm`, `register` (`validate`, `deps`), `handleSubmit`, `formState.errors`, `setFocus`, `resetField`, `reset` | `components/auth/account/AccountPages.tsx` (six forms), `components/auth/LoginPage.tsx`, rules in `components/auth/account/formRules.ts` | `react-hook-form` ^7.92.0 (no dependency of its own; peer React 16.8 to 19) | Prototype of the new-password form, built twice (current controlled form, React Hook Form) and run under the production CSP header: no console error, no `eval`. 21 keystrokes re-render the controlled form 21 times and the uncontrolled one 0 times (same 67 ms of typing in both: no perceptible speed gain). The gain is behaviour and one mechanism for seven forms: one error per field, each linked by `aria-describedby`; focus moved to the first invalid field; a corrected field loses its error; same busy state and same server error. Cost: +35,525 B minified, +12,822 B gzip. Tests: `formRules.test.ts`, `AccountPages.test.tsx`, `publicBundle.test.ts` | **Integrated** |
+| [colinhacks/zod](https://github.com/colinhacks/zod) 4.6.7 (MIT), with `@hookform/resolvers` 7.0.10 (MIT) | `z.object`, `refine`, `zodResolver` | — | — | Same prototype with a schema: +492,767 B minified (+106,778 B gzip) with `zod`, +52,226 B (+18,418 B gzip) with `zod/mini`, that is 5.6 kB gzip more than React Hook Form alone. The pages have four rules (required, minimum length, two fields equal), the minimum length is sent by the server at run time, and the server validates everything again: a schema adds weight and a second place to keep in step, no check | **Prototyped and rejected** (not installed) |
+| [TanStack/query](https://github.com/TanStack/query) `@tanstack/react-query` 5.108.4 (MIT) | `useQuery`, `useMutation` | — | — | Measured need: the account page makes `GET /api/account/me`, `/api/auth/session` and `/api/billing/status` once each, with no duplicate, plus the bounded re-read after a payment return (five attempts at most); the form pages make one request. No waterfall, no stale data to revalidate, and account and billing answers must not be cached (`cache: 'no-store'` stays). Size of the package alone: +32,598 B minified, +9,584 B gzip | **Not applicable** (not installed) |
+| [shadcn-ui/ui](https://github.com/shadcn-ui/ui) (MIT) | `apps/v4/registry/bases/radix/ui/field.tsx` (`Field`, `FieldLabel`, `FieldDescription`, `FieldError`), `input.tsx`, `label.tsx` | `components/ui/Field.tsx` (`TextField`, `PasswordField`, `FieldError`) | none | The label / description / error structure of a field. The shadcn theme, `class-variance-authority` and the Radix `Label` are not taken: native `<label for>`, `.sv-input`, Tessera tokens. Tests: `components/ui/Field.test.tsx` | **Adapted** |
+| shadcn-ui/ui (MIT) | `alert.tsx` (`Alert`, `AlertTitle`, `AlertDescription`, `AlertAction`) | `components/ui/Notice.tsx` (`Notice`, `StatusBadge`) | none | One message block with an optional title and action, four tones, each with its own sign; replaces the three-tone block local to the account pages, whose information tone had no sign. Tests: `components/ui/Field.test.tsx` | **Adapted** |
+| shadcn-ui/ui (MIT) | `form.tsx` (React Hook Form wrapper) | — | — | Not present in the registry directory inspected, which ships `field.tsx` in its place; the field recipe above was adapted and wired to `register` directly | **Not applicable** |
+| shadcn-ui/ui (MIT) | `tabs.tsx`, `skeleton.tsx`, `dialog.tsx`, `tooltip.tsx`, `empty.tsx`, `progress.tsx` | — | — | The account page has four short sections on one screen, no tabs; it loads in one short read, shown by the existing spinner; no list can be empty; a tooltip is hover-only, the help texts are written under their field instead; `progress.tsx` moves towards completion, a quota is a meter (below) | **Not applicable** |
+| [radix-ui/primitives](https://github.com/radix-ui/primitives) (MIT) | `@radix-ui/react-alert-dialog`, `@radix-ui/react-dialog`, `@radix-ui/react-popover` (already installed) | — | none added | `ConfirmDialog` and `HelpTip` already exist and stay in the application. These pages have no action that cannot be undone (signing out is undone by signing in), so no dialog is imported into the public bundle; focus management of the forms is handled by the form library. No duplicate primitive | **Not applicable** (existing primitives kept, none added) |
+| [ydj515/ui-pattern-atlas](https://github.com/ydj515/ui-pattern-atlas) (MIT) | `src/shared/ui/patterns/inline-validation/TextField.tsx`, `password-field/PasswordField.tsx` | `components/ui/Field.tsx` | none | Hint and error linked to the input, error announced by a live region that exists before the error, error marked by a sign and not by colour alone; show / hide button with `aria-pressed` | **Adapted** |
+| ydj515/ui-pattern-atlas (MIT) | `patterns/meter/Meter.tsx` | `components/ui/Meter.tsx` | none | `role="meter"` with `aria-valuetext`, visible value next to the label. Without its colour thresholds and its animation; Tessera tokens. Tests: `components/ui/Field.test.tsx` | **Adapted** |
+| ydj515/ui-pattern-atlas (MIT) | `patterns/error-summary/ErrorSummary.tsx` | — | — | A summary above the form that takes focus suits long forms; these have one to four fields and focus goes straight to the first invalid field | **Not applicable** |
+| ydj515/ui-pattern-atlas (MIT) | `alert-banner`, `callout`, `loading-button`, `login-form`, `password-reset`, `subscription-cancellation` (guides) | `components/ui/Notice.tsx`, `components/auth/account/` | none | Read as references for the states to cover (error, success, loading, cancellation wording). No code taken; `Button` already implements the loading button | **Adapted** (patterns only) |
+
+### Pages
+
+- **Frame** (`AuthShell`): horizontal logo (named `Tessera`), the descriptor, one `h1` in Newsreader, the form in
+  a panel 24 rem wide, or the account page as stacked sections 40 rem wide. The tab title follows the page
+  (`Connexion · Tessera`, `Mon compte · Tessera`). The two-chevron mark, the `SCOUTVISION` wordmark and the former
+  tagline are gone.
+- **Forms**: a typing error under its field, a server answer as one form-level message. Refused credentials mark both
+  fields and describe them by that message, clear the password and focus it. A second submission while one is running
+  is ignored and the button stays focusable (`Button` `loading`), so focus is no longer lost to `<body>` as it was
+  with a disabled button. The messages sent by the server are displayed unchanged.
+- **Account page** (`AccountProfileView`): *Profil* (address, status badge, owner badge, displayed name), *Offre*
+  (plan, data scope, AI quotas), *Abonnement* (status badge, dates, messages, Stripe actions), *Sécurité* (password
+  link, sign out, sign out everywhere). A status is a badge with a sign and the server's label, never a colour alone.
+- **AI quotas**: per quota, the day then the month: remaining requests and limit ("17 sur 20 restantes"), a meter of
+  the share used, and the reset time the server sent, in the reader's local time. A reached limit is written
+  ("Limite atteinte."). A quota without a limit or with a limit of zero is not listed, as before; the owner has none.
+- **Subscription states** told apart by the badge and the text: no subscription (subscribe button and price sent by
+  the server), active, trial, cancellation scheduled ("Actif, résiliation programmée" and the end date), late payment
+  with the plan still open or closed, unpaid, payment to finalise, paused, cancelled, billing disabled or
+  unavailable, owner with a subscription. Only states the server reports exist; the return flag of the payment page
+  is still only a signal to re-read the server state.
+
+### Measured, before and after
+
+Production builds served locally with the real response headers (Content Security Policy included). The account
+pages need a Supabase mode and a database to be served for real, so the page document is the one the local server
+sends for `/login` (same bundle, same headers) and the `/api/*` answers are simulated with fictional accounts: these
+are local simulations, not authenticated production checks.
+
+| Measure | Before | After |
+|---|---|---|
+| States compared (55 states, 1,440 px dark and 390 px light) | 110 runs | 110 runs, same requests in every run (0 difference), same values and server messages |
+| Old name or mark visible | 110 of 110 | 0 |
+| Runs with text under 12 px | 110 of 110 | 0 |
+| Runs with a control under 24 px | 100 of 110 | 0 |
+| Fields marked invalid, and linked to the message that says why | 48 marked (every field of the form on any error, a network failure included), 0 linked | 26 marked (the fields concerned only), 26 linked |
+| Responsive sweep (15 states, 320 to 1,600 px, both themes, zoom 200 % and 400 %, reduced motion) | 255 runs, no horizontal scroll | 255 runs, no horizontal scroll, nothing clipped, no console error |
+| Sign-in page, JavaScript (gzip) | 73,607 B | 92,824 B (+19,217 B: the form library and the field, message and logo components) |
+| Application, JavaScript (gzip, main and shared chunks) | 465,535 B | 465,692 B (+157 B; the form library is not in it) |
+| Stylesheet (gzip) | 17,117 B | 17,129 B |
+| Sign-in page, transfer and requests | 138 kB, 8 requests | 182 kB, 9 requests (the added request is the page title font, Newsreader Medium) |
+| Account page, transfer and requests | 163 kB, 11 requests | 207 kB, 12 requests (same font) |
+| Sign-in page, load (median of 5) | 610 ms | 636 ms |
+| Sign-in page, first contentful paint (median of 5) | 108 ms | 132 ms |
+| Account page, load (median of 5) | 632 ms | 635 ms |
+| Layout shift, sign-in pages | 0 | 0 |
+| Layout shift, account page | 0.056 | 0.037 |
+| Typing 21 characters in a password field | 68 ms | 58 ms (within the variation between runs: no measurable difference) |
+| Lowest text contrast found (both themes, three states) | not measured | 4.97 : 1 (light), 5.22 : 1 (dark) |
+
+### Accessibility checks (real browser)
+
+- Keyboard only, sign-in: address, password, show / hide, submit, forgotten password, in that order. Enter on an
+  empty form sends nothing, shows both errors and focuses the address; typing the address removes its error; after
+  refused credentials the password is empty and focused, both fields are invalid and described by the message.
+- Keyboard only, account: open the application, displayed name, save, subscription action, password link, sign out,
+  sign out everywhere; saving the name by Enter announces "Nom enregistré." and keeps focus in the field.
+- Every focused control shows a focus indicator (outline or ring read on each).
+- After the account page, the browser holds the theme preference only (`tessera.theme`); no token, no account data,
+  no cookie readable by script.
+- Not done: no screen-reader session was run. Names, roles, descriptions and live regions were checked in the
+  accessibility attributes, not by listening to them.
+
+### Known limits
+
+- The reset time of a quota is shown in the reader's local time, as sent by the server (midnight in Paris).
+- An AI text may still write "ScoutVision" where the prompt tells the model to: prompts are versioned and were not
+  changed in this phase. The JSON export of dossiers keeps its file name and its `app` field, which the import reads.
+- Signing out of all devices has no confirmation step, as before.
+- Customer states were checked with simulated server answers on a local build, not with customer accounts in
+  production.
+
 ## Shared primitives
 
 - **`Button`** (`components/ui/Button.tsx`): variants `primary`, `secondary`, `ghost`, `danger`; sizes `md` (32 px)
@@ -777,6 +877,15 @@ the dialog animation is removed under reduced motion.
   kept inside the viewport, closed by Escape or a click outside, focus returned to the trigger. `HelpTip` is the
   click-to-open replacement of a hover-only `InfoTip` where the text must be reachable by keyboard and touch; it takes
   a `label` so that several help buttons on a page have distinct names.
+- **`TextField`, `PasswordField`, `FieldError`** (`components/ui/Field.tsx`, phase 5C.7): label, hint, input and
+  error under the field. `error` marks the input invalid and describes it; `invalid` with `describedBy` does the same
+  with a form-level message; the other props go to the `<input>`, so a form library's `register()` spreads straight
+  in. The error zone is a live region present before the error.
+- **`Notice`, `StatusBadge`** (`components/ui/Notice.tsx`, phase 5C.7): a message block (`error` announced at once,
+  `success`, `warning`, `info` politely) with an optional title and action, and a status badge. Each tone has its own
+  sign; the text stays in primary ink.
+- **`Meter`** (`components/ui/Meter.tsx`, phase 5C.7): a bounded quantity (`role="meter"`, `aria-valuetext`), with
+  the value written next to its label. It displays the numbers it is given and computes none.
 - **`ConfirmDialog`** (`components/ui/ConfirmDialog.tsx`, phase 5C.6): the only file that imports
   `@radix-ui/react-alert-dialog`. Confirms an action that cannot be undone (remove, clear, delete): `title`,
   `description` (what happens and what is lost), `confirmLabel`, `tone`. Controlled (`open`, `onOpenChange`); focus
@@ -831,5 +940,5 @@ not reach 4.5:1 as text.
   series keep a direct label or a legend.
 - Visible keyboard focus on every control; tables keep a visible hover and focus state on rows.
 - Known gap: the application's smallest label size (`text-2xs`, 10 px) predates the identity and is below the 12 px
-  minimum of `brand/DESIGN.md`. The application shell no longer uses it (phase 5C.2); business pages still do and
-  are to be handled page by page.
+  minimum of `brand/DESIGN.md`. The application shell no longer uses it (phase 5C.2), nor do the sign-in and account
+  pages (phase 5C.7); business pages still do and are to be handled page by page.

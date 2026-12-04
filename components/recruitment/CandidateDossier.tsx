@@ -282,7 +282,7 @@ const CandidateDossier: React.FC<CandidateDossierProps> = ({
           <>
             <dl className="grid grid-cols-2 gap-3">
               <Tile label="Valeur de marché Transfermarkt" value={formatEuros(value.market)} sub="au relevé" />
-              <Tile label={<span className="inline-flex items-center gap-1">Estimation statistique ScoutVision <HelpTip text={SCOUTVISION_ESTIMATE_TIP} align="end" label="estimation statistique" /></span>}
+              <Tile label={<span className="inline-flex items-center gap-1">Estimation statistique Tessera <HelpTip text={SCOUTVISION_ESTIMATE_TIP} align="end" label="estimation statistique" /></span>}
                 value={formatEuros(value.estimate)} sub="pas un prix" />
               <Tile label="Contrat" value={formatMonth(value.contract)} tone={value.contractMonths !== undefined && value.contractMonths <= CONTRACT_MONTHS ? 'warn' : 'default'}
                 sub={value.contractMonths !== undefined ? (value.contractMonths < 0 ? 'échu' : `dans ${Math.round(value.contractMonths)} mois`) : 'inconnu'} />
@@ -321,7 +321,7 @@ const CandidateDossier: React.FC<CandidateDossierProps> = ({
       {/* H. Synthèse IA ancrée : candidat face au titulaire (ou seul), résultat non enregistré */}
       <div className="px-4 py-3 border-t border-line">
         <GroundedAiPanel title={incumbentPlayer ? 'Synthèse IA face au titulaire' : 'Synthèse IA du candidat'} resetKey={id}
-          help="L'IA compare le candidat au titulaire à partir des seuls faits ScoutVision (percentiles, indices de rôle, valeurs, échantillon) ; le serveur rejette tout nombre absent des faits, tout sujet non mesuré et tout verdict de recrutement. La projection chez nous n'est pas transmise : le texte décrit les profils, il ne tranche pas."
+          help="L'IA compare le candidat au titulaire à partir des seuls faits Tessera (percentiles, indices de rôle, valeurs, échantillon) ; le serveur rejette tout nombre absent des faits, tout sujet non mesuré et tout verdict de recrutement. La projection chez nous n'est pas transmise : le texte décrit les profils, il ne tranche pas."
           description={incumbentPlayer ? `${incumbentPlayer.Player} (titulaire) et ${p.Player}, rôle ${roleName}.` : `${p.Player}, rôle ${roleName}, sans titulaire comparable.`}
           disabled={!incumbentPlayer || !aiAllowed}
           disabledReason={!aiAllowed ? lockedMessage('Synthèse IA', currentEntitlements(), 'ai.compare') : 'Sans titulaire au poste, la synthèse comparative n\'a pas de point de comparaison.'}

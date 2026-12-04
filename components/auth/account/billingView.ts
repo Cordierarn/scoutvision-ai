@@ -128,3 +128,31 @@ export function describeBilling(status: BillingStatus, opts: { timeZone?: string
   if (checkoutLabel || sub) notices.push({ kind: 'info', text: 'Mode essai : aucun paiement réel n\'est encaissé.' });
   return { rows, notices, checkoutLabel, manage: status.canManage };
 }
+
+export type BillingTone = 'positive' | 'warning' | 'negative' | 'pending' | 'neutral';
+export interface BillingState {
+  /** Offre de l'abonnement, telle que le serveur la nomme */
+  plan: string;
+  /** Libellé du statut remis par le serveur (« Actif », « Paiement en retard »…) */
+  label: string;
+  /** Précision que le serveur remet à part du statut : résiliation programmée d'un abonnement encore ouvert */
+  detail: string | null;
+  tone: BillingTone;
+}
+
+/**
+ * Statut de l'abonnement pour le badge de la page du compte ; null sans abonnement. Le libellé est celui du serveur ;
+ * le ton ne sert qu'au signe qui l'accompagne (il n'ouvre ni ne ferme aucun droit) et se lit dans les seuls champs
+ * remis par le serveur : statut, accès ouvert ou non, résiliation programmée.
+ */
+export function billingState(status: BillingStatus): BillingState | null {
+  const sub = status.subscription;
+  if (!sub) return null;
+  const tone: BillingTone = sub.status === 'active' || sub.status === 'trialing'
+    ? (!sub.access ? 'pending' : sub.cancelAtPeriodEnd || sub.cancelAt ? 'warning' : 'positive')
+    : sub.status === 'past_due' ? (sub.access ? 'warning' : 'negative')
+      : sub.status === 'unpaid' ? 'negative'
+        : sub.status === 'incomplete' || sub.status === 'paused' ? 'pending' : 'neutral';
+  const ending = (sub.status === 'active' || sub.status === 'trialing') && sub.access && (sub.cancelAtPeriodEnd || !!sub.cancelAt);
+  return { plan: sub.planLabel ?? 'Offre non reconnue', label: sub.statusLabel, detail: ending ? 'résiliation programmée' : null, tone };
+}
