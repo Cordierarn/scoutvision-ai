@@ -25,6 +25,8 @@ export function generate(tk = new Tokens()): Map<string, string> {
     for (const s of [16, 24, 32] as const) put(`assets/favicon/favicon-${s}-${slug}.svg`, pixelSvg(s, ink));
   }
   put('assets/favicon/favicon.svg', adaptiveFavicon());
+  // Icône de l'onglet servie par l'application (/logo.svg, seul fichier de public/ publié) : la même, jamais une copie à la main
+  put('../public/logo.svg', adaptiveFavicon());
   put('assets/app/app-icon-1024.svg', tileSvg(1024, 'app'));
   put('assets/app/app-icon-rounded-1024.svg', tileSvg(1024, 'app-rounded'));
   put('assets/app/social-avatar-800.svg', tileSvg(800, 'avatar'));
