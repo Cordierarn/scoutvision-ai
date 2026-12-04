@@ -4,7 +4,8 @@
  * Aucune donnée nouvelle : les tuiles sont les termes de l'indice du rôle (utils/rolePresets.ts, roleIndexBreakdown),
  * avec leur poids défini dans rolePresets.json et le percentile du pipeline (`<métrique> pct`). Les familles sont les
  * catégories de lecture de « Toutes les métriques » (utils/metricCategories.ts).
- * - rangées : familles, hauteur au prorata de la somme des poids de la famille sur une grille de 8 rangées ;
+ * - rangées : familles, toutes de même hauteur (forme compacte, phase 5C.3C) ; la part de la famille dans le rôle
+ *   (somme des poids de ses métriques) est écrite à côté de son nom, au lieu d'être portée par la hauteur ;
  * - largeur d'une tuile : poids de la métrique dans sa famille, sur 12 colonnes, au plus grand reste ;
  * - palier : percentile compté dans l'indice (100 - percentile pour un poids négatif, « moins c'est mieux ») ;
  * - percentile absent : tuile « N/D », jamais 0, jamais remplacée par une moyenne.
@@ -16,7 +17,6 @@ import { groupMetrics } from '../../utils/metricCategories';
 import { PercentileTier, percentileTier } from '../../theme/percentile';
 
 export const TESSELLATION_COLUMNS = 12;
-export const TESSELLATION_ROWS = 8;
 
 /**
  * Répartit `total` unités entières au prorata des poids, au moins une chacun, au plus grand reste
@@ -64,8 +64,8 @@ export interface TessellationRow {
   id: string;
   label: string;
   weight: number;
-  /** Rangées de grille occupées par la famille */
-  span: number;
+  /** Part de la famille dans la définition du rôle (0-1) : somme des poids de ses métriques / poids du rôle */
+  share: number;
   /** Colonnes de la rangée (12, davantage seulement si la famille a plus de 12 métriques) */
   columns: number;
   tiles: TessellationTile[];
@@ -73,7 +73,6 @@ export interface TessellationRow {
 
 export interface ProfileTessellation {
   rows: TessellationRow[];
-  gridRows: number;
   /** Indice du rôle (identique à roleIndex) ; null si aucun percentile du rôle n'est connu */
   index: number | null;
   bonus: number;
@@ -89,8 +88,6 @@ export function buildTessellation(player: PlayerData, preset: RolePreset): Profi
   const roleWeight = terms.reduce((s, t) => s + Math.abs(t.weight), 0);
   const groups = groupMetrics(terms.map(t => t.metric));
   const familyWeights = groups.map(g => g.keys.reduce((s, k) => s + Math.abs(byMetric.get(k)!.weight), 0));
-  const gridRows = Math.max(TESSELLATION_ROWS, groups.length);
-  const spans = allocate(familyWeights, gridRows);
 
   const rows: TessellationRow[] = groups.map((g, gi) => {
     const columns = Math.max(TESSELLATION_COLUMNS, g.keys.length);
@@ -99,7 +96,7 @@ export function buildTessellation(player: PlayerData, preset: RolePreset): Profi
       id: g.category.id,
       label: g.category.label,
       weight: familyWeights[gi],
-      span: spans[gi],
+      share: roleWeight > 0 ? familyWeights[gi] / roleWeight : 0,
       columns,
       tiles: g.keys.map((k, ki) => {
         const t = byMetric.get(k)!;
@@ -123,7 +120,6 @@ export function buildTessellation(player: PlayerData, preset: RolePreset): Profi
 
   return {
     rows,
-    gridRows,
     index: breakdown.weightedScore === undefined ? null : breakdown.total,
     bonus: breakdown.bonus,
     missing: terms.filter(t => t.percentile === undefined).length,

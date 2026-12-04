@@ -501,8 +501,11 @@ low, grey for the middle third, cool for high. Values **MUST** be printed on or 
 
 **Profile Tessellation** — the signature chart:
 
-- Rows are action families; row heights come from family weights on an 8-row grid.
-- Tile width is the role-specific weight of the action, allocated on 12 columns with the largest-remainder rule.
+- Rows are action families of equal height; each family's share of the role is written next to its name. (The
+  brand-book reference drawing keeps row heights from family weights on an 8-row grid; the product uses the compact
+  form, which leaves no empty tiles.)
+- Tile width is the role-specific weight of the action, allocated on 12 columns with the largest-remainder rule;
+  in the product a tile keeps a readable minimum width and wraps rather than truncate its label.
 - Tile colour is the percentile tier; text on a tile uses obsidian or white, whichever contrasts more.
 - Missing data is a dashed `border-control` outline with "N/D"; it is never filled, never 0, never averaged.
 - Copper is a 2.5 px outline on the selected tile only; **MUST NOT** fill a tile with copper.
