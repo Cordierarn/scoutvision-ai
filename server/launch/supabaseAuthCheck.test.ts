@@ -1,7 +1,6 @@
 /** Comparaison Supabase Auth (scripts/supabase_auth_check.mjs) : fonction pure, sans réseau ni identifiant */
 import { describe, expect, it } from 'vitest';
 import path from 'node:path';
-// @ts-expect-error script ESM sans déclaration de types
 import { compareAuthConfig, expectedTemplates } from '../../scripts/supabase_auth_check.mjs';
 
 const ORIGIN = 'https://tessera.exemple.test';
