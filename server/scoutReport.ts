@@ -303,11 +303,21 @@ export function redact(message: string, secret: string | undefined): string {
 
 /**
  * Limite simple par client (fenêtre glissante, en mémoire) : protège le quota Gemini
+ *
+ * Mémoire bornée : au plus une purge par fenêtre retire les clients sans appel récent ; au-delà de `maxClients`
+ * clients actifs, le plus ancien est oublié (une rafale d'adresses ne peut pas faire grossir le processus).
  */
-export function createRateLimiter(limit: number, windowMs: number, now: () => number = Date.now) {
+export const RATE_LIMITER_MAX_CLIENTS = 50_000;
+export function createRateLimiter(limit: number, windowMs: number, now: () => number = Date.now, maxClients = RATE_LIMITER_MAX_CLIENTS) {
   const hits = new Map<string, number[]>();
-  return (client: string): boolean => {
+  let lastSweep = now();
+  const allow = (client: string): boolean => {
     const t = now();
+    if (t - lastSweep >= windowMs) {
+      for (const [key, times] of hits) if (times.length === 0 || t - times[times.length - 1] >= windowMs) hits.delete(key);
+      lastSweep = t;
+    }
+    if (!hits.has(client) && hits.size >= maxClients) hits.delete(hits.keys().next().value as string);
     const recent = (hits.get(client) ?? []).filter(h => t - h < windowMs);
     if (recent.length >= limit) {
       hits.set(client, recent);
@@ -317,4 +327,6 @@ export function createRateLimiter(limit: number, windowMs: number, now: () => nu
     hits.set(client, recent);
     return true;
   };
+  /** Clients suivis (tests de la purge) */
+  return Object.assign(allow, { size: () => hits.size });
 }

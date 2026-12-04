@@ -12,6 +12,7 @@ import { clientIp } from './clientIp';
 import type { ClientErrorReport, Monitor } from './monitoring';
 import { createRateLimiter } from './scoutReport';
 import { readBody } from './scoutReportPlugin';
+import { REQUEST_ID_HEADER, formatLog } from './log';
 
 export const CLIENT_ERRORS_PATH = '/api/client-errors';
 const MAX_BODY = 8 * 1024;
@@ -65,7 +66,15 @@ export function clientErrorsMiddleware(options: ClientErrorsOptions) {
       return (error as { status?: number }).status === 413 ? send(res, 413, { error: 'Rapport trop volumineux.' }) : send(res, 400, { error: 'Rapport invalide.' });
     }
     if (!report) return send(res, 400, { error: 'Rapport invalide.' });
-    try { log(`Erreur navigateur (${report.kind}) sur ${report.path ?? '?'} : ${report.message.slice(0, 200)}`); } catch { /* rien */ }
+    // Ligne structurée et masquée : le message vient du navigateur (ni retour à la ligne, ni e-mail, ni jeton)
+    try {
+      log(formatLog('warn', 'client.error', {
+        request_id: String(res.getHeader(REQUEST_ID_HEADER) ?? '') || undefined,
+        kind: report.kind,
+        path: report.path ?? '?',
+        message: report.message.slice(0, 200),
+      }));
+    } catch { /* rien */ }
     options.monitor.captureClientError(report);
     return send(res, 204);
   };

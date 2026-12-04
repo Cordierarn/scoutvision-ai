@@ -301,6 +301,7 @@ export const LEGAL_DRAFTS: Record<'/legal' | '/privacy' | '/terms', { title: str
       { title: 'Éditeur', items: ['À compléter : nom ou raison sociale, forme juridique, capital, adresse du siège.', 'À compléter : numéro d\'immatriculation (RCS ou SIREN), numéro de TVA intracommunautaire.', 'À compléter : directeur ou directrice de la publication, adresse de contact.'] },
       { title: 'Hébergement', items: ['À compléter : nom, adresse et téléphone de l\'hébergeur de l\'application.', 'À compléter : prestataires techniques à mentionner (base de données et authentification, paiement).'] },
       { title: 'Propriété intellectuelle', items: ['À compléter : titulaire de la marque et du logo Tessera (disponibilité de la marque non vérifiée à ce jour).', 'À compléter : régime des données football et des contenus produits par le service.'] },
+      { title: 'Contact', items: ['À compléter : adresse de contact surveillée (publiée seulement une fois TESSERA_CONTACT_EMAIL renseignée).'] },
     ],
   },
   '/privacy': {
@@ -313,6 +314,8 @@ export const LEGAL_DRAFTS: Record<'/legal' | '/privacy' | '/terms', { title: str
       { title: 'Destinataires et sous-traitants', items: ['À compléter et valider : hébergement, authentification, paiement, fournisseurs d\'IA (qui reçoivent des faits football structurés), suivi des erreurs ; pays de traitement et garanties des transferts hors de l\'Union européenne.'] },
       { title: 'Durées de conservation', items: ['À compléter : compte, journaux, données de facturation.'] },
       { title: 'Vos droits', items: ['À compléter : accès, rectification, effacement, limitation, opposition, portabilité ; adresse d\'exercice ; réclamation auprès de la CNIL.'] },
+      { title: 'Cookies et traceurs', items: ['Aujourd\'hui : cookies strictement nécessaires au fonctionnement (session, sécurité), sans consentement requis ; aucune mesure d\'audience active.', 'À compléter et valider : toute mesure d\'audience future (outil, finalité, exemption ou recueil du consentement) avant son activation.'] },
+      { title: 'Sous-traitants et accords', items: ['À compléter et valider : liste des sous-traitants, accords de sous-traitance signés, pays de traitement et garanties des transferts.'] },
     ],
   },
   '/terms': {
@@ -323,6 +326,8 @@ export const LEGAL_DRAFTS: Record<'/legal' | '/privacy' | '/terms', { title: str
       { title: 'Offres', items: ['À compléter : contenu des offres Free et Pro (le comparatif public est tiré du catalogue appliqué par le serveur), tarifs, durée, résiliation.'] },
       { title: 'Usage des données et des contenus', items: ['À compléter : usage autorisé des données affichées et des exports ; interdiction d\'extraction massive et de revente.'] },
       { title: 'Limites', items: ['Les percentiles, indices de rôle et projections sont des aides au scouting avec leurs limites ; aucun ne constitue un verdict sur un joueur.', 'À compléter : disponibilité du service, responsabilité, droit applicable et juridiction.'] },
+      { title: 'Conditions de vente de l\'offre Pro', items: ['À compléter : prix TTC pour les particuliers (HT pour les professionnels le cas échéant), durée, renouvellement, moyens de paiement.', 'À compléter : droit de rétractation de quatorze jours et conditions de renonciation pour un service fourni immédiatement.', 'À compléter : résiliation en ligne, remboursements, factures.'] },
+      { title: 'Médiation de la consommation', items: ['À compléter : nom et coordonnées du médiateur de la consommation auquel tout client particulier peut recourir gratuitement.'] },
     ],
   },
 };

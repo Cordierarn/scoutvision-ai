@@ -176,11 +176,12 @@ export default defineConfig(({ mode, isSsrBuild }) => {
       preview: { host },
       plugins: [react(), ...(isSsrBuild ? [] : [denyPrivateModules(dataDir), privateServer(env, auth), publishLogo(), themeBoot()])],
       publicDir: 'public',
-      // Serveur : le serveur de production, le lanceur de migrations (phase de release) et l'outil d'administration des comptes
+      // Serveur : le serveur de production, le lanceur de migrations (phase de release), l'outil d'administration des comptes
+      // et le contrôle de préparation au lancement (lecture seule)
       build: isSsrBuild ? {
         sourcemap: false,
         copyPublicDir: false,
-        rollupOptions: { input: { production: path.resolve(__dirname, 'server/production.ts'), migrate: path.resolve(__dirname, 'server/db/migrateCli.ts'), admin: path.resolve(__dirname, 'server/account/adminCli.ts') } },
+        rollupOptions: { input: { production: path.resolve(__dirname, 'server/production.ts'), migrate: path.resolve(__dirname, 'server/db/migrateCli.ts'), admin: path.resolve(__dirname, 'server/account/adminCli.ts'), launch: path.resolve(__dirname, 'server/launch/main.ts') } },
       } : {
         // public/ contient les données privées (public/data) : rien n'en est copié dans dist/
         copyPublicDir: false,

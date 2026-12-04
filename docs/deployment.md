@@ -220,13 +220,15 @@ Never prefix any of these with `VITE_`: the build refuses it. All are read by th
 | `GEMINI_MODEL` | no | optional, first Gemini model of the writing chain |
 | `DATABASE_URL` | yes | optional in Phase 2: Supabase Postgres (EU) session-pooler URL; see [database](database.md#variables) for `DATABASE_CA_CERT`, `DATABASE_POOL_MAX`, `TESSERA_DATABASE_REQUIRED`, `TESSERA_SKIP_MIGRATIONS` |
 | `TESSERA_ENV` | no | `production` by default on Heroku; `staging` on a staging app |
-| `SENTRY_DSN` | semi | optional error monitoring (Sentry, EU region); never sent to the browser |
+| `SENTRY_DSN` | semi | optional error monitoring (Sentry); never sent to the browser. Only an EU-region DSN (`*.de.sentry.io`) is accepted: any other `sentry.io` DSN leaves monitoring off with a start-up warning (phase 5E). See [observability](launch/observability.md#error-monitoring) |
 | `TESSERA_AUTH_MODE` | no | `legacy` (default), `supabase_test`, `supabase`; with `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `TESSERA_PUBLIC_ORIGIN`, `TESSERA_SIGNUP`: see [authentication](authentication.md#heroku-config-vars) |
 | `TESSERA_ENTITLEMENTS` | no | `off` (default: behaviour unchanged) or `enforce` (plans, data scope and AI quotas for Supabase customer accounts; needs `TESSERA_AUTH_MODE=supabase` and the database): see [entitlements](entitlements.md#rollout) |
 | `TESSERA_AI_GLOBAL_DAILY_CAP` | no | daily ceiling of customer AI calls when entitlements are enforced (default 500, `0` switches customer AI off) |
 | `TESSERA_BILLING` | no | `off` (default) or `test` (Stripe **test mode** only; `live` is refused). With `STRIPE_SECRET_KEY` (secret, `sk_test_`/`rk_test_` only), `STRIPE_WEBHOOK_SECRET` (secret), `TESSERA_BILLING_PRICE_PRO`, `TESSERA_BILLING_TEST_ACCOUNTS`, optional `STRIPE_PORTAL_CONFIGURATION`; needs `TESSERA_AUTH_MODE=supabase`, `TESSERA_ENTITLEMENTS=enforce` and the database. An incomplete setting only disables billing: see [billing](billing.md#switch-and-variables) |
 | `TESSERA_SITE_INDEXING` | no | `on` opens search indexing of the finished public pages (`index, follow`, `Sitemap:` line in `robots.txt`). Off by default: every page says `noindex`. Legal drafts are never indexed. Open it only after the legal pages, trademark and data rights are cleared |
 | `TESSERA_CONTACT_EMAIL` | no | public contact address; when set and valid, `/contact` shows it (mailto link, no form). Absent: no contact page |
+| `TESSERA_ANALYTICS` | no | `off` (default), `plausible` or `umami`: audience measurement of the public pages only, with `TESSERA_ANALYTICS_SITE` (site id or domain) and `TESSERA_ANALYTICS_ENDPOINT` (collector origin; default `https://plausible.io` for Plausible, required for Umami). Off: no tag, unchanged CSP, no request. Activation is an owner gate: see the [analytics plan](phase-5d/analytics-plan.md#provider-decision-owner-gate) |
+| `TESSERA_LEGAL_ENTITY`, `TESSERA_LEGAL_REGISTRATION`, `TESSERA_LEGAL_ADDRESS`, `TESSERA_LEGAL_PUBLICATION_DIRECTOR`, `TESSERA_LEGAL_HOSTING`, `TESSERA_LEGAL_MEDIATOR`, `TESSERA_LEGAL_REVIEW` | no | publishable identity checked by `npm run check:launch` (with `TESSERA_CONTACT_EMAIL`); read by nothing else today. Values never printed: see [legal readiness](launch/legal-readiness.md#publishable-identity-checklaunch) |
 | `TESSERA_DATA_RIGHTS` | no | confirmed data rights, comma-separated (known value: `transfermarkt`); empty by default, which withholds market values, contracts and Recruitment from customer accounts when entitlements are enforced: see [entitlements](entitlements.md#data-rights). Activation is checked with `npm run verify:entitlements` ([procedure](entitlements.md#activation-procedure)) |
 
 `NODE_ENV=production` and `PORT` are set by Heroku; the Node version comes from `engines.node`.
@@ -274,6 +276,13 @@ The same steps work with the Heroku CLI (`heroku create`, `heroku ps:type web=ba
 it in the shell history, so prefer the dashboard for the secret values.
 
 ## Operations
+
+- **Logs**: one JSON line per event (`ts`, `level`, `event`, fields), every response carries `X-Request-Id`
+  (the Heroku router's id is reused), e-mails, tokens, keys, cookies and sensitive query parameters are redacted.
+  `/healthz` answers `GET` and `HEAD` only. Incident runbook: [observability](launch/observability.md#incident-runbook).
+- **Launch readiness**: `heroku run node dist-server/launch.js` prints the launch gates verdict for the instance
+  (exit code 1 until every gate is lifted and the owner's GO is recorded); see
+  [launch gates](launch/PHASE_5E_LAUNCH_GATES.md).
 
 - **Create the pro account**: run `npm run auth:secret -- --pro` (or `-- --pro --stdin` for a password
   you chose), add `SCOUTVISION_PRO_USER` and `SCOUTVISION_PRO_PASSWORD_HASH` to the Config Vars, keep

@@ -247,8 +247,10 @@ export function parseMonitoringConfig(env: Env, environment: TesseraEnvironment,
     return null;
   }
   // Données hébergées dans l'UE (RGPD) : région Sentry de Francfort, hôtes *.de.sentry.io
+  // Hors UE : refusé (le suivi reste désactivé), pour qu'aucune trace ne parte hors de l'UE par mégarde
   if (url.hostname.endsWith('sentry.io') && !url.hostname.endsWith('.de.sentry.io')) {
-    warnings.push('SENTRY_DSN : projet hors de la région UE de Sentry (*.de.sentry.io attendu).');
+    warnings.push('SENTRY_DSN : projet hors de la région UE de Sentry (*.de.sentry.io attendu) : suivi des erreurs désactivé.');
+    return null;
   }
   return { dsn, environment, ...(release ? { release } : {}) };
 }
@@ -380,6 +382,9 @@ export function loadSaasConfig(env: Env): SaasConfig {
       : `${reason} mais la base est mal configurée : ${database.problem}`);
   }
   if (database.status === 'misconfigured') warnings.push(`Base SaaS désactivée : ${database.problem}`);
+  // Liens des e-mails (confirmation, mot de passe) : sans origine publique, ils reprennent l'hôte de la requête ;
+  // seule la liste des adresses autorisées de Supabase empêche alors un en-tête Host forgé de les détourner
+  if (auth.mode !== 'legacy' && auth.supabase && !auth.supabase.publicOrigin) warnings.push(`TESSERA_AUTH_MODE=${auth.mode} sans TESSERA_PUBLIC_ORIGIN : les liens des e-mails reprennent l'hôte de la requête ; fixer l'origine publique.`);
   const monitoring = parseMonitoringConfig(env, environment, release, warnings);
   const entitlements = parseEntitlementSettings(env);
   if (entitlements.mode === 'enforce' && auth.mode !== 'supabase') warnings.push(`TESSERA_ENTITLEMENTS=enforce sans effet en mode d'authentification ${auth.mode} : les offres ne s'appliquent qu'aux comptes Supabase (mode supabase).`);
