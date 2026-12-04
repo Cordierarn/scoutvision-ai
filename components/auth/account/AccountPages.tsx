@@ -8,77 +8,98 @@
  *   /compte/nouveau-mot-de-passe nouveau mot de passe (session ouverte par le lien de l'e-mail)
  *   /compte                      profil, statut, offre et abonnement, déconnexion
  * Le serveur vérifie tout (session, statut, droits) : ces pages ne font qu'afficher ses réponses.
+ *
+ * Formulaires : React Hook Form (MIT) tient la saisie (champs non contrôlés : aucune frappe ne redessine la page),
+ * applique les règles de `formRules.ts` à l'envoi, porte le focus sur le premier champ en erreur et retire l'erreur
+ * d'un champ dès qu'il est corrigé. Chaque erreur de saisie s'affiche sous son champ et lui est reliée ; une erreur
+ * du serveur (identifiants refusés, réseau) reste un message du formulaire. Les appels, les messages du serveur et
+ * les redirections sont ceux d'avant la phase 5C.7.
+ *
+ * Les propriétés de ces pages (`search`, `config`, `me`…) ne servent qu'aux tests de rendu : dans le navigateur,
+ * tout vient de l'adresse et des réponses du serveur.
  */
 
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { safeNext } from '../../../services/authService';
-import { AuthShell, Field, Link, Notice, PasswordField, Submit } from './AuthShell';
-import { AccountConfig, AccountMe, accountApi, accountPlan, errorOf } from './accountApi';
-import { BillingSection } from './BillingSection';
+import { useForm } from 'react-hook-form';
+import { Button, buttonClassName, Spinner } from '../../ui/Button';
+import { PasswordField, TextField } from '../../ui/Field';
+import { Meter } from '../../ui/Meter';
+import { Notice, StatusBadge } from '../../ui/Notice';
 import { type ClientEntitlements, scopeSummary } from '../../../services/entitlements';
+import { AccountSection, AuthShell, Link, Submit } from './AuthShell';
+import { AccountConfig, AccountMe, accountApi, accountPlan, errorOf } from './accountApi';
+import { describeQuotas, statusNotice, statusOf, STATUS_VIEW } from './accountView';
+import { BillingSection } from './BillingSection';
+import {
+  type FormMessage, LINK_MESSAGES, type LoginOutcome, loginOutcome, mailOutcome, passwordHint, passwordLength, passwordsMatch,
+  requiredEmail, requiredPassword, RESET_LINK_EXPIRED,
+} from './formRules';
 
-const query = () => new URLSearchParams(window.location.search);
+const currentSearch = () => (typeof window === 'undefined' ? '' : window.location.search);
 const go = (path: string) => window.location.assign(path);
 
-function useConfig(): AccountConfig | null {
-  const [config, setConfig] = useState<AccountConfig | null>(null);
-  useEffect(() => { void accountApi.config().then(r => setConfig(r.ok ? r.data : { mode: 'legacy', signupOpen: false, passwordMinLength: 10 })); }, []);
+const DEFAULT_CONFIG: AccountConfig = { mode: 'legacy', signupOpen: false, passwordMinLength: 10 };
+
+function useConfig(initial?: AccountConfig): AccountConfig | null {
+  const [config, setConfig] = useState<AccountConfig | null>(initial ?? null);
+  useEffect(() => { void accountApi.config().then(r => setConfig(r.ok ? r.data : DEFAULT_CONFIG)); }, []);
   return config;
 }
 
-const LINK_MESSAGES: Record<string, string> = {
-  invalide: 'Ce lien n\'est plus valide (déjà utilisé ou expiré). Demandez-en un nouveau.',
-  utilise: 'Ce lien a déjà été utilisé ou a expiré. Si vous venez de confirmer votre adresse, connectez-vous.',
-  indisponible: 'Le service de connexion est indisponible pour le moment. Réessayez dans un instant.',
-};
+/** Envoi en cours : un second envoi (Entrée répétée) est ignoré, le bouton reste focalisable */
+function useBusy() {
+  const running = useRef(false);
+  const [busy, setBusy] = useState(false);
+  return {
+    busy,
+    begin: () => { if (running.current) return false; running.current = true; setBusy(true); return true; },
+    end: () => { running.current = false; setBusy(false); },
+  };
+}
+
+const EMAIL_INPUT = { type: 'email', autoComplete: 'email', autoCapitalize: 'none', spellCheck: false } as const;
 
 // ============================================
 // CONNEXION
 // ============================================
 
-export const AccountLogin: React.FC = () => {
+export const AccountLogin: React.FC<{ search?: string; config?: AccountConfig }> = ({ search = currentSearch(), config: initialConfig }) => {
   const uid = useId();
-  const config = useConfig();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [unconfirmed, setUnconfirmed] = useState(false);
-  const passwordRef = useRef<HTMLInputElement>(null);
-  const linkProblem = LINK_MESSAGES[query().get('lien') ?? ''];
-  const justConfirmed = query().get('confirme') === '1';
+  const config = useConfig(initialConfig);
+  const params = new URLSearchParams(search);
+  const { register, handleSubmit, formState: { errors }, resetField, setFocus } = useForm({ defaultValues: { email: '', password: '' } });
+  const { busy, begin, end } = useBusy();
+  const [failure, setFailure] = useState<Extract<LoginOutcome, { kind: 'error' }> | null>(null);
+  const linkProblem = LINK_MESSAGES[params.get('lien') ?? ''];
+  const justConfirmed = params.get('confirme') === '1';
+  const errorId = `${uid}-erreur`;
+  const refused = failure?.credentials ? { invalid: true, describedBy: errorId } : {};
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    if (!email.trim() || !password) { setError('Saisissez votre adresse e-mail et votre mot de passe.'); return; }
-    setBusy(true); setError(null); setUnconfirmed(false);
-    const r = await accountApi.login(email.trim(), password);
-    if (r.ok && r.data.authenticated) {
-      setPassword('');
-      // Accès à l'application : destination demandée (chemin interne) ; sinon page du compte
-      go(r.data.appAccess ? `${safeNext(query().get('next'))}${window.location.hash}` : '/compte');
-      return;
-    }
-    setBusy(false);
-    setUnconfirmed(r.data.code === 'email_not_confirmed');
-    setError(errorOf(r, 'Connexion impossible pour le moment.'));
-    if (r.status === 401) { setPassword(''); requestAnimationFrame(() => passwordRef.current?.focus()); }
-  };
+  const submit = handleSubmit(async ({ email, password }) => {
+    if (!begin()) return;
+    setFailure(null);
+    const outcome = loginOutcome(await accountApi.login(email.trim(), password), params.get('next'), window.location.hash);
+    if (outcome.kind === 'redirect') { resetField('password'); go(outcome.to); return; }
+    end();
+    setFailure(outcome);
+    if (outcome.credentials) { resetField('password'); requestAnimationFrame(() => setFocus('password')); }
+  });
 
   return (
     <AuthShell title="Connexion" titleId={`${uid}-title`} footer={<>
-      <p><Link href="/compte/mot-de-passe-oublie">Mot de passe oublié ?</Link></p>
-      {config?.signupOpen && <p>Pas encore de compte ? <Link href="/compte/inscription">Créer un compte</Link></p>}
+      <Link block href="/compte/mot-de-passe-oublie">Mot de passe oublié ?</Link>
+      {config?.signupOpen && <p>Pas encore de compte ? <Link block href="/compte/inscription">Créer un compte</Link></p>}
     </>}>
       <form onSubmit={submit} noValidate aria-busy={busy} className="space-y-4">
         {linkProblem && <Notice kind="error">{linkProblem}</Notice>}
         {justConfirmed && !linkProblem && <Notice kind="success">Adresse e-mail confirmée : connectez-vous.</Notice>}
-        <Field id={`${uid}-email`} label="Adresse e-mail" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} autoFocus
-          required value={email} onChange={e => setEmail(e.target.value)} invalid={!!error} />
-        <PasswordField ref={passwordRef} id={`${uid}-password`} label="Mot de passe" autoComplete="current-password" required
-          value={password} onChange={e => setPassword(e.target.value)} invalid={!!error} />
-        {error && <Notice kind="error">{error}{unconfirmed && <> <Link href="/compte/verification">Renvoyer le lien</Link></>}</Notice>}
+        <TextField id={`${uid}-email`} label="Adresse e-mail" {...EMAIL_INPUT} autoFocus required
+          error={errors.email?.message} {...refused} {...register('email', { validate: requiredEmail })} />
+        <PasswordField id={`${uid}-password`} label="Mot de passe" autoComplete="current-password" required
+          error={errors.password?.message} {...refused} {...register('password', { validate: requiredPassword })} />
+        {failure && (
+          <Notice kind="error" id={errorId} action={failure.unconfirmed ? <Link block href="/compte/verification">Renvoyer le lien</Link> : undefined}>{failure.message}</Notice>
+        )}
         <Submit busy={busy} label="Se connecter" busyLabel="Connexion…" />
       </form>
     </AuthShell>
@@ -89,50 +110,43 @@ export const AccountLogin: React.FC = () => {
 // INSCRIPTION
 // ============================================
 
-export const AccountRegister: React.FC = () => {
+export const AccountRegister: React.FC<{ config?: AccountConfig }> = ({ config: initialConfig }) => {
   const uid = useId();
-  const config = useConfig();
-  const [displayName, setDisplayName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [busy, setBusy] = useState(false);
+  const config = useConfig(initialConfig);
+  const { register, handleSubmit, formState: { errors }, resetField } = useForm({ defaultValues: { displayName: '', email: '', password: '', confirm: '' } });
+  const { busy, begin, end } = useBusy();
   const [error, setError] = useState<string | null>(null);
-  const min = config?.passwordMinLength ?? 10;
+  const min = config?.passwordMinLength ?? DEFAULT_CONFIG.passwordMinLength;
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    if (!email.trim()) { setError('Saisissez votre adresse e-mail.'); return; }
-    if (password.length < min) { setError(`Mot de passe trop court : ${min} caractères au minimum.`); return; }
-    if (password !== confirm) { setError('Les deux mots de passe ne correspondent pas.'); return; }
-    setBusy(true); setError(null);
+  const submit = handleSubmit(async ({ displayName, email, password }) => {
+    if (!begin()) return;
+    setError(null);
     const r = await accountApi.signup(email.trim(), password, displayName.trim());
-    if (r.ok) { setPassword(''); setConfirm(''); go('/compte/verification?envoye=1'); return; }
-    setBusy(false);
+    if (r.ok) { resetField('password'); resetField('confirm'); go('/compte/verification?envoye=1'); return; }
+    end();
     setError(errorOf(r, 'Inscription impossible pour le moment.'));
-  };
+  });
 
   if (config && !config.signupOpen) {
     return (
-      <AuthShell title="Créer un compte" titleId={`${uid}-title`} footer={<p><Link href="/compte/connexion">Se connecter</Link></p>}>
+      <AuthShell title="Créer un compte" titleId={`${uid}-title`} footer={<Link block href="/compte/connexion">Se connecter</Link>}>
         <Notice kind="info">Les inscriptions sont fermées pour le moment.</Notice>
       </AuthShell>
     );
   }
   return (
-    <AuthShell title="Créer un compte" titleId={`${uid}-title`} footer={<p>Déjà un compte ? <Link href="/compte/connexion">Se connecter</Link></p>}>
+    <AuthShell title="Créer un compte" titleId={`${uid}-title`} footer={<p>Déjà un compte ? <Link block href="/compte/connexion">Se connecter</Link></p>}>
       <form onSubmit={submit} noValidate aria-busy={busy} className="space-y-4">
-        <Field id={`${uid}-name`} label="Nom affiché (facultatif)" autoComplete="name" maxLength={80} value={displayName} onChange={e => setDisplayName(e.target.value)} />
-        <Field id={`${uid}-email`} label="Adresse e-mail" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required
-          value={email} onChange={e => setEmail(e.target.value)} invalid={!!error} />
-        <PasswordField id={`${uid}-password`} label="Mot de passe" autoComplete="new-password" required value={password}
-          onChange={e => setPassword(e.target.value)} hint={`${min} caractères au minimum, lettres et chiffres ou symboles.`} invalid={!!error} />
-        <PasswordField id={`${uid}-confirm`} label="Confirmer le mot de passe" autoComplete="new-password" required value={confirm}
-          onChange={e => setConfirm(e.target.value)} invalid={!!error && password !== confirm} />
+        <TextField id={`${uid}-name`} label="Nom affiché (facultatif)" autoComplete="name" maxLength={80} {...register('displayName')} />
+        <TextField id={`${uid}-email`} label="Adresse e-mail" {...EMAIL_INPUT} required
+          error={errors.email?.message} {...register('email', { validate: requiredEmail })} />
+        <PasswordField id={`${uid}-password`} label="Mot de passe" autoComplete="new-password" required hint={passwordHint(min)}
+          error={errors.password?.message} {...register('password', { validate: passwordLength(min), deps: ['confirm'] })} />
+        <PasswordField id={`${uid}-confirm`} label="Confirmer le mot de passe" autoComplete="new-password" required
+          error={errors.confirm?.message} {...register('confirm', { validate: (value, form) => passwordsMatch(value, form.password) })} />
         {error && <Notice kind="error">{error}</Notice>}
         <Submit busy={busy} label="Créer le compte" busyLabel="Création…" />
-        <p className="text-2xs text-ink-4">Un e-mail de confirmation vous sera envoyé. L'accès aux données est ouvert après validation du compte.</p>
+        <p className="text-xs leading-relaxed text-ink-3">Un e-mail de confirmation vous sera envoyé. L'accès aux données est ouvert après validation du compte.</p>
       </form>
     </AuthShell>
   );
@@ -142,31 +156,30 @@ export const AccountRegister: React.FC = () => {
 // ADRESSE À CONFIRMER
 // ============================================
 
-export const AccountVerify: React.FC = () => {
+export const AccountVerify: React.FC<{ search?: string }> = ({ search = currentSearch() }) => {
   const uid = useId();
-  const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
-  const justSent = query().get('envoye') === '1';
+  const { register, handleSubmit, formState: { errors } } = useForm({ defaultValues: { email: '' } });
+  const { busy, begin, end } = useBusy();
+  const [message, setMessage] = useState<FormMessage | null>(null);
+  const justSent = new URLSearchParams(search).get('envoye') === '1';
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (busy || !email.trim()) return;
-    setBusy(true); setMessage(null);
+  const submit = handleSubmit(async ({ email }) => {
+    if (!begin()) return;
+    setMessage(null);
     const r = await accountApi.resend(email.trim());
-    setBusy(false);
-    setMessage(r.ok ? { kind: 'success', text: r.data.message ?? 'E-mail envoyé.' } : { kind: 'error', text: errorOf(r, 'Envoi impossible pour le moment.') });
-  };
+    end();
+    setMessage(mailOutcome(r));
+  });
 
   return (
-    <AuthShell title="Confirmez votre adresse" titleId={`${uid}-title`} footer={<p><Link href="/compte/connexion">Retour à la connexion</Link></p>}>
+    <AuthShell title="Confirmez votre adresse" titleId={`${uid}-title`} footer={<Link block href="/compte/connexion">Retour à la connexion</Link>}>
       <div className="space-y-4">
         <Notice kind={justSent ? 'success' : 'info'}>
           {justSent ? 'Compte créé. ' : ''}Ouvrez le lien de confirmation envoyé à votre adresse e-mail, puis connectez-vous. Le lien n'est valable qu'une fois.
         </Notice>
         <form onSubmit={submit} noValidate aria-busy={busy} className="space-y-4">
-          <Field id={`${uid}-email`} label="Pas reçu ? Votre adresse e-mail" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false}
-            value={email} onChange={e => setEmail(e.target.value)} />
+          <TextField id={`${uid}-email`} label="Pas reçu ? Votre adresse e-mail" {...EMAIL_INPUT}
+            error={errors.email?.message} {...register('email', { validate: requiredEmail })} />
           {message && <Notice kind={message.kind}>{message.text}</Notice>}
           <Submit busy={busy} label="Renvoyer le lien" busyLabel="Envoi…" variant="secondary" />
         </form>
@@ -179,30 +192,28 @@ export const AccountVerify: React.FC = () => {
 // MOT DE PASSE OUBLIÉ
 // ============================================
 
-export const AccountForgot: React.FC = () => {
+export const AccountForgot: React.FC<{ search?: string }> = ({ search = currentSearch() }) => {
   const uid = useId();
-  const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(
-    query().get('lien') === 'expire' ? { kind: 'error', text: 'Ce lien de réinitialisation a expiré ou a déjà été utilisé : demandez-en un nouveau et ouvrez-le dans les minutes qui suivent.' } : null,
+  const { register, handleSubmit, formState: { errors } } = useForm({ defaultValues: { email: '' } });
+  const { busy, begin, end } = useBusy();
+  const [message, setMessage] = useState<FormMessage | null>(
+    new URLSearchParams(search).get('lien') === 'expire' ? { kind: 'error', text: RESET_LINK_EXPIRED } : null,
   );
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    if (!email.trim()) { setMessage({ kind: 'error', text: 'Saisissez votre adresse e-mail.' }); return; }
-    setBusy(true); setMessage(null);
+  const submit = handleSubmit(async ({ email }) => {
+    if (!begin()) return;
+    setMessage(null);
     const r = await accountApi.recover(email.trim());
-    setBusy(false);
-    setMessage(r.ok ? { kind: 'success', text: r.data.message ?? 'E-mail envoyé.' } : { kind: 'error', text: errorOf(r, 'Envoi impossible pour le moment.') });
-  };
+    end();
+    setMessage(mailOutcome(r));
+  });
 
   return (
-    <AuthShell title="Mot de passe oublié" titleId={`${uid}-title`} footer={<p><Link href="/compte/connexion">Retour à la connexion</Link></p>}>
+    <AuthShell title="Mot de passe oublié" titleId={`${uid}-title`} footer={<Link block href="/compte/connexion">Retour à la connexion</Link>}
+      intro="Saisissez l'adresse de votre compte : vous recevrez un lien pour choisir un nouveau mot de passe, à ouvrir dans les minutes qui suivent.">
       <form onSubmit={submit} noValidate aria-busy={busy} className="space-y-4">
-        <p className="text-[13px] text-ink-3">Saisissez l'adresse de votre compte : vous recevrez un lien pour choisir un nouveau mot de passe, à ouvrir dans les minutes qui suivent.</p>
-        <Field id={`${uid}-email`} label="Adresse e-mail" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} autoFocus required
-          value={email} onChange={e => setEmail(e.target.value)} />
+        <TextField id={`${uid}-email`} label="Adresse e-mail" {...EMAIL_INPUT} autoFocus required
+          error={errors.email?.message} {...register('email', { validate: requiredEmail })} />
         {message && <Notice kind={message.kind}>{message.text}</Notice>}
         <Submit busy={busy} label="Envoyer le lien" busyLabel="Envoi…" />
       </form>
@@ -214,47 +225,42 @@ export const AccountForgot: React.FC = () => {
 // NOUVEAU MOT DE PASSE (après le lien de récupération)
 // ============================================
 
-export const AccountResetPassword: React.FC = () => {
+export const AccountResetPassword: React.FC<{ config?: AccountConfig; me?: AccountMe; done?: { othersRevoked: boolean } }> = ({ config: initialConfig, me: initialMe, done: initialDone }) => {
   const uid = useId();
-  const config = useConfig();
-  const [me, setMe] = useState<AccountMe | null>(null);
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [busy, setBusy] = useState(false);
+  const config = useConfig(initialConfig);
+  const [me, setMe] = useState<AccountMe | null>(initialMe ?? null);
+  const { register, handleSubmit, formState: { errors }, reset } = useForm({ defaultValues: { password: '', confirm: '' } });
+  const { busy, begin, end } = useBusy();
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<null | { othersRevoked: boolean }>(null);
-  const min = config?.passwordMinLength ?? 10;
+  const [done, setDone] = useState<null | { othersRevoked: boolean }>(initialDone ?? null);
+  const min = config?.passwordMinLength ?? DEFAULT_CONFIG.passwordMinLength;
   useEffect(() => { void accountApi.me().then(r => setMe(r.ok ? r.data : { authenticated: false })); }, []);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    if (password.length < min) { setError(`Mot de passe trop court : ${min} caractères au minimum.`); return; }
-    if (password !== confirm) { setError('Les deux mots de passe ne correspondent pas.'); return; }
-    setBusy(true); setError(null);
+  const submit = handleSubmit(async ({ password }) => {
+    if (!begin()) return;
+    setError(null);
     const r = await accountApi.password(password);
-    setBusy(false);
-    if (r.ok) { setPassword(''); setConfirm(''); setDone({ othersRevoked: r.data.otherSessionsRevoked !== false }); return; }
+    end();
+    if (r.ok) { reset(); setDone({ othersRevoked: r.data.otherSessionsRevoked !== false }); return; }
     setError(errorOf(r, 'Mot de passe non modifié.'));
-  };
+  });
 
   return (
-    <AuthShell title="Nouveau mot de passe" titleId={`${uid}-title`} footer={<p><Link href="/compte">Mon compte</Link></p>}>
-      {me === null ? <div role="status" aria-label="Vérification de la session" className="mx-auto w-5 h-5 border-2 border-line-strong border-t-accent rounded-full animate-spin" />
+    <AuthShell title="Nouveau mot de passe" titleId={`${uid}-title`} footer={<Link block href="/compte">Mon compte</Link>}
+      intro={me?.authenticated && !done ? <>Compte : <span className="text-ink-2 break-all">{me.email}</span></> : undefined}>
+      {me === null ? <div className="flex justify-center py-2"><Spinner label="Vérification de la session" className="w-5 h-5 text-ink-3" /></div>
         : !me.authenticated ? (
-          <Notice kind="error">Lien expiré ou déjà utilisé. <Link href="/compte/mot-de-passe-oublie">Demander un nouveau lien</Link></Notice>
+          <Notice kind="error" action={<Link block href="/compte/mot-de-passe-oublie">Demander un nouveau lien</Link>}>Lien expiré ou déjà utilisé.</Notice>
         ) : done ? (
-          <Notice kind="success">
-            Mot de passe modifié. {done.othersRevoked ? 'Les autres sessions ont été déconnectées.' : 'La déconnexion des autres appareils n\'a pas pu être confirmée : utilisez « Se déconnecter de tous les appareils » depuis votre compte.'}{' '}
-            <Link href="/compte">Continuer</Link>
+          <Notice kind="success" action={<Link block href="/compte">Continuer</Link>}>
+            Mot de passe modifié. {done.othersRevoked ? 'Les autres sessions ont été déconnectées.' : 'La déconnexion des autres appareils n\'a pas pu être confirmée : utilisez « Se déconnecter de tous les appareils » depuis votre compte.'}
           </Notice>
         ) : (
           <form onSubmit={submit} noValidate aria-busy={busy} className="space-y-4">
-            <p className="text-[13px] text-ink-3">Compte : {me.email}</p>
-            <PasswordField id={`${uid}-password`} label="Nouveau mot de passe" autoComplete="new-password" autoFocus required value={password}
-              onChange={e => setPassword(e.target.value)} hint={`${min} caractères au minimum, lettres et chiffres ou symboles.`} invalid={!!error} />
-            <PasswordField id={`${uid}-confirm`} label="Confirmer le mot de passe" autoComplete="new-password" required value={confirm}
-              onChange={e => setConfirm(e.target.value)} invalid={!!error && password !== confirm} />
+            <PasswordField id={`${uid}-password`} label="Nouveau mot de passe" autoComplete="new-password" autoFocus required hint={passwordHint(min)}
+              error={errors.password?.message} {...register('password', { validate: passwordLength(min), deps: ['confirm'] })} />
+            <PasswordField id={`${uid}-confirm`} label="Confirmer le mot de passe" autoComplete="new-password" required
+              error={errors.confirm?.message} {...register('confirm', { validate: (value, form) => passwordsMatch(value, form.password) })} />
             {error && <Notice kind="error">{error}</Notice>}
             <Submit busy={busy} label="Enregistrer" busyLabel="Enregistrement…" />
           </form>
@@ -267,41 +273,144 @@ export const AccountResetPassword: React.FC = () => {
 // COMPTE
 // ============================================
 
-const STATUS_LABELS: Record<NonNullable<AccountMe['status']>, string> = {
-  unverified: 'Adresse e-mail non confirmée',
-  pending: 'En attente d\'activation',
-  active: 'Actif',
-  suspended: 'Suspendu',
+/** Nom affiché : seul champ modifiable du compte */
+const NameForm: React.FC<{ id: string; name: string; onSave: (name: string) => Promise<FormMessage> }> = ({ id, name, onSave }) => {
+  const { register, handleSubmit } = useForm({ defaultValues: { name } });
+  const { busy, begin, end } = useBusy();
+  const [message, setMessage] = useState<FormMessage | null>(null);
+  const submit = handleSubmit(async values => {
+    if (!begin()) return;
+    setMessage(null);
+    const result = await onSave(values.name.trim());
+    end();
+    setMessage(result);
+  });
+  return (
+    <form onSubmit={submit} noValidate aria-busy={busy} className="space-y-3">
+      <TextField id={id} label="Nom affiché" autoComplete="name" maxLength={80} hint="Visible dans le menu du compte de l'application." {...register('name')} />
+      {message && <Notice kind={message.kind}>{message.text}</Notice>}
+      <Submit busy={busy} label="Enregistrer le nom" busyLabel="Enregistrement…" variant="secondary" wide={false} />
+    </form>
+  );
+};
+
+const ROW = 'grid grid-cols-1 gap-x-4 gap-y-1 text-[13px] sm:grid-cols-[9rem,1fr] sm:items-center';
+
+/** Page du compte pour un compte donné : n'affiche que ce que le serveur a remis (rendu testé sans navigateur) */
+export const AccountProfileView: React.FC<{
+  me: AccountMe;
+  plan: ClientEntitlements | null;
+  confirmed?: boolean;
+  /** Section Abonnement (lue à part auprès du serveur) */
+  billing?: React.ReactNode;
+  onSaveName?: (name: string) => Promise<FormMessage>;
+  busy?: 'local' | 'global' | null;
+  onLogout?: (scope: 'local' | 'global') => void;
+  timeZone?: string;
+}> = ({ me, plan, confirmed = false, billing, onSaveName = async () => ({ kind: 'error', text: 'Nom non enregistré.' }), busy = null, onLogout, timeZone }) => {
+  const uid = useId();
+  const status = STATUS_VIEW[statusOf(me)];
+  const notice = statusNotice(me);
+  const quotas = describeQuotas(plan, { timeZone });
+  const scope = scopeSummary(plan);
+  return (
+    <AuthShell size="page" title="Mon compte" titleId={`${uid}-title`}
+      action={me.appAccess ? <a href="/" className={buttonClassName('secondary', 'md', 'h-10 text-[14px]')}>Ouvrir l'application</a> : undefined}>
+      <div className="space-y-4">
+        {confirmed && <Notice kind="success">Adresse e-mail confirmée.</Notice>}
+        {notice && <Notice kind={notice.kind}>{notice.text}</Notice>}
+
+        <AccountSection title="Profil">
+          <dl className="space-y-3">
+            <div className={ROW}>
+              <dt className="text-ink-3">Adresse e-mail</dt>
+              <dd className="text-ink break-all">{me.email}</dd>
+            </div>
+            <div className={ROW}>
+              <dt className="text-ink-3">Statut</dt>
+              <dd className="flex flex-wrap items-center gap-2">
+                <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+                {me.owner && <StatusBadge tone="neutral">Propriétaire</StatusBadge>}
+              </dd>
+            </div>
+          </dl>
+          <div className="mt-5 pt-5 border-t border-line">
+            <NameForm id={`${uid}-name`} name={me.displayName ?? ''} onSave={onSaveName} />
+          </div>
+        </AccountSection>
+
+        {plan && plan.plan !== 'owner' && (
+          <AccountSection title="Offre">
+            <dl className="space-y-3">
+              <div className={ROW}>
+                <dt className="text-ink-3">Offre</dt>
+                <dd className="text-ink font-medium">{plan.label}</dd>
+              </div>
+              {scope && (
+                <div className={ROW}>
+                  <dt className="text-ink-3">Données</dt>
+                  <dd className="text-ink">{scope}</dd>
+                </div>
+              )}
+            </dl>
+            {quotas.map(group => (
+              <div key={group.id} className="mt-5 pt-5 border-t border-line" data-quota={group.id}>
+                <h3 className="text-[13px] font-semibold text-ink">{group.label}</h3>
+                <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                  {group.lines.map(line => (
+                    <Meter key={line.key} label={line.label} name={`${group.label}, ${line.label.toLowerCase()}`} value={line.used} max={line.limit} valueText={line.valueText} spent={line.spent}>
+                      {line.spent ? 'Limite atteinte. ' : ''}{line.resetsAt ? `Remise à zéro le ${line.resetsAt}.` : ''}
+                    </Meter>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </AccountSection>
+        )}
+
+        {billing}
+
+        <AccountSection title="Sécurité">
+          <div className="space-y-4">
+            <div className={ROW}>
+              <p className="text-ink-3">Mot de passe</p>
+              <p><Link block href="/compte/mot-de-passe-oublie">Recevoir un lien de changement</Link></p>
+            </div>
+            <div className="pt-4 border-t border-line flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+              <Button variant="secondary" loading={busy === 'local'} loadingLabel="Déconnexion…" disabled={busy === 'global'} onClick={() => onLogout?.('local')} className="h-10 text-[14px]">Se déconnecter</Button>
+              <Button variant="secondary" loading={busy === 'global'} loadingLabel="Déconnexion…" disabled={busy === 'local'} onClick={() => onLogout?.('global')} className="h-10 text-[14px]">Se déconnecter de tous les appareils</Button>
+            </div>
+          </div>
+        </AccountSection>
+      </div>
+    </AuthShell>
+  );
 };
 
 export const AccountProfile: React.FC = () => {
   const uid = useId();
   const [me, setMe] = useState<AccountMe | null>(null);
-  const [name, setName] = useState('');
-  const [busy, setBusy] = useState<'name' | 'local' | 'global' | null>(null);
-  const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
-  const confirmed = query().get('confirme') === '1';
+  const [busy, setBusy] = useState<'local' | 'global' | null>(null);
   const [plan, setPlan] = useState<ClientEntitlements | null>(null);
+  const confirmed = new URLSearchParams(currentSearch()).get('confirme') === '1';
 
   useEffect(() => {
     void accountApi.me().then(r => {
       if (r.ok && r.data.authenticated) {
-        setMe(r.data); setName(r.data.displayName ?? '');
+        setMe(r.data);
         // Offre et quotas : seulement pour un compte qui accède à l'application
         if (r.data.appAccess) void accountPlan().then(setPlan);
       } else go('/compte/connexion?next=%2Fcompte');
     });
   }, []);
 
-  const saveName = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    setBusy('name'); setMessage(null);
-    const r = await accountApi.profile(name.trim());
-    setBusy(null);
-    if (r.ok) { setMe(r.data); setMessage({ kind: 'success', text: 'Nom enregistré.' }); } else setMessage({ kind: 'error', text: errorOf(r, 'Nom non enregistré.') });
+  const saveName = async (name: string): Promise<FormMessage> => {
+    const r = await accountApi.profile(name);
+    if (r.ok) { setMe(r.data); return { kind: 'success', text: 'Nom enregistré.' }; }
+    return { kind: 'error', text: errorOf(r, 'Nom non enregistré.') };
   };
   const logout = async (scope: 'local' | 'global') => {
+    if (busy) return;
     setBusy(scope);
     await accountApi.logout(scope);
     go('/compte/connexion');
@@ -309,53 +418,14 @@ export const AccountProfile: React.FC = () => {
 
   if (!me) {
     return (
-      <AuthShell title="Mon compte" titleId={`${uid}-title`}>
-        <div role="status" aria-label="Chargement du compte" className="mx-auto w-5 h-5 border-2 border-line-strong border-t-accent rounded-full animate-spin" />
+      <AuthShell size="page" title="Mon compte" titleId={`${uid}-title`}>
+        <div className="sv-panel p-6 flex justify-center"><Spinner label="Chargement du compte" className="w-5 h-5 text-ink-3" /></div>
       </AuthShell>
     );
   }
-  const status = me.status ?? 'pending';
   return (
-    <AuthShell title="Mon compte" titleId={`${uid}-title`} footer={me.appAccess ? <p><Link href="/">Ouvrir l'application</Link></p> : undefined}>
-      <div className="space-y-5">
-        {confirmed && <Notice kind="success">Adresse e-mail confirmée.</Notice>}
-        <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-2 text-[13px]">
-          <dt className="text-ink-3">Adresse</dt><dd className="text-ink break-all">{me.email}</dd>
-          <dt className="text-ink-3">Statut</dt>
-          <dd className="text-ink">{STATUS_LABELS[status]}{me.owner && <span className="ml-2 sv-label text-accent">Propriétaire</span>}</dd>
-          {plan && plan.plan !== 'owner' && <>
-            <dt className="text-ink-3">Offre</dt>
-            <dd className="text-ink">{plan.label}{scopeSummary(plan) && <span className="text-ink-3"> ({scopeSummary(plan)})</span>}</dd>
-            {plan.quotas?.filter(q => q.limit !== null && q.limit > 0).map(q => (
-              <React.Fragment key={`${q.id}-${q.period}`}>
-                <dt className="text-ink-3">{q.label}</dt>
-                <dd className="text-ink">{(q.remaining ?? 0).toLocaleString('fr-FR')} sur {(q.limit ?? 0).toLocaleString('fr-FR')} {q.period === 'day' ? 'restantes aujourd\'hui' : 'restantes ce mois-ci'}</dd>
-              </React.Fragment>
-            ))}
-          </>}
-        </dl>
-        <BillingSection plan={plan} onChanged={() => { void accountPlan().then(setPlan); }} />
-        {status === 'pending' && <Notice kind="info">Votre compte est créé. L'accès aux données football est ouvert après validation par l'équipe.</Notice>}
-        {status === 'suspended' && <Notice kind="error">Ce compte est suspendu : l'accès à l'application est fermé.</Notice>}
-        {status === 'active' && me.mode === 'supabase_test' && <Notice kind="info">Comptes en phase d'essai : l'application reste accessible par la connexion habituelle.</Notice>}
-
-        <form onSubmit={saveName} noValidate aria-busy={busy === 'name'} className="space-y-3">
-          <Field id={`${uid}-name`} label="Nom affiché" autoComplete="name" maxLength={80} value={name} onChange={e => setName(e.target.value)} />
-          <Submit busy={busy === 'name'} label="Enregistrer le nom" busyLabel="Enregistrement…" variant="secondary" />
-        </form>
-        {message && <Notice kind={message.kind}>{message.text}</Notice>}
-
-        <div className="pt-4 border-t border-line space-y-2">
-          <p className="text-[13px] text-ink-3">Mot de passe : <Link href="/compte/mot-de-passe-oublie">recevoir un lien de changement</Link></p>
-          <button type="button" disabled={!!busy} onClick={() => void logout('local')} className="sv-btn sv-btn-secondary w-full h-10 text-[14px]">
-            {busy === 'local' ? 'Déconnexion…' : 'Se déconnecter'}
-          </button>
-          <button type="button" disabled={!!busy} onClick={() => void logout('global')} className="sv-btn sv-btn-secondary w-full h-10 text-[14px]">
-            {busy === 'global' ? 'Déconnexion…' : 'Se déconnecter de tous les appareils'}
-          </button>
-        </div>
-      </div>
-    </AuthShell>
+    <AccountProfileView me={me} plan={plan} confirmed={confirmed} busy={busy} onSaveName={saveName} onLogout={scope => void logout(scope)}
+      billing={<BillingSection plan={plan} onChanged={() => { void accountPlan().then(setPlan); }} />} />
   );
 };
 
