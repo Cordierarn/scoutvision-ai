@@ -77,7 +77,8 @@ metadata (`meta.model`, `meta.requestedModel`, `meta.generatedAt`).
 Gemini receives named facts, not the raw player row (`buildReportFacts`):
 
 - identity: name, team, competition, position, midfield profile, age, birth date, height, foot,
-  nationality code;
+  nationality code (for a customer account the server has already nulled birth date, height and foot, like market
+  values, since phase 5F: absent values are left out of the facts);
 - sample: matches, starts, minutes, share of team minutes, `seasonInProgress`;
 - team context: possession, PPDA, field tilt, playing style;
 - values, sent separately and defined in the prompt: `marketValueTransfermarkt` (current

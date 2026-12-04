@@ -23,9 +23,11 @@ PitchAPI. Vue d'ensemble : [README](README.md). État des chantiers et décision
   rien. Toute règle modifiée incrémente `ENTITLEMENTS_VERSION`. Les fonctions du propriétaire ne figurent dans
   aucune offre. Une fonction qui dépend d'une source tierce (`rights` du catalogue) reste retenue pour tout
   compte client tant que `TESSERA_DATA_RIGHTS` ne déclare pas le droit confirmé : pouvoir remettre une donnée
-  n'est pas pouvoir la revendre. Facturation : Stripe en mode essai seulement, désactivée par défaut ; un
-  abonnement n'ouvre une offre que d'après l'état relu chez Stripe (jamais le contenu d'un événement, jamais
-  la requête du navigateur) ; toute règle de statut modifiée incrémente `BILLING_POLICY_VERSION`.
+  n'est pas pouvoir la revendre. Chaque champ, fichier, ressource et modèle remis a sa fiche dans le registre des
+  droits (`docs/launch/data-rights.json`, test `server/launch/dataRights.test.ts`) : une nouvelle colonne n'est
+  remise qu'une fois classée. Facturation : Stripe en mode essai seulement, désactivée par défaut ; un abonnement
+  n'ouvre une offre que d'après l'état relu chez Stripe (jamais le contenu d'un événement, jamais la requête du
+  navigateur) ; toute règle de statut modifiée incrémente `BILLING_POLICY_VERSION`.
 - **Aucun score n'est un verdict.** Un résultat négatif est un résultat valide et reste documenté. Le marché
   de clôture est la référence des prévisions ; la validation est hors échantillon et point-in-time.
 - **Langue.** Interface, commits, PR et docs de travail en français ; nombres au format `fr-FR`.
@@ -59,7 +61,7 @@ explicitement demandée. Liste à jour : [`.claude/skills/frontend-quality/SKILL
 | `db/migrations/` | Migrations SQL de la base SaaS (Supabase, schéma `tessera`), non destructives ; [docs/database.md](docs/database.md) |
 | `server/account/` | Comptes clients Supabase Auth (cookies HttpOnly, vérification des jetons, propriétaire, outil d'administration), derrière `TESSERA_AUTH_MODE` ; [docs/authentication.md](docs/authentication.md) |
 | `server/site/` | Pages publiques rendues par le serveur : en-tête par route, données structurées, `robots.txt`, `sitemap.xml`, indexation fermée sauf `TESSERA_SITE_INDEXING=on`, contact seulement avec `TESSERA_CONTACT_EMAIL`, mesure d'audience désactivée sauf `TESSERA_ANALYTICS` (`analyticsConfig.ts`) ; contrôle navigateur `npm run check:site` (axe, aucune requête hors origine, Lighthouse CI en CI) ; [docs/phase-5d/](docs/phase-5d/final-report.md) |
-| `server/launch/` | Portes de lancement commercial (phase 5E) : validation du registre `docs/launch/launch-gates.json`, identité légale publiable, verdict `npm run check:launch` ; aucun PASS juridique, fiscal, de prix, de marque, de droits ou Stripe live sans approbation écrite ; [docs/launch/](docs/launch/PHASE_5E_LAUNCH_GATES.md) |
+| `server/launch/` | Portes de lancement commercial (phase 5E) et registre des droits des données (phase 5F, `dataRights.ts`, `docs/launch/data-rights.json`) : validation du registre `docs/launch/launch-gates.json`, identité légale publiable, verdict `npm run check:launch` ; aucun PASS juridique, fiscal, de prix, de marque, de droits ou Stripe live sans approbation écrite ; [docs/launch/](docs/launch/PHASE_5E_LAUNCH_GATES.md) |
 | `server/entitlements/` | Offres et droits (catalogue `plans.ts`, fichiers `/data` selon l'offre, quotas IA en base), derrière `TESSERA_ENTITLEMENTS` ; le propriétaire n'est pas une offre ; [docs/entitlements.md](docs/entitlements.md) |
 | `server/billing/` | Facturation Stripe en mode essai seulement (souscription, portail, webhooks vérifiés, état relu chez Stripe, règle des statuts `policy.ts`), derrière `TESSERA_BILLING` (désactivée par défaut) ; seul `stripeGateway.ts` importe le SDK ; [docs/billing.md](docs/billing.md) |
 | `scripts/` | Pipeline Python : `prepare_data.py`, `models.py`, `lab.py`, `backtest/` (prévisions), `betting/` (Labo paris), `tpvi.py` + `plus_minus.py` + `prepare_tpvi.py` (indice de valeur sportive, réservé au propriétaire, sans donnée Transfermarkt ni WhoScored ; [docs/player-value-index.md](docs/player-value-index.md)), `tpvi_hybrid.py` + `prepare_tpvi_hybrid.py` (étude de l'hybride indice + note du fournisseur : rapport de recherche seulement, l'indice v1.0 n'y est jamais modifié), `tests/` (unittest) |
