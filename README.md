@@ -200,8 +200,11 @@ serves the same build through Vite. To rebuild the data with Python, see
 ScoutVision is deployed as a private, single-user instance on one Heroku Basic dyno (`Procfile`,
 Node 22, deploys from GitHub; covered by the GitHub Student Pack credit): one Node
 server (`server/production.ts`) puts every private resource behind a session, the application,
-`/data/*`, `/cdn/*` and `/api/*` alike. Without a session, a navigation is redirected to the
-login page and any other request gets `401`, never the content. The password is stored only as a
+`/data/*`, `/cdn/*` and `/api/*` alike. Without a session, only the sign-in pages and the public
+pages (landing, features, plans, getting started, legal drafts, rendered by the server with no
+application code) are served; any other navigation is redirected to the login page and any other
+request gets `401`, never the content. Search indexing of the public pages is off until
+`TESSERA_SITE_INDEXING=on`. The password is stored only as a
 scrypt hash, the session is an `HttpOnly`, `Secure`, `SameSite=Lax` cookie, failed logins are
 rate limited, and the data is downloaded by the server at boot with a runtime token, never
 bundled. No secret is ever prefixed with `VITE_`.
@@ -210,6 +213,7 @@ bundled. No secret is ever prefixed with `VITE_`.
 npm run auth:secret                                   # local: password, hash, session secret
 npm run auth:secret -- --pro                          # optional pro account (no Pronostics page)
 npm run verify:private -- https://<app>.herokuapp.com   # nothing private answers without a session
+npm run check:site -- http://localhost:10000           # public pages in Chromium: axe, keyboard, themes, metadata
 ```
 
 Variables, first deployment, password change, session revocation and limits:
@@ -227,6 +231,7 @@ Variables, first deployment, password change, session revocation and limits:
 | AI summaries | Claude first, Gemini as fallback, through server-side endpoints (`server/`) |
 | Exports | jsPDF (native text, vector radar, Tessera Paper theme with embedded brand fonts, loaded on demand), JSON dossiers |
 | Server | Node (`node:http`), session guard in front of the app, data, images and AI (`server/`) |
+| Public pages | React rendered on the server (`renderToStaticMarkup`), per-route head, JSON-LD, `robots.txt` and `sitemap.xml` (`server/site/`, `components/site/`); checked with Playwright, axe and Lighthouse CI |
 | SaaS database | Supabase Postgres (EU), server-only access through `server/db/`, SQL migrations in `db/migrations/`: account profiles and the owner mapping |
 | Customer accounts | Supabase Auth through the server only (HttpOnly cookies, local JWT verification), behind a server-side mode; historical accounts remain active in production |
 | Operations | `/healthz` (liveness), `/readyz` (readiness), optional Sentry (EU) error monitoring |
