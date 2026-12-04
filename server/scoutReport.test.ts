@@ -107,6 +107,21 @@ describe('createRateLimiter', () => {
     t = 1001;
     expect(allow('a')).toBe(true);
   });
+
+  it('mémoire bornée : clients inactifs purgés, nombre de clients plafonné', () => {
+    let t = 0;
+    const allow = createRateLimiter(1, 1000, () => t, 3);
+    for (const c of ['a', 'b', 'c']) expect(allow(c)).toBe(true);
+    expect(allow.size()).toBe(3);
+    // Plafond : un 4e client fait oublier le plus ancien
+    expect(allow('d')).toBe(true);
+    expect(allow.size()).toBe(3);
+    expect(allow('b')).toBe(false);
+    // Une fenêtre plus tard, la purge retire tous les clients sans appel récent
+    t = 1500;
+    expect(allow('e')).toBe(true);
+    expect(allow.size()).toBe(1);
+  });
 });
 
 describe('scoutReportMiddleware (serveur HTTP réel)', () => {

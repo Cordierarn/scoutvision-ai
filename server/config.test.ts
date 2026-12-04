@@ -106,10 +106,12 @@ describe('suivi des erreurs (SENTRY_DSN)', () => {
     }
   });
 
-  it('projet hors de la région UE : accepté, avec avertissement', () => {
-    const c = loadSaasConfig({ SENTRY_DSN: 'https://clef@o1.ingest.us.sentry.io/1' });
-    expect(c.monitoring).not.toBeNull();
-    expect(c.warnings.join(' ')).toMatch(/région UE/);
+  it('projet hors de la région UE : refusé (suivi désactivé), avec avertissement', () => {
+    for (const dsn of ['https://clef@o1.ingest.us.sentry.io/1', 'https://clef@o1.ingest.sentry.io/1']) {
+      const c = loadSaasConfig({ SENTRY_DSN: dsn });
+      expect(c.monitoring).toBeNull();
+      expect(c.warnings.join(' ')).toMatch(/région UE/);
+    }
   });
 });
 
@@ -124,6 +126,14 @@ describe('mode d\'authentification (TESSERA_AUTH_MODE)', () => {
     const c = loadSaasConfig({});
     expect(c.auth).toEqual({ mode: 'legacy', supabase: null });
     expect(c.databaseRequired).toBe(false);
+  });
+
+  it('mode Supabase sans origine publique : avertissement (liens des e-mails), aucun avec elle', () => {
+    const without = loadSaasConfig({ TESSERA_AUTH_MODE: 'supabase', DATABASE_URL: DB, ...SB });
+    expect(without.warnings.join(' ')).toMatch(/sans TESSERA_PUBLIC_ORIGIN/);
+    const withOrigin = loadSaasConfig({ TESSERA_AUTH_MODE: 'supabase', DATABASE_URL: DB, TESSERA_PUBLIC_ORIGIN: 'https://tessera.exemple.test', ...SB });
+    expect(withOrigin.warnings.join(' ')).not.toMatch(/TESSERA_PUBLIC_ORIGIN/);
+    expect(loadSaasConfig({}).warnings.join(' ')).not.toMatch(/TESSERA_PUBLIC_ORIGIN/);
   });
 
   it('mode Supabase : configuration complète, base exigée, inscription fermée par défaut', () => {

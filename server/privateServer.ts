@@ -40,6 +40,7 @@ import type { DenyReason, GeneratedFile } from './entitlements/datasets';
 import { BILLING_API_PREFIX, BILLING_WEBHOOK_PATH, type BillingService } from './billing/service';
 import type { SiteService } from './site/service';
 import { SOCIAL_IMAGE_PATH } from './site/seo';
+import { REQUEST_ID_HEADER, formatLog, requestIdFor } from './log';
 
 export { clientIp };
 
@@ -588,6 +589,7 @@ export function createPrivateServer(opts: PrivateServerOptions) {
 
   async function handle(req: IncomingMessage, res: ServerResponse, next: Next) {
     setSecurityHeaders(req, res, opts);
+    res.setHeader(REQUEST_ID_HEADER, requestIdFor(req, !!opts.trustProxy));
     if (opts.mode !== 'production' && !isLoopbackHost(req.headers.host)) return sendText(res, 403, 'Hôte non autorisé.');
     if (opts.httpsRedirect && opts.trustProxy && String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() === 'http') {
       const host = String(req.headers.host ?? '');
@@ -609,7 +611,11 @@ export function createPrivateServer(opts: PrivateServerOptions) {
       }
       return sendText(res, 400, 'Requête invalide.');
     }
-    if (p === '/healthz') return sendText(res, 200, 'ok');
+    if (p === '/healthz') {
+      // Vivacité seulement : aucun détail (base, données, version), jamais en cache (sendText)
+      if (req.method !== 'GET' && req.method !== 'HEAD') { res.setHeader('Allow', 'GET, HEAD'); return sendText(res, 405, 'Méthode non autorisée.'); }
+      return sendText(res, 200, 'ok');
+    }
     if (p === '/readyz') {
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.setHeader('Allow', 'GET'); return sendJson(res, 405, { error: 'Méthode non autorisée.' }); }
       const report = readiness();
@@ -746,7 +752,14 @@ export function createPrivateServer(opts: PrivateServerOptions) {
     try {
       await handle(req, res, next);
     } catch (error) {
-      log(`Erreur serveur : ${error instanceof Error ? error.message : 'inconnue'}`);
+      // Ligne structurée et masquée : identifiant de requête, méthode, chemin sans paramètres, message seul
+      log(formatLog('error', 'http.unhandled_error', {
+        request_id: String(res.getHeader(REQUEST_ID_HEADER) ?? ''),
+        method: req.method,
+        path: (req.url ?? '').split(/[?#]/)[0].slice(0, 200),
+        error: error instanceof Error ? error.name : 'inconnue',
+        message: error instanceof Error ? error.message : undefined,
+      }));
       try { opts.onError?.(error); } catch { /* le suivi des erreurs ne doit jamais aggraver la panne */ }
       if (!res.headersSent) sendJson(res, 500, { error: 'Erreur serveur.' });
       else res.destroy();

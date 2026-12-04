@@ -5,7 +5,8 @@
  * instrumentation automatique, aucune dépendance) : un client minimal, un transport fetch, une portée
  * propre à Tessera (pas d'état global).
  *
- * Données envoyées : type, message et pile de l'erreur, environnement, version, quelques étiquettes.
+ * Données envoyées : type, message (masqué : e-mail, jeton, clé) et pile de l'erreur, environnement, version,
+ * quelques étiquettes. Région UE obligatoire (*.de.sentry.io) : un projet d'une autre région n'est pas utilisé.
  * Jamais : requête HTTP (en-têtes, cookies, corps), utilisateur, nom du serveur, fil d'événements, données
  * football ou client. Le navigateur ne reçoit jamais le DSN : ses erreurs passent par /api/client-errors.
  * Une panne du suivi (réseau, quota, DSN refusé) ne peut jamais interrompre Tessera : tout est intercepté.
@@ -16,6 +17,7 @@ import {
 } from '@sentry/core';
 import type { ClientOptions, Event, EventHint, ParameterizedString, SeverityLevel, StackFrame, StackLineParser, Transport, TransportMakeRequestResponse, TransportRequest } from '@sentry/core';
 import type { MonitoringConfig } from './config';
+import { redact } from './log';
 
 export interface ClientErrorReport {
   kind: 'error' | 'unhandledrejection';
@@ -81,6 +83,11 @@ export function scrubEvent<E extends Event>(event: E): E {
   if (event.contexts) {
     // Seul le contexte d'exécution (version de Node) est gardé
     event.contexts = event.contexts.runtime ? { runtime: event.contexts.runtime } : {};
+  }
+  // Textes libres (message d'erreur, message du navigateur) : mêmes masques que le journal (e-mail, jeton, clé…)
+  if (typeof event.message === 'string') event.message = redact(event.message, 1000);
+  for (const value of event.exception?.values ?? []) {
+    if (typeof value.value === 'string') value.value = redact(value.value, 1000);
   }
   return event;
 }

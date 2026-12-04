@@ -40,7 +40,19 @@ describe('POST /api/client-errors (serveur HTTP réel)', () => {
     expect(res.status).toBe(204);
     expect(await res.text()).toBe('');
     expect(received).toEqual([{ kind: 'error', message: 'TypeError: boum', path: '/' }]);
-    expect(logs[0]).toMatch(/Erreur navigateur \(error\) sur \/ : TypeError: boum/);
+    expect(JSON.parse(logs[0])).toEqual({ level: 'warn', event: 'client.error', kind: 'error', path: '/', message: 'TypeError: boum' });
+  });
+
+  it('journal : une seule ligne, sans adresse e-mail ni jeton (message fourni par le navigateur)', async () => {
+    const { post, logs } = await start();
+    const message = 'Erreur\n{"level":"info","event":"faux"} pour joueur@exemple.test avec Bearer abcdefghijklmnop';
+    expect((await post(JSON.stringify({ kind: 'error', message, path: '/' }))).status).toBe(204);
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).not.toMatch(/\n/);
+    const line = JSON.parse(logs[0]);
+    expect(line.event).toBe('client.error');
+    expect(line.message).not.toMatch(/joueur@exemple\.test|abcdefghijklmnop/);
+    expect(line.message).toContain('[e-mail]');
   });
 
   it('405, 415, 400, 413 ; autres chemins passés au suivant', async () => {

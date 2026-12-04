@@ -57,6 +57,15 @@ describe('suivi des erreurs actif (transport simulé)', () => {
       .toEqual({ contexts: { runtime: { name: 'node' } } });
   });
 
+  it('message masqué avant l\'envoi : ni e-mail, ni jeton, ni clé', () => {
+    const event = scrubEvent({
+      message: 'échec pour joueur@exemple.test',
+      exception: { values: [{ type: 'Error', value: 'refus Bearer abcdefghijklmnop clé sk_test_abcdefghij' }] },
+    });
+    expect(event.message).toBe('échec pour [e-mail]');
+    expect(event.exception?.values?.[0].value).toBe('refus Bearer [masqué] clé [clé]');
+  });
+
   it('erreur du navigateur : étiquetée, pile Chromium et Firefox lue, adresses sans origine', async () => {
     const c = capture();
     const monitor = createMonitor({ dsn: DSN, environment: 'production' }, { makeRequest: c.makeRequest, log: () => {} });

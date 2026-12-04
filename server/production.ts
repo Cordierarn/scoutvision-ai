@@ -29,6 +29,7 @@ import { createBillingService } from './billing/service';
 import { postgresBillingStore } from './billing/store';
 import { createStripeGateway } from './billing/stripeGateway';
 import { pendingFeatures } from './entitlements/plans';
+import { errorFields, formatLog, redact } from './log';
 import { contactEmailFrom, createSiteService } from './site/service';
 import { renderSitePage } from './site/render';
 
@@ -63,7 +64,7 @@ const monitor = createMonitor(saas.monitoring);
 const database: Database | null = saas.database.status === 'configured' ? createDatabase(saas.database.config) : null;
 const probe = database
   ? new DatabaseProbe(ms => database.ping(ms), {
-    onChange: (status, detail) => (status === 'ok' ? console.log('Base SaaS joignable.') : console.warn(`Base SaaS indisponible${detail ? ` : ${detail}` : ''}.`)),
+    onChange: (status, detail) => (status === 'ok' ? console.log('Base SaaS joignable.') : console.warn(`Base SaaS indisponible${detail ? ` : ${redact(detail, 200)}` : ''}.`)),
   })
   : null;
 const databaseStatus = () => (probe ? probe.status() : saas.database.status === 'misconfigured' ? 'misconfigured' as const : 'disabled' as const);
@@ -231,7 +232,7 @@ process.on('SIGINT', stop);
 // Exception non interceptée (y compris un rejet de promesse non traité, converti par Node) : même issue
 // qu'avant (trace dans le journal, arrêt, redémarrage par Heroku), après transmission au suivi des erreurs
 process.on('uncaughtException', error => {
-  console.error(error);
+  console.error(formatLog('error', 'process.uncaught_exception', errorFields(error)));
   monitor.captureException(error, { fatal: 'true' });
   void monitor.flush(2000).finally(() => process.exit(1));
 });
