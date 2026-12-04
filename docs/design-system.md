@@ -344,9 +344,14 @@ Built from data that already exists, so it does not replace any chart (the best-
 
 - tiles are the terms of the role index (`roleIndexBreakdown` in `utils/rolePresets.ts`); the index shown is the
   same as `roleIndex`;
-- rows are the families of "All metrics" (`utils/metricCategories.ts`), on 8 grid rows in proportion to the sum of
-  the family's weights; tile width is the metric's weight from `utils/rolePresets.json`, on 12 columns, with the
-  largest-remainder rule (`components/player/profileTessellation.ts`, same rule as `brand/scripts/viz.ts`);
+- rows are the families of "All metrics" (`utils/metricCategories.ts`). Compact form (phase 5C.3C): every row has
+  the same height, and the family's share of the role (sum of its weights) is written under the family name
+  ("67 % du rôle") instead of being carried by the row height. The first form (8 grid rows in proportion to family
+  weights) left 34-59 % of the tile area empty and cut up to 4 labels out of 7 on real players;
+- tile width is the metric's weight from `utils/rolePresets.json`, on 12 columns, with the largest-remainder rule
+  (`components/player/profileTessellation.ts`, same rule as `brand/scripts/viz.ts`), used as the flex grow factor;
+  a tile never gets narrower than 7rem and wraps to a new line rather than become unreadable. Labels wrap, they are
+  never truncated; the percentile sits right under the label;
 - the tier is that of the percentile counted in the index: the pipeline percentile, or 100 minus it for a negative
   weight ("less is better"), in which case both numbers are written;
 - a missing percentile is a dashed `line-control` outline with `N/D`, never filled, never 0, and is ignored by the
