@@ -1,0 +1,980 @@
+{
+  "version": 1,
+  "updated": "2026-12-04",
+  "launchApproval": null,
+  "gates": [
+    {
+      "id": "TECH-CI-GREEN",
+      "category": "TECHNICAL",
+      "title": "CI green on main: types, Vitest, build, migrations, Python, public pages (axe, Lighthouse), supply chain",
+      "state": "PASS",
+      "owner": "Engineering",
+      "evidence": [
+        ".github/workflows/ci.yml",
+        "docs/launch/final-report.md"
+      ]
+    },
+    {
+      "id": "TECH-DEPENDENCIES",
+      "category": "TECHNICAL",
+      "title": "npm audit: 0 vulnerabilities (production and development); dependency review and SBOM on every PR",
+      "state": "PASS",
+      "owner": "Engineering",
+      "evidence": [
+        "package.json",
+        ".github/workflows/ci.yml",
+        "docs/launch/security-asvs.md#supply-chain"
+      ]
+    },
+    {
+      "id": "TECH-SECURITY-HEADERS",
+      "category": "TECHNICAL",
+      "title": "CSP enforced, HSTS, frame-ancestors/X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, COOP/CORP, same-origin mutations, __Host- cookies",
+      "state": "PASS",
+      "owner": "Engineering",
+      "evidence": [
+        "server/privateServer.ts",
+        "docs/launch/security-asvs.md"
+      ]
+    },
+    {
+      "id": "TECH-ASVS-RESIDUAL",
+      "category": "TECHNICAL",
+      "title": "OWASP ASVS 5.0 residual gaps accepted or scheduled (MFA, shared rate limiting, CSP reporting, security event log, admin audit trail)",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/security-asvs.md#residual-gaps"
+      ],
+      "next": "Owner records, per gap, accept-for-launch or fix-before-launch in docs/roadmap.md"
+    },
+    {
+      "id": "TECH-HEALTH",
+      "category": "TECHNICAL",
+      "title": "/healthz (liveness, GET/HEAD, no detail) and /readyz (data and database state only)",
+      "state": "PASS",
+      "owner": "Engineering",
+      "evidence": [
+        "server/privateServer.ts",
+        "server/readiness.ts",
+        "docs/launch/observability.md#health-endpoints"
+      ]
+    },
+    {
+      "id": "TECH-LOGGING",
+      "category": "TECHNICAL",
+      "title": "Structured JSON logs with request ID; e-mails, tokens, keys, cookies and sensitive parameters redacted; no log injection",
+      "state": "PASS",
+      "owner": "Engineering",
+      "evidence": [
+        "server/log.ts",
+        "server/log.test.ts",
+        "docs/launch/observability.md#logs"
+      ]
+    },
+    {
+      "id": "TECH-MONITORING-ADAPTER",
+      "category": "TECHNICAL",
+      "title": "Error monitoring adapter: Sentry EU region only, disabled without SENTRY_DSN, no PII, no request, no replay, messages scrubbed",
+      "state": "PASS",
+      "owner": "Engineering",
+      "evidence": [
+        "server/monitoring.ts",
+        "server/monitoring.test.ts",
+        "docs/launch/observability.md#error-monitoring"
+      ]
+    },
+    {
+      "id": "TECH-ANALYTICS-OFF",
+      "category": "TECHNICAL",
+      "title": "Analytics disabled by default: no meta tag, unchanged CSP, zero requests (unit tests and browser check)",
+      "state": "PASS",
+      "owner": "Engineering",
+      "evidence": [
+        "components/site/analytics.ts",
+        "server/site/analyticsConfig.test.ts",
+        "scripts/site_quality.mjs"
+      ]
+    },
+    {
+      "id": "TECH-NOINDEX-GUARD",
+      "category": "TECHNICAL",
+      "title": "noindex cannot be lifted by accident: only TESSERA_SITE_INDEXING=on (exact) opens indexing; draft legal pages always noindex",
+      "state": "PASS",
+      "owner": "Engineering",
+      "evidence": [
+        "server/site/indexingGuard.test.ts"
+      ]
+    },
+    {
+      "id": "TECH-BILLING-TEST-ONLY",
+      "category": "TECHNICAL",
+      "title": "Billing refuses live mode (config, live keys, live events, live objects); test-mode behaviour covered by the existing suite",
+      "state": "PASS",
+      "owner": "Engineering",
+      "evidence": [
+        "server/billing/service.test.ts",
+        "server/config.ts",
+        "docs/launch/stripe-live-runbook.md#audit"
+      ]
+    },
+    {
+      "id": "TECH-A11Y-AUTOMATED",
+      "category": "TECHNICAL",
+      "title": "axe WCAG 2.2 AA (0 violations), keyboard, themes, reflow 320-1600 px incl. 200 %/400 % zoom widths, Lighthouse CI thresholds",
+      "state": "PASS",
+      "owner": "Engineering",
+      "evidence": [
+        "scripts/site_quality.mjs",
+        "lighthouserc.json",
+        "docs/launch/accessibility.md"
+      ]
+    },
+    {
+      "id": "TECH-A11Y-MANUAL",
+      "category": "TECHNICAL",
+      "title": "Manual WCAG 2.2 AA pass with a real screen reader (NVDA or VoiceOver) on public, auth, dashboard, analysis, watchlist and account pages",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/accessibility.md#manual-checklist"
+      ],
+      "next": "Run the checklist with NVDA (Windows) or VoiceOver (macOS) and record results; no screen reader is available in the build environment"
+    },
+    {
+      "id": "TECH-AUTH-SMOKE-PROD",
+      "category": "TECHNICAL",
+      "title": "Authenticated production smoke test with a dedicated test account (login, refresh, logout, protected routes, Free/Pro, isolation, recruitment restricted)",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/audit.md#authenticated-tests"
+      ],
+      "next": "Provide a dedicated, non-owner test account (Free and Pro) whose credentials are stored outside the repository, then run the documented smoke test"
+    },
+    {
+      "id": "TECH-DB-ROLE",
+      "category": "TECHNICAL",
+      "title": "Production database role: least privilege for the app; RLS has no policies and isolation is enforced in application queries",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/audit.md#database-and-rls"
+      ],
+      "next": "Check which role DATABASE_URL uses in production; if it is postgres or the table owner, plan a dedicated role with grants limited to the tessera schema"
+    },
+    {
+      "id": "TECH-PUBLIC-ORIGIN",
+      "category": "TECHNICAL",
+      "title": "TESSERA_PUBLIC_ORIGIN set in production so e-mail links never depend on the Host header",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "server/config.ts",
+        "docs/launch/auth-email.md#redirect-urls"
+      ],
+      "next": "Confirm the Config Var is set (the server now logs a warning at start-up when it is missing in a Supabase mode)"
+    },
+    {
+      "id": "LEGAL-IDENTITY",
+      "category": "LEGAL",
+      "title": "Publisher identity: name or company, legal form, registration (SIREN/RCS), VAT number, address, publication director",
+      "state": "MANUAL_GATE",
+      "owner": "Owner + legal counsel",
+      "evidence": [
+        "docs/launch/legal-readiness.md"
+      ],
+      "next": "Provide the document or decision; record the approval (by, date, reference) in this registry"
+    },
+    {
+      "id": "LEGAL-CONTACT",
+      "category": "LEGAL",
+      "title": "Published contact address (TESSERA_CONTACT_EMAIL) and a monitored mailbox",
+      "state": "MANUAL_GATE",
+      "owner": "Owner + legal counsel",
+      "evidence": [
+        "docs/launch/legal-readiness.md"
+      ],
+      "next": "Provide the document or decision; record the approval (by, date, reference) in this registry"
+    },
+    {
+      "id": "LEGAL-NOTICE",
+      "category": "LEGAL",
+      "title": "Legal notice (mentions légales) completed: publisher, host, intellectual property",
+      "state": "MANUAL_GATE",
+      "owner": "Owner + legal counsel",
+      "evidence": [
+        "docs/launch/legal-readiness.md"
+      ],
+      "next": "Provide the document or decision; record the approval (by, date, reference) in this registry"
+    },
+    {
+      "id": "LEGAL-TERMS",
+      "category": "LEGAL",
+      "title": "Terms of use (CGU): access, accounts, acceptable use of data and exports, liability, governing law",
+      "state": "MANUAL_GATE",
+      "owner": "Owner + legal counsel",
+      "evidence": [
+        "docs/launch/legal-readiness.md"
+      ],
+      "next": "Provide the document or decision; record the approval (by, date, reference) in this registry"
+    },
+    {
+      "id": "LEGAL-SALES",
+      "category": "LEGAL",
+      "title": "Terms of sale (CGV) for Pro: price incl./excl. VAT, duration, renewal, 14-day withdrawal right and waiver, online termination, refunds",
+      "state": "MANUAL_GATE",
+      "owner": "Owner + legal counsel",
+      "evidence": [
+        "docs/launch/legal-readiness.md"
+      ],
+      "next": "Provide the document or decision; record the approval (by, date, reference) in this registry"
+    },
+    {
+      "id": "LEGAL-PRIVACY",
+      "category": "LEGAL",
+      "title": "Privacy notice and record of processing validated (purposes, legal bases, recipients, retention, transfers, rights)",
+      "state": "MANUAL_GATE",
+      "owner": "Owner + legal counsel",
+      "evidence": [
+        "docs/launch/legal-readiness.md"
+      ],
+      "next": "Provide the document or decision; record the approval (by, date, reference) in this registry"
+    },
+    {
+      "id": "LEGAL-COOKIES",
+      "category": "LEGAL",
+      "title": "Cookie and tracker assessment: strictly necessary cookies only today; consent decision before any analytics provider",
+      "state": "MANUAL_GATE",
+      "owner": "Owner + legal counsel",
+      "evidence": [
+        "docs/launch/legal-readiness.md"
+      ],
+      "next": "Provide the document or decision; record the approval (by, date, reference) in this registry"
+    },
+    {
+      "id": "LEGAL-DPA",
+      "category": "LEGAL",
+      "title": "Processor agreements (DPA) and transfer safeguards: Supabase, Heroku, Stripe, Anthropic, Google, Sentry, SMTP and analytics providers",
+      "state": "MANUAL_GATE",
+      "owner": "Owner + legal counsel",
+      "evidence": [
+        "docs/launch/legal-readiness.md"
+      ],
+      "next": "Provide the document or decision; record the approval (by, date, reference) in this registry"
+    },
+    {
+      "id": "LEGAL-MEDIATOR",
+      "category": "LEGAL",
+      "title": "Consumer mediator appointed and named (required for any offer to consumers)",
+      "state": "MANUAL_GATE",
+      "owner": "Owner + legal counsel",
+      "evidence": [
+        "docs/launch/legal-readiness.md"
+      ],
+      "next": "Provide the document or decision; record the approval (by, date, reference) in this registry"
+    },
+    {
+      "id": "LEGAL-REVIEW",
+      "category": "LEGAL",
+      "title": "Professional validation of all legal texts before the draft banner and noindex are lifted",
+      "state": "BLOCKED",
+      "owner": "Legal counsel",
+      "evidence": [
+        "docs/launch/legal-readiness.md"
+      ],
+      "next": "Counsel reviews the completed texts",
+      "requires": [
+        "LEGAL-IDENTITY",
+        "LEGAL-CONTACT",
+        "LEGAL-NOTICE",
+        "LEGAL-TERMS",
+        "LEGAL-SALES",
+        "LEGAL-PRIVACY",
+        "LEGAL-COOKIES",
+        "LEGAL-DPA",
+        "LEGAL-MEDIATOR"
+      ]
+    },
+    {
+      "id": "DR-PITCHAPI-STATS",
+      "category": "DATA_RIGHTS",
+      "title": "Licence or contract allowing commercial redistribution of the PitchAPI statistics shown to customers",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/data-provenance.md"
+      ],
+      "next": "Obtain and file the contract or written licence covering paid redistribution"
+    },
+    {
+      "id": "DR-TRANSFERMARKT",
+      "category": "DATA_RIGHTS",
+      "title": "Transfermarkt-derived data: commercial redistribution right",
+      "state": "BLOCKED",
+      "owner": "Owner + legal counsel",
+      "evidence": [
+        "docs/launch/data-provenance.md",
+        "server/entitlements/plans.ts"
+      ],
+      "next": "Written licence from the rights holder; until then TESSERA_DATA_RIGHTS stays empty and the features stay withheld",
+      "scope": "feature"
+    },
+    {
+      "id": "DR-MARKET-VALUES-CONTRACTS",
+      "category": "DATA_RIGHTS",
+      "title": "Market values and contract data",
+      "state": "BLOCKED",
+      "owner": "Owner + legal counsel",
+      "evidence": [
+        "docs/launch/data-provenance.md",
+        "server/entitlements/plans.ts"
+      ],
+      "next": "Same licence as DR-TRANSFERMARKT",
+      "requires": [
+        "DR-TRANSFERMARKT"
+      ],
+      "scope": "feature"
+    },
+    {
+      "id": "DR-RECRUITMENT",
+      "category": "DATA_RIGHTS",
+      "title": "Recruitment module (depends on Transfermarkt-derived data)",
+      "state": "BLOCKED",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/data-provenance.md",
+        "server/entitlements/plans.ts"
+      ],
+      "next": "Opens only after DR-TRANSFERMARKT; never by a plan change alone",
+      "requires": [
+        "DR-TRANSFERMARKT"
+      ],
+      "scope": "feature"
+    },
+    {
+      "id": "DR-PLAYER-PHOTOS",
+      "category": "DATA_RIGHTS",
+      "title": "Player photos served through /cdn (image rights of players and photographers)",
+      "state": "BLOCKED",
+      "owner": "Owner + legal counsel",
+      "evidence": [
+        "docs/launch/data-provenance.md",
+        "server/privateServer.ts"
+      ],
+      "next": "Licence covering commercial display, or withhold photos for customer accounts in a separate reviewed PR (the gate then becomes NOT_APPLICABLE with that PR as evidence); photos are shown to every account today"
+    },
+    {
+      "id": "DR-CLUB-LOGOS",
+      "category": "DATA_RIGHTS",
+      "title": "Club and competition logos (trademarks of third parties)",
+      "state": "BLOCKED",
+      "owner": "Owner + legal counsel",
+      "evidence": [
+        "docs/launch/data-provenance.md",
+        "server/privateServer.ts"
+      ],
+      "next": "Licence or legal opinion on referential use, or withhold logos for customer accounts in a separate reviewed PR (the gate then becomes NOT_APPLICABLE); logos are shown to every account today"
+    },
+    {
+      "id": "DR-BIOGRAPHIES",
+      "category": "DATA_RIGHTS",
+      "title": "Player biographical attributes shown to every plan (height, preferred foot, date of birth, age: 98.9 % Transfermarkt-derived per decision 5C.3B-S); no biography text exists",
+      "state": "BLOCKED",
+      "owner": "Owner + legal counsel",
+      "evidence": [
+        "docs/launch/data-provenance.md",
+        "docs/roadmap.md"
+      ],
+      "next": "Written rights, a licensed or CC0 source, or a dedicated server rule withholding these fields for customer accounts (separate phase, ENTITLEMENTS_VERSION); until then customer access is limited to a closed non-commercial pilot"
+    },
+    {
+      "id": "DR-WHOSCORED-METRICS",
+      "category": "DATA_RIGHTS",
+      "title": "Advanced metrics reconstructed from WhoScored (Opta) events for seasons 2021/22 to 2023/24 (upstream reserved to internal, private use)",
+      "state": "BLOCKED",
+      "owner": "Owner + legal counsel",
+      "evidence": [
+        "docs/launch/data-provenance.md",
+        "docs/roadmap.md"
+      ],
+      "next": "Licence, replacement by a cleared source, or exclusion of those season rows for customer accounts in a separate reviewed PR"
+    },
+    {
+      "id": "DR-FONTS",
+      "category": "DATA_RIGHTS",
+      "title": "Brand and interface fonts (Archivo, Newsreader, IBM Plex Sans and Mono)",
+      "state": "PASS",
+      "owner": "Engineering",
+      "evidence": [
+        "brand/licenses/OFL-ibmplexsans.txt",
+        "brand/licenses/OFL-newsreader.txt",
+        "brand/licenses/OFL-archivo.txt",
+        "brand/licenses/OFL-ibmplexmono.txt"
+      ],
+      "approval": {
+        "by": "SIL Open Font License 1.1 (licence texts shipped with the fonts)",
+        "date": "2026-12-04",
+        "reference": "brand/licenses/"
+      }
+    },
+    {
+      "id": "DR-BETTING-SOURCES",
+      "category": "DATA_RIGHTS",
+      "title": "Odds sources of the betting lab (owner-only, never in any plan)",
+      "state": "NOT_APPLICABLE",
+      "owner": "Owner",
+      "evidence": [
+        "server/entitlements/plans.ts",
+        "docs/betting-lab.md"
+      ]
+    },
+    {
+      "id": "TM-CLEARANCE",
+      "category": "TRADEMARK",
+      "title": "Availability search for the name and logo (INPI, EUIPO; Nice classes 9, 35, 41, 42)",
+      "state": "MANUAL_GATE",
+      "owner": "Owner + IP counsel",
+      "evidence": [
+        "docs/launch/legal-readiness.md#trademark"
+      ],
+      "next": "Clearance search by an IP professional; file the opinion"
+    },
+    {
+      "id": "TM-FILING",
+      "category": "TRADEMARK",
+      "title": "Trademark filing (France or EU) if clearance is positive",
+      "state": "BLOCKED",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/legal-readiness.md#trademark"
+      ],
+      "next": "File after TM-CLEARANCE",
+      "requires": [
+        "TM-CLEARANCE"
+      ]
+    },
+    {
+      "id": "TM-DOMAIN",
+      "category": "TRADEMARK",
+      "title": "Production domain owned by the publisher, renewal and DNS access secured",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/legal-readiness.md#trademark"
+      ],
+      "next": "Confirm registrant, renewal date and DNS access"
+    },
+    {
+      "id": "TAX-VAT-REGIME",
+      "category": "TAX",
+      "title": "VAT regime of the publisher (franchise or liable) and price display incl. VAT for consumers",
+      "state": "MANUAL_GATE",
+      "owner": "Owner + accountant",
+      "evidence": [
+        "docs/launch/stripe-live-runbook.md#tax-and-invoicing"
+      ],
+      "next": "Accountant's written decision; then configure"
+    },
+    {
+      "id": "TAX-OSS",
+      "category": "TAX",
+      "title": "EU consumer sales: VAT of the customer's country, OSS registration above the EU threshold",
+      "state": "MANUAL_GATE",
+      "owner": "Owner + accountant",
+      "evidence": [
+        "docs/launch/stripe-live-runbook.md#tax-and-invoicing"
+      ],
+      "next": "Accountant's written decision; then configure"
+    },
+    {
+      "id": "TAX-B2B-REVERSE-CHARGE",
+      "category": "TAX",
+      "title": "EU business customers: VAT number collection, VIES check, reverse charge mention",
+      "state": "MANUAL_GATE",
+      "owner": "Owner + accountant",
+      "evidence": [
+        "docs/launch/stripe-live-runbook.md#tax-and-invoicing"
+      ],
+      "next": "Accountant's written decision; then configure"
+    },
+    {
+      "id": "TAX-INVOICING",
+      "category": "TAX",
+      "title": "Invoice mentions, numbering, retention, and the French e-invoicing reform timeline",
+      "state": "MANUAL_GATE",
+      "owner": "Owner + accountant",
+      "evidence": [
+        "docs/launch/stripe-live-runbook.md#tax-and-invoicing"
+      ],
+      "next": "Accountant's written decision; then configure"
+    },
+    {
+      "id": "TAX-STRIPE-TAX",
+      "category": "TAX",
+      "title": "Stripe Tax or equivalent configured to match the decided regime",
+      "state": "MANUAL_GATE",
+      "owner": "Owner + accountant",
+      "evidence": [
+        "docs/launch/stripe-live-runbook.md#tax-and-invoicing"
+      ],
+      "next": "Accountant's written decision; then configure"
+    },
+    {
+      "id": "PRICE-PRO-AMOUNT",
+      "category": "PRICING",
+      "title": "Pro price decided and verified (the 49 €/month figure is not verified by any authoritative source)",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/stripe-live-runbook.md#price"
+      ],
+      "next": "Owner decides the amount, period and VAT treatment in writing"
+    },
+    {
+      "id": "PRICE-HT-TTC",
+      "category": "PRICING",
+      "title": "Price displayed incl. VAT to consumers, excl. VAT to businesses where applicable",
+      "state": "BLOCKED",
+      "owner": "Owner + accountant",
+      "evidence": [
+        "docs/launch/stripe-live-runbook.md#price"
+      ],
+      "next": "Follows TAX-VAT-REGIME and PRICE-PRO-AMOUNT",
+      "requires": [
+        "PRICE-PRO-AMOUNT",
+        "TAX-VAT-REGIME"
+      ]
+    },
+    {
+      "id": "PRICE-PUBLICATION",
+      "category": "PRICING",
+      "title": "Publishing a price on /pricing (no price is published today)",
+      "state": "BLOCKED",
+      "owner": "Owner",
+      "evidence": [
+        "server/site/site.test.ts"
+      ],
+      "next": "Only after the price, VAT treatment and terms of sale are approved",
+      "requires": [
+        "PRICE-PRO-AMOUNT",
+        "PRICE-HT-TTC",
+        "LEGAL-SALES"
+      ]
+    },
+    {
+      "id": "EMAIL-TEMPLATES-VERSIONED",
+      "category": "EMAIL_DNS",
+      "title": "Auth e-mail templates (HTML + text), subjects and snapshots versioned; read-only comparison script",
+      "state": "PASS",
+      "owner": "Engineering",
+      "evidence": [
+        "brand/templates/email/auth-confirm-signup.html",
+        "brand/email.test.ts",
+        "scripts/supabase_auth_check.mjs",
+        "docs/launch/auth-email.md"
+      ]
+    },
+    {
+      "id": "EMAIL-SMTP-PROVIDER",
+      "category": "EMAIL_DNS",
+      "title": "Custom SMTP provider (EU) configured in Supabase; built-in Supabase mail is for testing only",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/auth-email.md"
+      ],
+      "next": "Dashboard or DNS action by the owner; verify with scripts/supabase_auth_check.mjs where it applies"
+    },
+    {
+      "id": "EMAIL-SENDER-DOMAIN",
+      "category": "EMAIL_DNS",
+      "title": "Sender domain, From and Reply-To decided",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/auth-email.md"
+      ],
+      "next": "Dashboard or DNS action by the owner; verify with scripts/supabase_auth_check.mjs where it applies"
+    },
+    {
+      "id": "EMAIL-SPF",
+      "category": "EMAIL_DNS",
+      "title": "SPF record authorising only the SMTP provider",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/auth-email.md"
+      ],
+      "next": "Dashboard or DNS action by the owner; verify with scripts/supabase_auth_check.mjs where it applies"
+    },
+    {
+      "id": "EMAIL-DKIM",
+      "category": "EMAIL_DNS",
+      "title": "DKIM keys published and aligned with the From domain",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/auth-email.md"
+      ],
+      "next": "Dashboard or DNS action by the owner; verify with scripts/supabase_auth_check.mjs where it applies"
+    },
+    {
+      "id": "EMAIL-DMARC",
+      "category": "EMAIL_DNS",
+      "title": "DMARC record (p=none with reports, then quarantine/reject)",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/auth-email.md"
+      ],
+      "next": "Dashboard or DNS action by the owner; verify with scripts/supabase_auth_check.mjs where it applies"
+    },
+    {
+      "id": "EMAIL-TEMPLATES-APPLIED",
+      "category": "EMAIL_DNS",
+      "title": "Templates and subjects applied in the Supabase dashboard and test-sent to Gmail, Outlook and Apple Mail",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/auth-email.md"
+      ],
+      "next": "Dashboard or DNS action by the owner; verify with scripts/supabase_auth_check.mjs where it applies"
+    },
+    {
+      "id": "EMAIL-REDIRECT-ALLOWLIST",
+      "category": "EMAIL_DNS",
+      "title": "Supabase Site URL and redirect allowlist restricted to <origin>/auth/confirm",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/auth-email.md"
+      ],
+      "next": "Dashboard or DNS action by the owner; verify with scripts/supabase_auth_check.mjs where it applies"
+    },
+    {
+      "id": "EMAIL-ABUSE-CONTROLS",
+      "category": "EMAIL_DNS",
+      "title": "Supabase auth rate limits raised to expected volume; CAPTCHA decision; bounce and complaint handling",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/auth-email.md"
+      ],
+      "next": "Dashboard or DNS action by the owner; verify with scripts/supabase_auth_check.mjs where it applies"
+    },
+    {
+      "id": "STRIPE-TEST-E2E",
+      "category": "STRIPE_LIVE",
+      "title": "End-to-end run on Stripe test servers (checkout, webhook, portal, cancel, renewal failure); only a fake Stripe server has been used so far",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/stripe-live-runbook.md#test-mode-end-to-end"
+      ],
+      "next": "Provide test-mode keys to a staging instance and run the documented scenario"
+    },
+    {
+      "id": "STRIPE-ACCOUNT-ACTIVATION",
+      "category": "STRIPE_LIVE",
+      "title": "Stripe account activated for live payments (business details, bank account, statement descriptor)",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/stripe-live-runbook.md"
+      ],
+      "next": "Owner completes Stripe activation; no live object is created before GO"
+    },
+    {
+      "id": "STRIPE-REFUNDS-DISPUTES",
+      "category": "STRIPE_LIVE",
+      "title": "Refund and dispute policy (charge.refunded and charge.dispute.* are not handled today)",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/stripe-live-runbook.md#gaps"
+      ],
+      "next": "Decide the policy; any code change is a separate, reviewed PR"
+    },
+    {
+      "id": "STRIPE-PORTAL-CONFIG",
+      "category": "STRIPE_LIVE",
+      "title": "Customer portal configuration (cancel at period end, no plan switching) recorded for live",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/stripe-live-runbook.md"
+      ],
+      "next": "Configure in the live dashboard at switch time"
+    },
+    {
+      "id": "STRIPE-API-VERSION",
+      "category": "STRIPE_LIVE",
+      "title": "Stripe API version pinned explicitly before live (follows the SDK today)",
+      "state": "MANUAL_GATE",
+      "owner": "Engineering",
+      "evidence": [
+        "docs/launch/stripe-live-runbook.md#gaps"
+      ],
+      "next": "Separate PR pinning apiVersion, with the test suite"
+    },
+    {
+      "id": "STRIPE-LIVE-CODE-PATH",
+      "category": "STRIPE_LIVE",
+      "title": "Live-mode code path (absent by design: live keys and events are refused)",
+      "state": "BLOCKED",
+      "owner": "Engineering",
+      "evidence": [
+        "docs/launch/stripe-live-runbook.md"
+      ],
+      "next": "Separate PR after pricing, tax and terms of sale are approved",
+      "requires": [
+        "PRICE-PRO-AMOUNT",
+        "LEGAL-SALES",
+        "TAX-VAT-REGIME",
+        "STRIPE-TEST-E2E"
+      ]
+    },
+    {
+      "id": "STRIPE-LIVE-OBJECTS",
+      "category": "STRIPE_LIVE",
+      "title": "Live product, price and webhook endpoint created",
+      "state": "BLOCKED",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/stripe-live-runbook.md"
+      ],
+      "next": "Created only on the day of the switch, after GO",
+      "requires": [
+        "STRIPE-LIVE-CODE-PATH",
+        "STRIPE-ACCOUNT-ACTIVATION"
+      ]
+    },
+    {
+      "id": "SEO-METADATA",
+      "category": "SEO_INDEXING",
+      "title": "Canonical, Open Graph, sitemap, robots.txt and JSON-LD verified in production",
+      "state": "PASS",
+      "owner": "Engineering",
+      "evidence": [
+        "server/site/seo.ts",
+        "server/site/seo.test.ts",
+        "docs/launch/audit.md#seo"
+      ]
+    },
+    {
+      "id": "SEO-INDEXING-OPEN",
+      "category": "SEO_INDEXING",
+      "title": "Indexing opened (TESSERA_SITE_INDEXING=on)",
+      "state": "BLOCKED",
+      "owner": "Owner",
+      "evidence": [
+        "server/site/indexingGuard.test.ts"
+      ],
+      "next": "Only after legal review, data rights and trademark clearance",
+      "requires": [
+        "LEGAL-REVIEW",
+        "TM-CLEARANCE",
+        "DR-PITCHAPI-STATS"
+      ]
+    },
+    {
+      "id": "SEO-SEARCH-CONSOLE",
+      "category": "SEO_INDEXING",
+      "title": "Search Console and Bing Webmaster submission",
+      "state": "BLOCKED",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/audit.md#seo"
+      ],
+      "next": "After SEO-INDEXING-OPEN",
+      "requires": [
+        "SEO-INDEXING-OPEN"
+      ]
+    },
+    {
+      "id": "OPS-INCIDENT-RUNBOOK",
+      "category": "OPERATIONS",
+      "title": "Incident runbook, severity matrix and communication template",
+      "state": "PASS",
+      "owner": "Engineering",
+      "evidence": [
+        "docs/launch/observability.md#incident-runbook"
+      ]
+    },
+    {
+      "id": "OPS-DSR-RUNBOOKS",
+      "category": "OPERATIONS",
+      "title": "Runbooks for access, export, rectification, erasure and personal-data incidents",
+      "state": "PASS",
+      "owner": "Engineering",
+      "evidence": [
+        "docs/launch/data-subject-runbooks.md"
+      ]
+    },
+    {
+      "id": "OPS-DSR-DRILL",
+      "category": "OPERATIONS",
+      "title": "Data-subject request drill on a test account (export and erasure) within the one-month deadline",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/data-subject-runbooks.md"
+      ],
+      "next": "Run the export and erasure runbooks once on a test account and record the time taken"
+    },
+    {
+      "id": "OPS-BACKUPS",
+      "category": "OPERATIONS",
+      "title": "Supabase backups / PITR level confirmed and one restore tested; Heroku and Sentry log retention known",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/observability.md#backups-and-retention"
+      ],
+      "next": "Check the Supabase plan, run a restore into a scratch project, record the result"
+    },
+    {
+      "id": "OPS-ERROR-MONITORING-PROD",
+      "category": "OPERATIONS",
+      "title": "Error monitoring activated in production (SENTRY_DSN, EU region)",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/observability.md#error-monitoring"
+      ],
+      "next": "Owner creates an EU Sentry project and sets SENTRY_DSN; listed as a processor in the privacy notice"
+    },
+    {
+      "id": "OPS-UPTIME-STATUS",
+      "category": "OPERATIONS",
+      "title": "External uptime monitor and status page, hosted outside Heroku",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/observability.md#uptime-and-status-page"
+      ],
+      "next": "Owner chooses a host (Uptime Kuma on separate infrastructure or a hosted service)"
+    },
+    {
+      "id": "OPS-ANALYTICS-PROD",
+      "category": "OPERATIONS",
+      "title": "Analytics provider activated in production (Plausible Cloud EU target)",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/phase-5d/analytics-plan.md"
+      ],
+      "next": "Owner decision, privacy notice update, consent assessment; then set TESSERA_ANALYTICS",
+      "requires": [
+        "LEGAL-COOKIES",
+        "LEGAL-PRIVACY"
+      ]
+    },
+    {
+      "id": "OPS-SUPPORT",
+      "category": "OPERATIONS",
+      "title": "Support channel, response targets and escalation path",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/observability.md#incident-runbook"
+      ],
+      "next": "Decide the channel and targets; publish them on /help once approved"
+    },
+    {
+      "id": "OPS-MARKETING",
+      "category": "OPERATIONS",
+      "title": "No campaign or marketing e-mail before GO; consent and unsubscribe for any future newsletter",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/phase-5d/email-production-checklist.md"
+      ],
+      "next": "After GO only"
+    },
+    {
+      "id": "OPS-LAUNCH-GO",
+      "category": "OPERATIONS",
+      "title": "Explicit GO from the owner to launch",
+      "state": "BLOCKED",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/PHASE_5E_LAUNCH_GATES.md"
+      ],
+      "next": "Recorded in launchApproval after every other gate is lifted",
+      "requires": [
+        "TECH-CI-GREEN",
+        "TECH-DEPENDENCIES",
+        "TECH-SECURITY-HEADERS",
+        "TECH-ASVS-RESIDUAL",
+        "TECH-HEALTH",
+        "TECH-LOGGING",
+        "TECH-MONITORING-ADAPTER",
+        "TECH-ANALYTICS-OFF",
+        "TECH-NOINDEX-GUARD",
+        "TECH-BILLING-TEST-ONLY",
+        "TECH-A11Y-AUTOMATED",
+        "TECH-A11Y-MANUAL",
+        "TECH-AUTH-SMOKE-PROD",
+        "TECH-DB-ROLE",
+        "TECH-PUBLIC-ORIGIN",
+        "LEGAL-IDENTITY",
+        "LEGAL-CONTACT",
+        "LEGAL-NOTICE",
+        "LEGAL-TERMS",
+        "LEGAL-SALES",
+        "LEGAL-PRIVACY",
+        "LEGAL-COOKIES",
+        "LEGAL-DPA",
+        "LEGAL-MEDIATOR",
+        "LEGAL-REVIEW",
+        "DR-PITCHAPI-STATS",
+        "DR-PLAYER-PHOTOS",
+        "DR-CLUB-LOGOS",
+        "DR-BIOGRAPHIES",
+        "DR-WHOSCORED-METRICS",
+        "DR-FONTS",
+        "TM-CLEARANCE",
+        "TM-FILING",
+        "TM-DOMAIN",
+        "TAX-VAT-REGIME",
+        "TAX-OSS",
+        "TAX-B2B-REVERSE-CHARGE",
+        "TAX-INVOICING",
+        "TAX-STRIPE-TAX",
+        "PRICE-PRO-AMOUNT",
+        "PRICE-HT-TTC",
+        "PRICE-PUBLICATION",
+        "EMAIL-TEMPLATES-VERSIONED",
+        "EMAIL-SMTP-PROVIDER",
+        "EMAIL-SENDER-DOMAIN",
+        "EMAIL-SPF",
+        "EMAIL-DKIM",
+        "EMAIL-DMARC",
+        "EMAIL-TEMPLATES-APPLIED",
+        "EMAIL-REDIRECT-ALLOWLIST",
+        "EMAIL-ABUSE-CONTROLS",
+        "STRIPE-TEST-E2E",
+        "STRIPE-ACCOUNT-ACTIVATION",
+        "STRIPE-REFUNDS-DISPUTES",
+        "STRIPE-PORTAL-CONFIG",
+        "STRIPE-API-VERSION",
+        "STRIPE-LIVE-CODE-PATH",
+        "STRIPE-LIVE-OBJECTS",
+        "SEO-METADATA",
+        "SEO-INDEXING-OPEN",
+        "SEO-SEARCH-CONSOLE",
+        "OPS-INCIDENT-RUNBOOK",
+        "OPS-DSR-RUNBOOKS",
+        "OPS-DSR-DRILL",
+        "OPS-BACKUPS",
+        "OPS-ERROR-MONITORING-PROD",
+        "OPS-UPTIME-STATUS",
+        "OPS-ANALYTICS-PROD",
+        "OPS-SUPPORT",
+        "OPS-MARKETING"
+      ]
+    }
+  ]
+}
