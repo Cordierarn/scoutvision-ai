@@ -536,6 +536,10 @@ low, grey for the middle third, cool for high. Values **MUST** be printed on or 
   the number of teams ranks are out of. On the passing network, copper marks only the chosen player and its links
   (selection, never a value); link width and node size carry the values and have their own legend. Pitch views state
   their attacking direction in text, and each has a list view with the same data.
+- Recruitment (phase 5C.5B): need levels keep their icon, label and a written definition; every block is tagged with
+  the nature of its content (observed, model, indicative, third-party source). Copper marks the chosen need, the open
+  dossier and the column carrying the order, never a projection or a gain. The candidate list has the same rows in
+  the same order as a table or as cards. A market value is never shown as a sporting score, nor the reverse.
 
 ## Accessibility
 
