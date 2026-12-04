@@ -10,6 +10,7 @@ import { Compass } from 'lucide-react';
 import { ScatterChart, Scatter, XAxis, YAxis, ZAxis, CartesianGrid, Tooltip, ReferenceLine, LabelList } from 'recharts';
 import { TeamStats } from '../types';
 import { useElementWidth } from './Pitch';
+import { formatDelta } from './ui';
 import { dataLoader } from '../services/dataLoader';
 import { styleLabel } from '../utils/labels';
 import { STYLE_MIN_MATCHES, STYLE_TREND_MATCHES, styleMapPopulation, stylePcaVariance, styleReliability, teamValue } from '../utils/teamMetrics';
@@ -74,7 +75,7 @@ const TeamStyleMap: React.FC<{ team: TeamStats; teams: TeamStats[]; allSeasons?:
   return (
     <div className="sv-panel p-4">
       <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-ink mb-1 flex items-center gap-1.5">
-        <Compass className="w-3.5 h-3.5 text-ink-3" /> {title}
+        <Compass className="w-3.5 h-3.5 text-ink-3" aria-hidden /> {title}
       </h3>
       {reliability !== 'observed' && (
         <p className="text-xs text-warn mb-1">
@@ -92,21 +93,22 @@ const TeamStyleMap: React.FC<{ team: TeamStats; teams: TeamStats[]; allSeasons?:
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-ink-3 mb-2">
-            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: SELECTED }} />{team.team}{allSeasons ? ` ${seasonTag(team.season)}` : ''}</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-3 mb-2">
+            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: SELECTED }} aria-hidden />{team.team}{allSeasons ? ` ${seasonTag(team.season)}` : ''}</span>
             {club.length > 0 && <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full border-2" style={{ borderColor: SELECTED }} />Autres saisons du club</span>}
             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: SAME_STYLE }} />Même style</span>
             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: OTHER }} />Autres équipes</span>
           </div>
           {/* Largeur mesurée avant le montage du graphique (pas de premier rendu à -1 × -1 de ResponsiveContainer) */}
-          <div ref={chartRef} className="h-80">
+          <div ref={chartRef} className="h-80" role="img"
+            aria-label={`Carte des styles : ${selected.length + club.length + same.length + others.length} équipes-saisons ; ${team.team} ${reliability === 'insufficient' ? '(style non établi)' : `: ${styleLabel(style)}`}, ${same.length} autre${same.length > 1 ? 's' : ''} équipe${same.length > 1 ? 's' : ''} du même style. Les valeurs sont dans le tableau « Style de jeu ».`}>
             {chartWidth > 0 && (
               <ScatterChart width={chartWidth} height={CHART_HEIGHT} margin={{ top: 16, right: 16, bottom: 24, left: 8 }}>
                 <CartesianGrid stroke={INK.grid} />
                 <XAxis type="number" dataKey="x" tick={false} axisLine={{ stroke: INK.axis }}
-                  label={{ value: 'Direct  ←  contrôle du jeu  →  Dominant', fill: INK.muted, fontSize: 11, position: 'bottom' }} />
+                  label={{ value: 'Direct  ←  contrôle du jeu  →  Dominant', fill: INK.muted, fontSize: 12, position: 'bottom' }} />
                 <YAxis type="number" dataKey="y" tick={false} axisLine={{ stroke: INK.axis }} width={20}
-                  label={{ value: 'Construction ↔ Pressing', fill: INK.muted, fontSize: 11, angle: -90, position: 'insideLeft' }} />
+                  label={{ value: 'Construction ↔ Pressing', fill: INK.muted, fontSize: 12, angle: -90, position: 'insideLeft' }} />
                 <ZAxis range={[70, 70]} />
                 <ReferenceLine x={0} stroke={INK.axis} />
                 <ReferenceLine y={0} stroke={INK.axis} />
@@ -128,7 +130,7 @@ const TeamStyleMap: React.FC<{ team: TeamStats; teams: TeamStats[]; allSeasons?:
                 <Scatter data={same} fill={SAME_STYLE} stroke={INK.surface} strokeWidth={2} />
                 {club.length > 0 && (
                   <Scatter data={club} fill={INK.surface} stroke={SELECTED} strokeWidth={2}>
-                    <LabelList dataKey="label" position="top" fill={INK.secondary} fontSize={10} />
+                    <LabelList dataKey="label" position="top" fill={INK.secondary} fontSize={12} />
                   </Scatter>
                 )}
                 <Scatter data={selected} fill={SELECTED} stroke={INK.surface} strokeWidth={2}>
@@ -148,7 +150,7 @@ const TeamStyleMap: React.FC<{ team: TeamStats; teams: TeamStats[]; allSeasons?:
                 <div key={key} className="text-xs">
                   <div className="flex justify-between mb-1">
                     <span className="text-ink-2">{PROFILE_LABELS[key] ?? key}</span>
-                    <span className="text-ink-3 font-mono">{z > 0 ? '+' : ''}{z.toFixed(1)}</span>
+                    <span className="text-ink-3 font-mono">{formatDelta(z, 1)}</span>
                   </div>
                   {/* Barre divergente centrée sur 0, bornée à ±2 écarts-types */}
                   <div className="relative h-1.5 bg-raised rounded-sm">
