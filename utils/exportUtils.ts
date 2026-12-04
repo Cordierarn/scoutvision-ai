@@ -25,39 +25,47 @@ export function buildCsv(players: PlayerData[], headers: string[]): string {
   return csvRows.join('\n');
 }
 
+/** Résultat d'un export : fichier remis (nombre de lignes, nom), ou raison pour laquelle aucun fichier n'a été créé */
+export type CsvExportResult =
+  | { ok: true; rows: number; fileName: string }
+  | { ok: false; reason: 'locked' | 'empty' | 'failed'; message: string };
+
 /**
- * Export players data to CSV file
+ * Exporte des lignes joueur en CSV (BOM UTF-8, virgules, une ligne d'en-têtes) et renvoie ce qui s'est passé.
+ * `notify` reçoit le message quand aucun fichier n'est créé : boîte d'alerte par défaut ; une page qui affiche
+ * elle-même le résultat (zone d'état annoncée) passe sa propre fonction. Le contenu du fichier ne dépend pas de `notify`.
  */
 export function exportToCSV(
-  players: PlayerData[], 
+  players: PlayerData[],
   filename: string = 'players_export',
-  columns?: string[]
-): void {
+  columns?: string[],
+  notify: (message: string) => void = message => alert(message),
+): CsvExportResult {
+  const refuse = (reason: 'locked' | 'empty' | 'failed', message: string): CsvExportResult => { notify(message); return { ok: false, reason, message }; };
   // Export absent de l'offre du compte : aucun fichier n'est créé (les boutons ne sont pas proposés non plus)
-  if (!can('export.csv')) {
-    alert(lockedMessage('Export CSV'));
-    return;
-  }
-  if (players.length === 0) {
-    alert('Aucun joueur à exporter');
-    return;
-  }
+  if (!can('export.csv')) return refuse('locked', lockedMessage('Export CSV'));
+  if (players.length === 0) return refuse('empty', 'Aucun joueur à exporter');
 
   // Determine columns to export
   const headers = columns || Object.keys(players[0]);
-  
-  const csvContent = buildCsv(players, headers);
+  const fileName = `${filename}_${new Date().toISOString().split('T')[0]}.csv`;
+  try {
+    const csvContent = buildCsv(players, headers);
 
-  // Create and download file
-  const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${filename}_${new Date().toISOString().split('T')[0]}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+    // Create and download file
+    const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  } catch {
+    return refuse('failed', 'Le fichier CSV n\'a pas pu être créé. Réessayez.');
+  }
+  return { ok: true, rows: players.length, fileName };
 }
 
 /**
