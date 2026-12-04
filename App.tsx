@@ -181,6 +181,7 @@ const App: React.FC = () => {
           data={players}
           teamStats={teamStats}
           onSelectPlayer={handleSelectPlayer}
+          onNavigate={handleNavigate}
           selectedId={selectedPlayer ? getPlayerSeasonId(selectedPlayer) : undefined}
         />
       )}
@@ -215,6 +216,7 @@ const App: React.FC = () => {
         <PlayerComparison
           data={players}
           onSelectPlayer={handleSelectPlayer}
+          onNavigate={handleNavigate}
           selectedId={selectedPlayer ? getPlayerSeasonId(selectedPlayer) : undefined}
         />
       )}

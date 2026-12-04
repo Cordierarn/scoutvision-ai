@@ -7,11 +7,11 @@
  */
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, Search, X, Settings2, Users, Info, Trash2, Radar as RadarIcon, Scale, Table2, RotateCcw } from 'lucide-react';
+import { ArrowLeftRight, Search, X, Settings2, Users, Info, Trash2, Radar as RadarIcon, Scale, Table2, RotateCcw, Replace, ArrowLeft } from 'lucide-react';
 import { ResponsiveContainer, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Tooltip } from 'recharts';
 import { PlayerData, getPlayerSeasonId, getPlayerSeasonTag } from '../types';
 import { getMetricKeys } from '../utils/positionMetrics';
-import { metricLabel, positionLabel, positionName } from '../utils/labels';
+import { metricLabel, positionName } from '../utils/labels';
 import { groupMetrics, METRIC_CATEGORIES } from '../utils/metricCategories';
 import { rankPresets, ROLE_CORE_WEIGHT, MIDFIELD_PROFILE_BONUS } from '../utils/rolePresets';
 import { PIPELINE_PERCENTILE_HELP, roleIndexHelp } from '../utils/sampleContext';
@@ -20,11 +20,11 @@ import { formatMetricValue, isSeasonTotal, metricValue, percentileOf, radarAxisL
 import { LOWER_IS_BETTER, metricDirection } from '../utils/metricDirection';
 import {
   ComparisonEntry, MAX_COMPARED, MIN_RADAR_AXES, addEntry, bestValueIndices, comparisonEntry, defaultComparisonMetrics,
-  distinctNames, hasDetailedStats, mainDifferences, radarAxes, referenceGroups, resolveSelection,
+  distinctNames, hasDetailedStats, mainDifferences, radarAxes, referenceGroups, replaceEntry, resolveSelection,
 } from '../utils/comparison';
-import { PlayerAvatar, TeamLogo, CompetitionBadge } from './Media';
+import { Fact, PlayerIdentity, marketVisible } from './analysis/AnalysisParts';
 import { PlayerSearch } from './PlayerSearch';
-import { competitionName, isCup, minutesOf, seasonInProgress } from '../utils/playerContext';
+import { competitionName, minutesOf, seasonInProgress } from '../utils/playerContext';
 import { PageHeader, Panel, EmptyState, PercentileValue, PolarTick, LegendItem, IndexBar, InfoTip } from './ui';
 import { GroundedAiPanel } from './ai/GroundedAiPanel';
 import { aiCompare } from '../services/groundedAiService';
@@ -33,6 +33,7 @@ import { SERIES, polarGridProps } from '../theme/charts';
 interface PlayerComparisonProps {
   data: PlayerData[];
   onSelectPlayer?: (player: PlayerData) => void;
+  onNavigate?: (view: string) => void;      // retour à la page d'origine (Joueurs similaires, Chasseur de pépites)
   selectedId?: string;                     // dernière fiche consultée depuis la comparaison
 }
 
@@ -44,14 +45,24 @@ const memory = {
   customMetrics: null as string[] | null,   // null : métriques des postes sélectionnés
   viewMode: 'raw' as ViewMode,
   scrollTop: 0,
+  origin: null as ComparisonOrigin | null,  // page qui a préparé la sélection : lien de retour
 };
 
-/** Prépare la comparaison depuis une autre page (Joueurs similaires) : remplace la sélection, garde les métriques des postes */
-export function prepareComparison(players: PlayerData[]): void {
+export interface ComparisonOrigin { view: string; label: string }
+
+/**
+ * Prépare la comparaison depuis une autre page (Joueurs similaires, Chasseur de pépites) : remplace la sélection,
+ * garde les métriques des postes et retient la page d'origine pour le lien de retour (cette page garde sa mémoire).
+ */
+export function prepareComparison(players: PlayerData[], origin: ComparisonOrigin | null = null): void {
   memory.entries = players.slice(0, MAX_COMPARED).map(comparisonEntry);
   memory.customMetrics = null;
   memory.scrollTop = 0;
+  memory.origin = origin;
 }
+
+/** Lecture de la mémoire (tests) */
+export const comparisonMemory = (): Readonly<typeof memory> => memory;
 
 const GOALKEEPING = new Set(METRIC_CATEGORIES.find(c => c.id === 'goalkeeping')?.keys ?? []);
 const INTEGER = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
@@ -63,83 +74,82 @@ const INTEGER = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 });
 const PlayerSnapshot: React.FC<{
   player: PlayerData;
   color: string;
+  slot: number;
   viewed: boolean;
+  replacing: boolean;
+  selectedIds: Set<string>;
   onRemove: () => void;
   onOpen?: () => void;
+  onReplaceStart: () => void;
+  onReplaceCancel: () => void;
+  onReplace: (p: PlayerData) => void;
   removeRef: (el: HTMLButtonElement | null) => void;
   openRef: (el: HTMLButtonElement | null) => void;
-}> = ({ player: p, color, viewed, onRemove, onOpen, removeRef, openRef }) => {
+  replaceRef: (el: HTMLButtonElement | null) => void;
+  searchRef: React.RefObject<HTMLInputElement | null>;
+}> = ({ player: p, color, slot, viewed, replacing, selectedIds, onRemove, onOpen, onReplaceStart, onReplaceCancel, onReplace, removeRef, openRef, replaceRef, searchRef }) => {
   const roles = useMemo(() => rankPresets(p, undefined, 2), [p]);
   const minutes = minutesOf(p);
-  const matches = metricValue(p, 'Matches played');
   const market = metricValue(p, 'Market value');
-  const age = metricValue(p, 'Age');
-  const inProgress = seasonInProgress(p);
+  const showMarket = marketVisible();
   const detailed = hasDetailedStats(p);
+  // L'emplacement remplacé ne compte pas comme doublon : le reprendre ne change rien
+  const otherIds = useMemo(() => { const s = new Set(selectedIds); s.delete(getPlayerSeasonId(p)); return s; }, [selectedIds, p]);
   return (
-    <article className={`sv-panel relative pl-4 pr-2 py-2.5 flex flex-col ${viewed ? 'ring-1 ring-accent/40' : ''}`} aria-label={`${p.Player}, ${p.Team}, ${getPlayerSeasonTag(p)}`}>
+    <article className={`sv-panel relative pl-4 pr-3 py-3 flex flex-col ${viewed ? 'ring-1 ring-accent/40' : ''}`}
+      aria-label={`Joueur ${slot + 1} : ${p.Player}, ${p.Team}, ${getPlayerSeasonTag(p)}`} data-analysis="compared-player">
       <span className="absolute left-0 inset-y-0 w-[3px] rounded-l-lg" style={{ backgroundColor: color }} aria-hidden />
-      <div className="flex items-start gap-3">
-        <PlayerAvatar player={p} size="md" />
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[13px] font-medium text-ink leading-snug">{p.Player || 'Inconnu'}</h2>
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 mt-0.5 text-2xs text-ink-3">
-            <span className="inline-flex items-center gap-1 min-w-0"><TeamLogo src={p['Team logo'] as string | undefined} name={p.Team} size="xs" /><span>{p.Team}</span></span>
-            <span aria-hidden>·</span>
-            <CompetitionBadge competition={p.Competition} className="max-w-full" />
-          </div>
-          <div className="flex flex-wrap items-center gap-1 mt-1.5">
-            <span className="sv-tag" title={positionName(p.Position)}>{positionLabel(p.Position)}</span>
-            <span className="sv-tag !font-normal">{age !== null ? `${age} ans` : 'Âge inconnu'}</span>
-            <span className="sv-tag !font-normal" title="Saison">{getPlayerSeasonTag(p)}</span>
-            {isCup(p) && <span className="sv-tag !font-normal">Coupe</span>}
-            {inProgress && (
-              <span className="sv-tag !font-normal text-ink-2" title="Échantillon limité : la saison n'est pas terminée. Ce n'est pas une performance inférieure.">
-                <span className="w-1.5 h-1.5 rounded-full bg-ink-3" aria-hidden />
-                Saison en cours{matches !== null ? ` · ${matches} match${matches > 1 ? 's' : ''}` : ''}
-              </span>
-            )}
-          </div>
-        </div>
+      <div className="flex items-start gap-2">
+        <PlayerIdentity player={p} as="h2" className="flex-1" />
         <button ref={removeRef} onClick={onRemove} className="sv-icon-btn hover:!text-neg -mt-0.5 shrink-0" aria-label={`Retirer ${p.Player} de la comparaison`}>
-          <X className="w-3.5 h-3.5" />
+          <X className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="mt-2.5 pt-2 border-t border-line grid grid-cols-[1fr_1fr_auto] items-end gap-x-3 gap-y-2 text-2xs">
-        <div>
-          <div className="sv-label">Minutes</div>
-          <div className="text-sm font-semibold text-ink num">{minutes !== null ? INTEGER.format(minutes) : '–'}</div>
-        </div>
-        <div>
-          <div className="sv-label">Valeur</div>
-          <div className="text-sm font-semibold text-ink num">{market !== null ? formatEuro(market) : 'N/D'}</div>
-        </div>
-        {onOpen ? (
-          <button ref={openRef} onClick={onOpen} className="sv-btn sv-btn-secondary sv-btn-sm" aria-label={`Voir la fiche de ${p.Player}`}>
-            Voir la fiche
-          </button>
-        ) : <span />}
-        <div className="col-span-3">
-          <div className="sv-label">Rôle principal</div>
-          {roles[0] ? (
-            <>
-              <div className="flex items-center justify-between gap-2 mt-0.5 text-xs">
-                <span className="text-ink">{roles[0].name}</span>
-                <span className="num font-semibold text-ink">{roles[0].index}</span>
-              </div>
-              <IndexBar value={roles[0].index} className="mt-1" />
-              {roles[1] && (
-                <div className="hidden sm:flex items-center justify-between gap-2 mt-1 text-2xs text-ink-3">
-                  <span>Puis {roles[1].name}</span><span className="num">{roles[1].index}</span>
-                </div>
-              )}
-            </>
-          ) : <div className="text-xs text-ink-3 mt-0.5">{p.Position ? 'Aucun rôle évaluable' : 'Poste inconnu'}</div>}
-        </div>
+      <div className={`mt-3 grid ${showMarket ? 'grid-cols-2' : 'grid-cols-1'} gap-px bg-line rounded-md overflow-hidden border border-line`}>
+        <Fact label="Minutes" value={minutes !== null ? INTEGER.format(minutes) : '–'} />
+        {showMarket && <Fact label="Valeur" value={market !== null ? formatEuro(market) : 'N/D'} />}
       </div>
 
-      {!detailed && <p className="text-2xs text-ink-2 mt-2 leading-snug">Aucune statistique détaillée sur cette ligne : les métriques s'affichent « – ».</p>}
+      <div className="mt-3">
+        <div className="sv-label">Rôle principal</div>
+        {roles[0] ? (
+          <>
+            <div className="flex items-baseline justify-between gap-2 mt-1 text-xs">
+              <span className="text-ink break-words">{roles[0].name}</span>
+              <span className="num font-semibold text-ink text-sm">{roles[0].index}</span>
+            </div>
+            <IndexBar value={roles[0].index} className="mt-1" />
+            {roles[1] && (
+              <div className="flex items-baseline justify-between gap-2 mt-1.5 text-xs text-ink-3">
+                <span className="break-words">Puis {roles[1].name}</span><span className="num">{roles[1].index}</span>
+              </div>
+            )}
+          </>
+        ) : <div className="text-xs text-ink-3 mt-1">{p.Position ? 'Aucun rôle évaluable' : 'Poste inconnu'}</div>}
+      </div>
+
+      {!detailed && <p className="text-xs text-ink-2 mt-2 leading-snug">Aucune statistique détaillée sur cette ligne : les métriques s'affichent « – ».</p>}
+
+      {replacing ? (
+        <div className="mt-3 pt-3 border-t border-line" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onReplaceCancel(); } }}>
+          <PlayerSearch inputRef={searchRef} selectedIds={otherIds} onPick={onReplace}
+            label={`Remplacer ${p.Player}`}
+            labelRight={<button type="button" onClick={onReplaceCancel} className="sv-btn sv-btn-ghost sv-btn-sm normal-case tracking-normal">Annuler</button>}
+            duplicateMessage={q => `${q.Player} (${q.Team}, ${getPlayerSeasonTag(q)}) est déjà dans la comparaison.`} />
+        </div>
+      ) : (
+        <div className="mt-auto pt-3 flex flex-wrap gap-2">
+          {onOpen && (
+            <button ref={openRef} onClick={onOpen} className="sv-btn sv-btn-secondary sv-btn-sm" aria-label={`Voir la fiche de ${p.Player}`}>
+              Voir la fiche
+            </button>
+          )}
+          <button ref={replaceRef} onClick={onReplaceStart} className="sv-btn sv-btn-ghost sv-btn-sm" aria-label={`Remplacer ${p.Player} par un autre joueur`}>
+            <Replace className="w-3.5 h-3.5" aria-hidden /> Remplacer
+          </button>
+        </div>
+      )}
       {viewed && <span className="sr-only">Dernière fiche consultée</span>}
     </article>
   );
@@ -258,7 +268,8 @@ const ComparisonRadar: React.FC<{ players: PlayerData[]; names: string[]; metric
         </EmptyState>
       ) : (
         <>
-          <div className="h-[340px] -mx-4 sm:-mx-2">
+          <div className="h-[340px] -mx-4 sm:-mx-2" role="img"
+            aria-label={`Radar des percentiles du pipeline de ${names.join(', ')} sur ${keys.length} axes : ${keys.map(k => metricLabel(k)).join(', ')}. Valeurs exactes dans « Détail des métriques ».`}>
             <ResponsiveContainer width="100%" height="100%" onResize={w => setWidth(Math.round(w))}>
               <RadarChart cx="50%" cy="50%" outerRadius={compact ? '48%' : narrow ? '52%' : '66%'} data={data} margin={{ top: 18, right: 30, bottom: 18, left: 30 }}>
                 <PolarGrid {...polarGridProps} />
@@ -348,23 +359,104 @@ const Differences: React.FC<{ players: PlayerData[]; names: string[]; metrics: s
 };
 
 // ============================================
+// DÉTAIL MOBILE : une métrique après l'autre (sous 768 px, à la place du tableau)
+// ============================================
+
+/** Mêmes valeurs que le tableau (metricValue, percentileOf, bestValueIndices), disposées en liste sans défilement horizontal */
+export const MetricList: React.FC<{
+  players: PlayerData[];
+  names: string[];
+  metrics: string[];
+  viewMode: ViewMode;
+  onRemoveMetric: (key: string) => void;
+}> = ({ players, names, metrics, viewMode, onRemoveMetric }) => (
+  <div data-analysis="metric-list" aria-label={`Détail métrique par métrique (${viewMode === 'raw' ? 'valeurs' : 'percentiles du pipeline'})`} role="region">
+    <dl className="px-3 py-2 border-b border-line">
+      <dt className="text-xs text-ink-2">Minutes jouées</dt>
+      <dd className="mt-1 grid gap-1">
+        {players.map((p, i) => { const m = minutesOf(p); return (
+          <div key={getPlayerSeasonId(p)} className="flex items-center gap-2 text-xs">
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: SERIES[i] }} aria-hidden />
+            <span className="flex-1 min-w-0 text-ink-2 break-words">{names[i]}</span>
+            <span className="num text-ink-2">{m !== null ? INTEGER.format(m) : '–'}</span>
+          </div>
+        ); })}
+      </dd>
+    </dl>
+    {groupMetrics(metrics).map(group => (
+      <section key={group.category.id} aria-label={group.category.label}>
+        <h3 className="sv-label px-3 pt-3 pb-1">{group.category.label}</h3>
+        <ul className="divide-y divide-line/70">
+          {group.keys.map(key => {
+            const values = players.map(p => metricValue(p, key));
+            const best = viewMode === 'raw' ? bestValueIndices(values, metricDirection(key)) : [];
+            const total = isSeasonTotal(key);
+            return (
+              <li key={key} className="px-3 py-2">
+                <div className="flex items-start gap-2">
+                  <span className="flex-1 min-w-0 text-xs text-ink leading-snug">
+                    {metricLabel(key)}
+                    {total && <span className="text-ink-3"> · total saison</span>}
+                    {LOWER_IS_BETTER.has(key) && <span className="text-ink-3"> · moins = mieux</span>}
+                  </span>
+                  <button data-metric={key} onClick={() => onRemoveMetric(key)} aria-label={`Retirer la métrique ${metricLabel(key)}`}
+                    className="sv-icon-btn !w-7 !h-7 -mt-1 -mr-1 shrink-0 hover:!text-neg">
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="mt-1 grid gap-1">
+                  {players.map((p, i) => {
+                    const value = values[i];
+                    const pct = percentileOf(p, key);
+                    return (
+                      <div key={getPlayerSeasonId(p)} className="flex items-center gap-2 text-xs">
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: SERIES[i] }} aria-hidden />
+                        <span className="flex-1 min-w-0 text-ink-2 break-words">{names[i]}</span>
+                        <span className="num whitespace-nowrap">
+                          {viewMode === 'raw' ? (
+                            value === null ? <span className="text-ink-4" title="Donnée absente">–<span className="sr-only"> donnée absente</span></span>
+                              : best.includes(i)
+                                ? <span className="font-semibold text-ink">{formatMetricValue(key, value)}<span className="sr-only"> (meilleure valeur)</span></span>
+                                : <span className="text-ink-2">{formatMetricValue(key, value)}</span>
+                          ) : pct === null
+                            ? <span className="text-ink-4" title={total ? 'Total de saison : pas de percentile dans le pipeline' : 'Pas de percentile pour ce joueur'}>–<span className="sr-only"> pas de percentile</span></span>
+                            : <PercentileValue value={pct} />}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    ))}
+  </div>
+);
+
+// ============================================
 // PAGE
 // ============================================
 
-const PlayerComparison: React.FC<PlayerComparisonProps> = ({ data, onSelectPlayer, selectedId }) => {
+const PlayerComparison: React.FC<PlayerComparisonProps> = ({ data, onSelectPlayer, onNavigate, selectedId }) => {
+  const origin = onNavigate ? memory.origin : null;
   const [entries, setEntries] = useState<ComparisonEntry[]>(memory.entries);
   const [customMetrics, setCustomMetrics] = useState<string[] | null>(memory.customMetrics);
   const [viewMode, setViewMode] = useState<ViewMode>(memory.viewMode);
   const [showMetricConfig, setShowMetricConfig] = useState(false);
   const [metricSearch, setMetricSearch] = useState('');
   const [notice, setNotice] = useState('');
+  const [replacingId, setReplacingId] = useState<string | null>(null);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const metricsButtonRef = useRef<HTMLButtonElement>(null);
   const removeRefs = useRef(new Map<string, HTMLButtonElement>());
   const openRefs = useRef(new Map<string, HTMLButtonElement>());
-  const tableRef = useRef<HTMLTableElement>(null);
+  const replaceRefs = useRef(new Map<string, HTMLButtonElement>());
+  const replaceInputRef = useRef<HTMLInputElement>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<(() => void) | null>(null);
 
   // Lignes retrouvées dans la saison chargée ; une entrée absente est retirée et signalée
@@ -375,7 +467,7 @@ const PlayerComparison: React.FC<PlayerComparisonProps> = ({ data, onSelectPlaye
     setNotice(`${missing.length} joueur${missing.length > 1 ? 's retirés' : ' retiré'} : absent${missing.length > 1 ? 's' : ''} des données de la saison chargée.`);
   }, [missing]);
 
-  useEffect(() => { Object.assign(memory, { entries, customMetrics, viewMode }); }, [entries, customMetrics, viewMode]);
+  useEffect(() => { Object.assign(memory, { entries, customMetrics, viewMode }); if (entries.length === 0) memory.origin = null; }, [entries, customMetrics, viewMode]);
 
   // Défilement retrouvé au retour (conteneur défilant de la mise en page)
   useLayoutEffect(() => {
@@ -408,9 +500,29 @@ const PlayerComparison: React.FC<PlayerComparisonProps> = ({ data, onSelectPlaye
   const removePlayer = (index: number) => {
     const next = entries.filter((_, i) => i !== index);
     setEntries(next);
+    setReplacingId(null);
     // Focus : carte suivante, sinon précédente, sinon recherche
     const target = next[index] ?? next[index - 1];
     pendingFocus.current = () => (target ? removeRefs.current.get(target.id)?.focus() : inputRef.current?.focus());
+  };
+
+  // Remplacement sur place : l'emplacement, sa couleur et l'ordre des autres joueurs ne bougent pas
+  const startReplace = (id: string) => {
+    setReplacingId(id);
+    pendingFocus.current = () => replaceInputRef.current?.focus();
+  };
+  const cancelReplace = (id: string) => {
+    setReplacingId(null);
+    pendingFocus.current = () => replaceRefs.current.get(id)?.focus();
+  };
+  const replacePlayer = (index: number, p: PlayerData) => {
+    const { entries: next, status } = replaceEntry(entries, index, comparisonEntry(p));
+    if (status !== 'replaced') return;
+    setEntries(next);
+    setReplacingId(null);
+    setNotice(`${p.Player} remplace le joueur ${index + 1}.`);
+    const id = getPlayerSeasonId(p);
+    pendingFocus.current = () => (replaceRefs.current.get(id) ?? removeRefs.current.get(id))?.focus();
   };
 
   const toggleMetric = (key: string) => {
@@ -423,7 +535,8 @@ const PlayerComparison: React.FC<PlayerComparisonProps> = ({ data, onSelectPlaye
     const nextKey = remaining[pos] ?? remaining[pos - 1];
     setCustomMetrics(remaining);
     pendingFocus.current = () => {
-      const btn = nextKey ? tableRef.current?.querySelector<HTMLButtonElement>(`button[data-metric="${CSS.escape(nextKey)}"]`) : null;
+      // Bouton de la vue affichée (tableau ou liste mobile) : celui de l'autre vue est masqué
+      const btn = nextKey ? [...(detailRef.current?.querySelectorAll<HTMLButtonElement>(`button[data-metric="${CSS.escape(nextKey)}"]`) ?? [])].find(b => b.offsetParent !== null) : null;
       (btn ?? metricsButtonRef.current)?.focus();
     };
   };
@@ -449,17 +562,22 @@ const PlayerComparison: React.FC<PlayerComparisonProps> = ({ data, onSelectPlaye
   const visibleCandidates = candidateMetrics.filter(k => !search || k.toLowerCase().includes(search) || metricLabel(k).toLowerCase().includes(search));
 
   return (
-    <div ref={rootRef} className="p-5 space-y-4 animate-fade-in">
+    <div ref={rootRef} className="sv-analysis p-4 sm:p-5 space-y-4 animate-fade-in">
       <PageHeader
         title="Comparaison de joueurs"
         icon={ArrowLeftRight}
         description="Jusqu'à 4 joueurs de la saison chargée, sur les percentiles du pipeline : profil, principales différences et détail par métrique."
-        actions={players.length > 0 && (
-          <button ref={metricsButtonRef} onClick={() => setShowMetricConfig(v => !v)} aria-expanded={showMetricConfig} aria-controls="comparison-metrics"
+        actions={(origin || players.length > 0) && (<>
+          {origin && (
+            <button onClick={() => onNavigate?.(origin.view)} className="sv-btn sv-btn-ghost">
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden /> Retour à {origin.label}
+            </button>
+          )}
+          {players.length > 0 && <button ref={metricsButtonRef} onClick={() => setShowMetricConfig(v => !v)} aria-expanded={showMetricConfig} aria-controls="comparison-metrics"
             className={`sv-btn sv-btn-secondary ${showMetricConfig ? '!border-accent/60 !text-accent-strong' : ''}`}>
             <Settings2 className="w-3.5 h-3.5" /> Métriques ({metrics.length})
-          </button>
-        )}
+          </button>}
+        </>)}
       />
 
       {/* Joueurs comparés : couleur fixe par emplacement */}
@@ -467,10 +585,13 @@ const PlayerComparison: React.FC<PlayerComparisonProps> = ({ data, onSelectPlaye
         {players.map((p, idx) => {
           const id = getPlayerSeasonId(p);
           return (
-            <PlayerSnapshot key={id} player={p} color={SERIES[idx]} viewed={id === selectedId}
+            <PlayerSnapshot key={id} player={p} color={SERIES[idx]} slot={idx} viewed={id === selectedId}
+              replacing={replacingId === id} selectedIds={selectedIds} searchRef={replaceInputRef}
               onRemove={() => removePlayer(idx)} onOpen={onSelectPlayer ? () => onSelectPlayer(p) : undefined}
+              onReplaceStart={() => startReplace(id)} onReplaceCancel={() => cancelReplace(id)} onReplace={q => replacePlayer(idx, q)}
               removeRef={el => { if (el) removeRefs.current.set(id, el); else removeRefs.current.delete(id); }}
-              openRef={el => { if (el) openRefs.current.set(id, el); else openRefs.current.delete(id); }} />
+              openRef={el => { if (el) openRefs.current.set(id, el); else openRefs.current.delete(id); }}
+              replaceRef={el => { if (el) replaceRefs.current.set(id, el); else replaceRefs.current.delete(id); }} />
           );
         })}
         {players.length < MAX_COMPARED && (
@@ -526,8 +647,9 @@ const PlayerComparison: React.FC<PlayerComparisonProps> = ({ data, onSelectPlaye
       {players.length === 0 ? (
         <div className="sv-panel">
           <EmptyState icon={Users} title="Choisissez 2 à 4 joueurs à comparer">
-            Recherchez un joueur par son nom ou son club dans « Ajouter un joueur ». Vous obtiendrez son profil sur les métriques du poste,
-            les principales différences de percentile et le détail métrique par métrique. Le même joueur peut figurer deux fois (autre club, compétition ou saison).
+            Recherchez un joueur par son nom ou son club dans « Ajouter un joueur » (flèches pour parcourir, Entrée pour choisir, Échap pour effacer).
+            Vous obtiendrez son profil sur les métriques du poste, les principales différences de percentile et le détail métrique par métrique.
+            Le même joueur peut figurer deux fois (autre club, compétition ou saison). Depuis Joueurs similaires ou le Chasseur de pépites, « Comparer » prépare la sélection.
           </EmptyState>
         </div>
       ) : (
@@ -550,9 +672,15 @@ const PlayerComparison: React.FC<PlayerComparisonProps> = ({ data, onSelectPlaye
               ? 'Valeurs de la saison. Meilleure valeur en gras quand le sens de la métrique est connu ; « – » : donnée absente.'
               : 'Percentiles du pipeline, relatifs au groupe de chaque joueur (poste × niveau × saison) ; « – » : pas de percentile.'}
             right={<div className="hidden sm:block">{modeSwitch}</div>}>
+            <div ref={detailRef}>
             <div className="sm:hidden px-3 pt-3">{modeSwitch}</div>
-            <div className="overflow-x-auto">
-              <table ref={tableRef} className="sv-table">
+            {metrics.length > 0 && (
+              <div className="md:hidden">
+                <MetricList players={players} names={names} metrics={metrics} viewMode={viewMode} onRemoveMetric={removeMetric} />
+              </div>
+            )}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="sv-table">
                 <caption className="sr-only">
                   Comparaison métrique par métrique ({viewMode === 'raw' ? 'valeurs' : 'percentiles du pipeline'}) de {players.map(p => p.Player).join(', ')}
                 </caption>
@@ -617,7 +745,7 @@ const PlayerComparison: React.FC<PlayerComparisonProps> = ({ data, onSelectPlaye
                           })}
                           <td className="!pr-3">
                             <button data-metric={key} onClick={() => removeMetric(key)} aria-label={`Retirer la métrique ${metricLabel(key)}`}
-                              className="sv-icon-btn !w-6 !h-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:!text-neg">
+                              className="sv-icon-btn !w-7 !h-7 hover:!text-neg">
                               <Trash2 className="w-3 h-3" />
                             </button>
                           </td>
@@ -627,11 +755,12 @@ const PlayerComparison: React.FC<PlayerComparisonProps> = ({ data, onSelectPlaye
                   </tbody>
                 ))}
               </table>
-              {metrics.length === 0 && (
-                <EmptyState title="Aucune métrique choisie">
-                  {players.some(p => p.Position) ? 'Utilisez « Métriques » pour en ajouter.' : 'Poste inconnu : choisissez les métriques avec « Métriques ».'}
-                </EmptyState>
-              )}
+            </div>
+            {metrics.length === 0 && (
+              <EmptyState title="Aucune métrique choisie">
+                {players.some(p => p.Position) ? 'Utilisez « Métriques » pour en ajouter.' : 'Poste inconnu : choisissez les métriques avec « Métriques ».'}
+              </EmptyState>
+            )}
             </div>
           </Panel>
         </>

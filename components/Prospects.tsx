@@ -21,7 +21,7 @@ import {
 } from '../utils/customPresets';
 import { isSeasonInProgress, roleIndexHelp, PIPELINE_PERCENTILE_HELP } from '../utils/sampleContext';
 import {
-  Gem, Plus, Minus, RotateCcw, Save, Trash2, X, Download, Star, Eye, ListTree, SlidersHorizontal, ChevronDown, Search, ArrowRight,
+  Gem, Plus, Minus, RotateCcw, Save, Trash2, X, Download, Star, Eye, ListTree, SlidersHorizontal, ChevronDown, Search, ArrowRight, ArrowLeftRight, Info,
 } from 'lucide-react';
 import { exportProspects } from '../utils/exportUtils';
 import { can } from '../services/entitlements';
@@ -38,11 +38,15 @@ import { FilterData, HunterFilters, consumeSharedFilters } from '../utils/savedF
 import { SavedFiltersMenu } from './filters/SavedFiltersMenu';
 import { HunterAssistant } from './ai/HunterAssistant';
 import { HunterCatalogue, HunterConfig } from '../services/groundedAiService';
+import { MarketLockNote, marketVisible } from './analysis/AnalysisParts';
+import { prepareComparison } from './PlayerComparison';
+import { MAX_COMPARED } from '../utils/comparison';
 
 interface ProspectsProps {
   data: PlayerData[];
   teamStats?: TeamStats[];           // équipes de la saison chargée : avancée de la saison (seuil de minutes)
   onSelectPlayer: (player: PlayerData) => void;
+  onNavigate?: (view: string) => void;  // « Comparer » : ouvre la Comparaison avec la sélection
   selectedId?: string;               // dernier joueur consulté, mis en évidence au retour
 }
 
@@ -56,7 +60,11 @@ const memory = {
   scrollTop: 0,
   pageScrollTop: 0,
   signature: '',
+  compare: [] as string[],           // joueurs cochés pour la Comparaison (ordre du clic)
 };
+
+/** Mémoire de la page (tests) : le rôle se choisit normalement dans « Profil recherché » */
+export const hunterMemory = (): typeof memory => memory;
 
 const VALUE_OPTIONS = [1, 2, 5, 10, 15, 20, 30, 50, 75, 100].map(m => m * 1_000_000);
 const CONTRACT_OPTIONS = [0, 6, 12, 18, 24];
@@ -80,11 +88,98 @@ const contractLabel = (c?: string) => (c ? c.slice(0, 7).split('-').reverse().jo
 // Postes d'un rôle : « DM, CM »
 const positionsText = (preset: RolePreset) => preset.positions.map(positionLabel).join(', ');
 
+type Breakdown = ReturnType<typeof roleIndexBreakdown>;
+
+/**
+ * Décomposition de l'indice du rôle (roleIndexBreakdown, même calcul que la fiche) : tableau sur grand écran,
+ * liste sur téléphone. Présentation seulement : chaque nombre vient de la décomposition.
+ */
+export const IndexBreakdown: React.FC<{ player: PlayerData; breakdown: Breakdown; compact?: boolean }> = ({ player, breakdown, compact = false }) => {
+  const terms = [...breakdown.terms].sort((a, b) => b.contribution - a.contribution);
+  const kind = (t: Breakdown['terms'][number]) => (t.eliminatory ? (t.ranking ? 'éliminatoire · classement' : 'éliminatoire') : 'classement');
+  const footer = (
+    <>
+      Moyenne pondérée {breakdown.weightedScore !== undefined ? fr(breakdown.weightedScore, 1) : '–'}
+      {breakdown.bonus > 0 && <> + bonus profil de milieu {breakdown.bonus}</>}
+      {breakdown.weightedScore !== undefined && breakdown.weightedScore + breakdown.bonus > 100 && ' (plafonné à 100)'}, arrondi
+    </>
+  );
+  const title = (
+    <div className="sv-label mb-1.5 flex items-center gap-1">Pourquoi {player.Player} ? Décomposition de l'indice du rôle
+      <InfoTip text={roleIndexHelp(ROLE_CORE_WEIGHT, MIDFIELD_PROFILE_BONUS)} />
+    </div>
+  );
+  if (compact) return (
+    <div data-analysis="breakdown">
+      {title}
+      <ul className="divide-y divide-line/60 text-xs">
+        {terms.map(t => (
+          <li key={t.metric} className="py-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-ink-2 min-w-0 break-words">{metricLabel(t.metric)}</span>
+              <span className="num font-medium text-ink shrink-0">{fr(t.contribution, 1)}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-ink-3 num mt-0.5">
+              <span>{kind(t)}</span>
+              <span className="inline-flex items-center gap-1">{t.percentile === undefined ? 'absent' : <PercentileValue value={t.percentile} className="text-xs" />}</span>
+              <span>×{fr(Math.abs(t.weight), 1)}{t.inverted && ' inversé'}</span>
+              <span>part {fr(t.share * 100, 0)} %</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="flex items-baseline justify-between gap-2 border-t border-line-strong pt-1.5 text-xs">
+        <span className="text-ink-3">{footer}</span><span className="text-ink font-semibold num">{breakdown.total}</span>
+      </div>
+    </div>
+  );
+  return (
+    <div data-analysis="breakdown">
+      {title}
+      <table className="w-full text-xs">
+        <thead>
+          <tr className="text-2xs text-ink-3 text-left [&>th]:whitespace-nowrap">
+            <th className="font-normal py-1">Métrique</th>
+            <th className="font-normal py-1 text-right">Percentile</th>
+            <th className="font-normal py-1 text-right">Poids</th>
+            <th className="font-normal py-1 text-right">Compté</th>
+            <th className="font-normal py-1 text-right">Part</th>
+            <th className="font-normal py-1 text-right">Contribution</th>
+          </tr>
+        </thead>
+        <tbody>
+          {terms.map(t => (
+            <tr key={t.metric} className="border-t border-line/60 h-6">
+              <td className="text-ink-2 pr-2">
+                <span>{metricLabel(t.metric)}</span>
+                <span className="text-ink-3 text-2xs ml-1.5">{kind(t)}</span>
+              </td>
+              <td className="text-right whitespace-nowrap pl-3">{t.percentile === undefined ? <span className="text-ink-3">absent</span> : <PercentileValue value={t.percentile} className="text-xs justify-end" />}</td>
+              <td className="text-right whitespace-nowrap pl-3 text-ink-3 num">×{fr(Math.abs(t.weight), 1)}{t.inverted && <span> inversé</span>}</td>
+              <td className="text-right whitespace-nowrap pl-3 text-ink-3 num">{t.scored === undefined ? '–' : t.inverted ? `100 − ${t.percentile} = ${t.scored}` : t.scored}</td>
+              <td className="text-right whitespace-nowrap pl-3 text-ink-3 num">{fr(t.share * 100, 0)} %</td>
+              <td className="text-right whitespace-nowrap pl-3 text-ink font-medium num">{fr(t.contribution, 1)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="border-t border-line-strong h-7">
+            <td colSpan={5} className="text-ink-3">{footer}</td>
+            <td className="text-right text-ink font-semibold num">{breakdown.total}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+};
+
 // Vue retenue au retour sur la page : joueurs de la base ou petits temps de jeu
 let lastHunterView: 'base' | 'small' = 'base';
 
-const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPlayer, selectedId }) => {
+const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPlayer, onNavigate, selectedId }) => {
   const uid = useId();
+  // Valeur, contrat et estimation (Transfermarkt) : affichés et filtrables seulement avec le droit market.values
+  const showMarket = marketVisible();
   const [view, setViewState] = useState<'base' | 'small'>(lastHunterView);
   const setView = (v: 'base' | 'small') => { lastHunterView = v; setViewState(v); };
   // Réglages reçus par un lien de partage : appliqués une fois, avant la mémoire de la page
@@ -97,7 +192,8 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
   const preset: RolePreset | undefined = roleName ? presets[roleName] : undefined;
 
   // ---------- Contraintes ----------
-  const caps = useMemo(() => seasonCapabilities(data), [data]);
+  // Sans le droit, aucune contrainte de marché ne s'applique, même si une ligne portait encore ces champs (le serveur les retire déjà)
+  const caps = useMemo(() => (showMarket ? seasonCapabilities(data) : { marketValue: false, contract: false, estimate: false }), [data, showMarket]);
   const competitions = useMemo(() => {
     const keys = Array.from(new Set(data.map(p => p.Competition).filter((c): c is string => typeof c === 'string' && c !== '')));
     return keys
@@ -183,6 +279,29 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
 
   // ---------- Décomposition de l'indice (une ligne ouverte à la fois) ----------
   const [expanded, setExpanded] = useState<string | null>(null);
+
+  // ---------- Sélection pour la Comparaison (au plus MAX_COMPARED joueurs des résultats affichés) ----------
+  const [compareIds, setCompareIds] = useState<string[]>(memory.compare);
+  const rowIds = useMemo(() => new Set(rows.map(r => r.id)), [rows]);
+  const compareSelection = compareIds.filter(id => rowIds.has(id));
+  useEffect(() => { memory.compare = compareIds; }, [compareIds]);
+  const toggleCompare = (id: string) => setCompareIds(prev => (prev.includes(id)
+    ? prev.filter(x => x !== id)
+    : prev.filter(x => rowIds.has(x)).length >= MAX_COMPARED ? prev : [...prev.filter(x => rowIds.has(x)), id]));
+  const compareFull = compareSelection.length >= MAX_COMPARED;
+  const openComparison = () => {
+    if (!onNavigate || compareSelection.length === 0) return;
+    const byId = new Map(rows.map(r => [r.id, r.player]));
+    prepareComparison(compareSelection.map(id => byId.get(id)!).filter(Boolean), { view: 'PROSPECTS', label: 'Chasseur de pépites' });
+    onNavigate('COMPARISON');
+  };
+  const compareBox = (id: string, name: string) => onNavigate && (
+    <input type="checkbox" className="w-4 h-4 shrink-0 cursor-pointer disabled:cursor-not-allowed" checked={compareSelection.includes(id)}
+      disabled={!compareSelection.includes(id) && compareFull}
+      onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} onChange={() => toggleCompare(id)}
+      aria-label={`Sélectionner ${name} pour la comparaison`}
+      title={!compareSelection.includes(id) && compareFull ? `Au plus ${MAX_COMPARED} joueurs` : 'Sélectionner pour la comparaison'} />
+  );
 
   // ---------- Défilement : conservé au retour d'une fiche, remis à zéro si la recherche change ----------
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -509,7 +628,7 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
           <button type="button" className="sv-btn sv-btn-ghost sv-btn-sm !h-6 !px-1.5" onClick={e => { setConstraint('minutesMin', suggestedMinutes); (e.currentTarget.parentElement?.querySelector('input') as HTMLInputElement | null)?.focus(); }}>Ajuster à la saison ({suggestedMinutes} min)</button>
         )}
       </label>
-      <label className="flex flex-col gap-1">
+      {showMarket && <label className="flex flex-col gap-1">
         <span className="sv-label flex items-center gap-1">Valeur max {marketHelp
           ? <InfoTip text={marketHelp} />
           : <InfoTip text="Valeur Transfermarkt actuelle. Avec une limite, un joueur sans valeur connue est exclu (et compté à part) ; « Sans limite » le garde." />}</span>
@@ -518,14 +637,14 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
           <option value="">Sans limite</option>
           {VALUE_OPTIONS.map(v => <option key={v} value={v}>≤ {formatEuro(v)}</option>)}
         </select>
-      </label>
-      <label className="flex flex-col gap-1">
+      </label>}
+      {showMarket && <label className="flex flex-col gap-1">
         <span className="sv-label flex items-center gap-1">Contrat {!caps.contract && <InfoTip text={marketHelp ?? 'Indisponible pour cette saison.'} />}</span>
         <select className="sv-select sv-select-sm" disabled={!caps.contract} value={constraints.contractMonths}
           onChange={e => setConstraint('contractMonths', Number(e.target.value))} aria-label="Fin de contrat">
           {CONTRACT_OPTIONS.map(m => <option key={m} value={m}>{m === 0 ? 'Indifférent' : `Fin sous ${m} mois`}</option>)}
         </select>
-      </label>
+      </label>}
       <div className="flex flex-col gap-1 min-w-0">
         <span className="sv-label" id={`${uid}-profile-label`}>Profil</span>
         <button ref={profileBtnRef} type="button" onClick={() => setProfileOpen(o => !o)} aria-expanded={profileOpen} aria-controls={`${uid}-profile`}
@@ -535,18 +654,19 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
           <ChevronDown className={`w-3.5 h-3.5 transition-transform ${profileOpen ? 'rotate-180' : ''}`} aria-hidden />
         </button>
       </div>
-      <label className={`flex items-center gap-2 h-7 text-xs ${caps.estimate ? 'text-ink-2 cursor-pointer' : 'text-ink-4'}`}>
+      {showMarket && <label className={`flex items-center gap-2 h-7 text-xs ${caps.estimate ? 'text-ink-2 cursor-pointer' : 'text-ink-3'}`}>
         <input type="checkbox" disabled={!caps.estimate} checked={caps.estimate && constraints.estimateAboveMarket}
           onChange={e => setConstraint('estimateAboveMarket', e.target.checked)} />
         Estimation ≥ {fr(ESTIMATE_RATIO_MIN * 100, 0)} % du marché
         <InfoTip text={caps.estimate
           ? 'Estimation statistique du pipeline (régression ridge hors échantillon) au moins égale à 1,5 fois la valeur Transfermarkt. Une piste à examiner, pas un verdict sur le prix.'
           : marketHelp ?? 'Indisponible pour cette saison.'} />
-      </label>
+      </label>}
       <SavedFiltersMenu current={currentFilters} onApply={d => applySavedFilters(d as HunterFilters)} size="sm" />
-      <button onClick={resetConstraints} className="sv-btn sv-btn-ghost sv-btn-sm" data-tip={`U23, ≤ €30M, ≥ ${inProgress ? suggestedMinutes : DEFAULT_CONSTRAINTS.minutesMin} min`}>
+      <button onClick={resetConstraints} className="sv-btn sv-btn-ghost sv-btn-sm" data-tip={showMarket ? `U23, ≤ €30M, ≥ ${inProgress ? suggestedMinutes : DEFAULT_CONSTRAINTS.minutesMin} min` : `U23, ≥ ${inProgress ? suggestedMinutes : DEFAULT_CONSTRAINTS.minutesMin} min`}>
         <RotateCcw className="w-3 h-3" /> Réinitialiser
       </button>
+      {!showMarket && <MarketLockNote className="basis-full" />}
     </div>
   );
   // Filtres qualitatifs : panneau partagé avec la Base joueurs (compteurs « sans donnée » parmi les joueurs des postes du rôle retenus par les autres contraintes)
@@ -591,20 +711,85 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
   );
 
   // ---------- Rendu : résultats ----------
-  const colCount = 9 + thresholdKeys.length;
+  const colCount = (showMarket ? 9 : 7) + thresholdKeys.length;
   const results = !preset ? (
     <EmptyState icon={Gem} title="Choisissez un profil recherché" className="h-full">
-      Le rôle fixe les postes et les seuils de percentile ; les contraintes ciblent l'âge, le temps de jeu, la valeur et la compétition.
+      Le rôle fixe les postes et les seuils de percentile ; les contraintes ciblent l'âge, le temps de jeu{showMarket ? ', la valeur' : ''} et la compétition.
     </EmptyState>
   ) : rows.length === 0 ? (
     <EmptyState icon={SlidersHorizontal} title="Aucun joueur ne répond aux critères" className="h-full">
       {f && f.constraints === 0
-        ? `Les contraintes excluent les ${f.position.toLocaleString('fr-FR')} joueurs compatibles avec le poste : élargissez l'âge, les minutes ou la valeur.`
+        ? `Les contraintes excluent les ${f.position.toLocaleString('fr-FR')} joueurs compatibles avec le poste : élargissez l'âge, les minutes${showMarket ? ' ou la valeur' : ''}.`
         : f && f.profile === 0
         ? `Le profil exclut les ${f.constraints.toLocaleString('fr-FR')} joueurs retenus par les contraintes : retirez une compétition, un club ou un critère de pied, de taille ou de nationalité.`
         : f && `${f.belowThreshold.toLocaleString('fr-FR')} joueurs sous au moins un seuil${f.insufficientData ? `, ${f.insufficientData.toLocaleString('fr-FR')} avec des données insuffisantes` : ''} : baissez l'exigence ou élargissez les contraintes.`}
     </EmptyState>
-  ) : (
+  ) : (<>
+    {/* Moins de 768 px : une carte par joueur (identité, indice, critères, actions), sans défilement horizontal */}
+    <ol className="md:hidden divide-y divide-line" aria-label={`Joueurs correspondant au rôle ${roleName}`}>
+      {rows.map(({ player, rank, index, id }) => {
+        const watched = watchlistIds.has(id);
+        const open = expanded === id;
+        const market = player['Market value'];
+        const breakdown = open ? roleIndexBreakdown(player, preset) : null;
+        const age = typeof player.Age === 'number' ? player.Age : null;
+        return (
+          <li key={id} className={`px-4 py-3 ${id === selectedId ? 'bg-accent/[0.06]' : ''}`} data-analysis="hunter-card">
+            <div className="flex items-start gap-3">
+              <button type="button" onClick={() => onSelectPlayer(player)} aria-current={id === selectedId ? 'true' : undefined}
+                aria-label={`${rank}. ${player.Player} : ouvrir la fiche (indice du rôle ${index})`}
+                className="flex items-start gap-2.5 min-w-0 flex-1 text-left rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                <span className="w-6 shrink-0 text-right text-ink-3 text-xs num mt-1.5">{rank}</span>
+                <PlayerAvatar player={player} size="md" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-ink break-words leading-snug">{player.Player || 'Inconnu'}</span>
+                  <span className="block text-xs text-ink-2 mt-0.5 break-words">{player.Team || 'Club inconnu'}</span>
+                  <span className="flex flex-wrap items-center gap-1 mt-1">
+                    <span className="sv-tag" title={positionName(player.Position)}>{positionLabel(player.Position)}</span>
+                    <span className="sv-tag !font-normal">{age !== null ? `${age} ans` : 'Âge inconnu'}</span>
+                    {multiSeason && <span className="sv-tag !font-normal">{getPlayerSeasonTag(player)}</span>}
+                    <span className="text-xs text-ink-3 num">{typeof player['Minutes played'] === 'number' ? `${player['Minutes played'].toLocaleString('fr-FR')} min` : '– min'}</span>
+                  </span>
+                </span>
+              </button>
+              <div className="shrink-0 w-16 text-right">
+                <div className="text-lg font-semibold text-ink num leading-none">{index}</div>
+                <IndexBar value={index} className="mt-1.5" />
+                <div className="text-xs text-ink-3 mt-1">indice</div>
+              </div>
+            </div>
+            {thresholdKeys.length > 0 && (
+              <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 pl-[2.125rem]">
+                {thresholdKeys.map(key => (
+                  <div key={key} className="min-w-0">
+                    <dt className="text-xs text-ink-3 break-words leading-snug">{shortMetric(key)} <span className="num whitespace-nowrap">≥ P{search!.thresholds[key]}</span></dt>
+                    <dd className="flex items-baseline gap-1.5 text-xs"><PercentileValue value={Number(player[`${key} pct`])} className="text-xs" /><span className="text-ink-3 num">{formatRaw(key, player[key])}</span></dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {showMarket && (
+              <p className="mt-1.5 pl-[2.125rem] text-xs text-ink-2 num">
+                Valeur {typeof market === 'number' ? formatEuro(market) : '–'} · Contrat {contractLabel(player['Contract expires']) ?? '–'}
+              </p>
+            )}
+            <div className="mt-2 pl-[2.125rem] flex flex-wrap items-center gap-2">
+              <button onClick={() => setExpanded(open ? null : id)} aria-expanded={open} className={`sv-btn sv-btn-ghost sv-btn-sm ${open ? '!text-accent' : ''}`}
+                aria-label={`Décomposition de l'indice de ${player.Player}`}>
+                <ListTree className="w-3.5 h-3.5" aria-hidden /> Pourquoi ?
+              </button>
+              <button onClick={e => toggleWatchlist(player, e)} aria-pressed={watched} className={`sv-btn sv-btn-ghost sv-btn-sm ${watched ? '!text-accent' : ''}`}
+                aria-label={watched ? `Retirer ${player.Player} de la liste de suivi` : `Ajouter ${player.Player} à la liste de suivi`}>
+                <Star className={`w-3.5 h-3.5 ${watched ? 'fill-accent' : ''}`} aria-hidden /> Suivi
+              </button>
+              {onNavigate && <label className="inline-flex items-center gap-1.5 h-7 px-1 text-xs text-ink-2 cursor-pointer">{compareBox(id, String(player.Player))}<span aria-hidden>Comparer</span></label>}
+            </div>
+            {breakdown && <div className="mt-2 pl-[2.125rem]"><IndexBreakdown player={player} breakdown={breakdown} compact /></div>}
+          </li>
+        );
+      })}
+    </ol>
+    <div className="hidden md:block">
     <table className="sv-table">
       <thead>
         <tr>
@@ -616,15 +801,15 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
           <th>Poste</th>
           <th>Club</th>
           <th className="text-right">Min</th>
-          <th className="text-right">Valeur</th>
-          <th className="text-right">Contrat</th>
+          {showMarket && <th className="text-right">Valeur</th>}
+          {showMarket && <th className="text-right">Contrat</th>}
           {thresholdKeys.map(key => (
             <th key={key} className="text-right whitespace-nowrap" title={metricLabel(key)}>
               <div className="max-w-[8rem] truncate ml-auto">{shortMetric(key)}</div>
               <div className="normal-case tracking-normal font-normal text-ink-4">≥ P{search!.thresholds[key]}</div>
             </th>
           ))}
-          <th className="w-[100px] !pr-4 sm:!pr-5"><span className="sr-only">Actions</span></th>
+          <th className="w-[100px] !pr-4 sm:!pr-5"><span className="sr-only">Actions{onNavigate ? ' et sélection pour la comparaison' : ''}</span></th>
         </tr>
       </thead>
       <tbody>
@@ -651,7 +836,7 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
                     <PlayerAvatar player={player} size="sm" />
                     <div className="min-w-0 flex items-center gap-1.5">
                       <span className="text-[13px] font-medium text-ink truncate group-hover:text-accent transition-colors">{player.Player || 'Inconnu'}</span>
-                      {multiSeason && <span className="sv-tag !h-4 !px-1 !text-[9px] !font-medium shrink-0">{getPlayerSeasonTag(player)}</span>}
+                      {multiSeason && <span className="sv-tag !font-medium shrink-0">{getPlayerSeasonTag(player)}</span>}
                     </div>
                   </div>
                 </td>
@@ -665,7 +850,7 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
                 <td><span className="sv-tag" title={positionName(player.Position)}>{positionLabel(player.Position)}</span></td>
                 <td className="text-ink-2"><TeamLine player={player} className="max-w-[9.5rem]" /></td>
                 <td className="text-right text-ink-3 num whitespace-nowrap">{Number(player['Minutes played']).toLocaleString('fr-FR')}</td>
-                <td className="text-right whitespace-nowrap">
+                {showMarket && <td className="text-right whitespace-nowrap">
                   {typeof market === 'number'
                     ? <>
                         <div className="text-ink font-medium num">{formatEuro(market)}</div>
@@ -674,8 +859,8 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
                         )}
                       </>
                     : <span className="text-ink-4" title="Valeur de marché indisponible">–</span>}
-                </td>
-                <td className="text-right text-xs text-ink-3 num whitespace-nowrap">{contractLabel(player['Contract expires']) ?? <span className="text-ink-4">–</span>}</td>
+                </td>}
+                {showMarket && <td className="text-right text-xs text-ink-3 num whitespace-nowrap">{contractLabel(player['Contract expires']) ?? <span className="text-ink-4">–</span>}</td>}
                 {thresholdKeys.map(key => (
                   <td key={key} className="text-right whitespace-nowrap">
                     <PercentileValue value={Number(player[`${key} pct`])} className="text-xs justify-end" />
@@ -683,23 +868,24 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
                   </td>
                 ))}
                 <td className="!pr-4 sm:!pr-5">
-                  <div className="flex justify-end gap-0.5">
+                  <div className="flex items-center justify-end gap-0.5">
                     <button onClick={e => { e.stopPropagation(); setExpanded(open ? null : id); }} aria-expanded={open}
-                      className={`sv-icon-btn ${open ? '!text-accent' : 'opacity-50 group-hover:opacity-100 focus-visible:opacity-100'}`}
+                      className={`sv-icon-btn ${open ? '!text-accent' : ''}`}
                       data-tip="Pourquoi ce joueur ?" data-tip-pos="left" aria-label={`Décomposition de l'indice de ${player.Player}`}>
                       <ListTree className="w-3.5 h-3.5" />
                     </button>
                     <button onClick={e => toggleWatchlist(player, e)} aria-pressed={watched}
-                      className={`sv-icon-btn ${watched ? '!text-accent' : 'opacity-50 group-hover:opacity-100 focus-visible:opacity-100'}`}
+                      className={`sv-icon-btn ${watched ? '!text-accent' : ''}`}
                       data-tip={watched ? 'Retirer de la liste de suivi' : 'Ajouter à la liste de suivi'} data-tip-pos="left"
                       aria-label={watched ? 'Retirer de la liste de suivi' : 'Ajouter à la liste de suivi'}>
                       <Star className={`w-3.5 h-3.5 ${watched ? 'fill-accent' : ''}`} />
                     </button>
                     <button onClick={e => { e.stopPropagation(); onSelectPlayer(player); }}
-                      className="sv-icon-btn opacity-50 group-hover:opacity-100 focus-visible:opacity-100"
+                      className="sv-icon-btn"
                       data-tip="Voir la fiche" data-tip-pos="left" aria-label={`Voir la fiche de ${player.Player}`}>
                       <Eye className="w-3.5 h-3.5" />
                     </button>
+                    {onNavigate && <span className="inline-flex items-center justify-center w-7 h-7">{compareBox(id, String(player.Player))}</span>}
                   </div>
                 </td>
               </tr>
@@ -707,46 +893,7 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
                 <tr className="!cursor-default">
                   <td colSpan={colCount} className="!p-0 bg-surface">
                     <div className="sticky left-0 w-[min(calc(100vw-5rem),46rem)] px-4 sm:px-5 py-3">
-                      <div className="sv-label mb-1.5 flex items-center gap-1">Pourquoi {player.Player} ? Décomposition de l'indice du rôle
-                        <InfoTip text={roleIndexHelp(ROLE_CORE_WEIGHT, MIDFIELD_PROFILE_BONUS)} />
-                      </div>
-                      <table className="w-full text-xs">
-                        <thead>
-                          <tr className="text-2xs text-ink-4 text-left [&>th]:whitespace-nowrap">
-                            <th className="font-normal py-1">Métrique</th>
-                            <th className="font-normal py-1 text-right">Percentile</th>
-                            <th className="font-normal py-1 text-right">Poids</th>
-                            <th className="font-normal py-1 text-right">Compté</th>
-                            <th className="font-normal py-1 text-right">Part</th>
-                            <th className="font-normal py-1 text-right">Contribution</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {[...breakdown.terms].sort((a, b) => b.contribution - a.contribution).map(t => (
-                            <tr key={t.metric} className="border-t border-line/60 h-6">
-                              <td className="text-ink-2 pr-2">
-                                <span className="truncate">{metricLabel(t.metric)}</span>
-                                <span className="text-ink-4 text-2xs ml-1.5">{t.eliminatory ? (t.ranking ? 'éliminatoire · classement' : 'éliminatoire') : 'classement'}</span>
-                              </td>
-                              <td className="text-right whitespace-nowrap pl-3">{t.percentile === undefined ? <span className="text-ink-4">absent</span> : <PercentileValue value={t.percentile} className="text-xs justify-end" />}</td>
-                              <td className="text-right whitespace-nowrap pl-3 text-ink-3 num">×{fr(Math.abs(t.weight), 1)}{t.inverted && <span className="text-ink-4"> inversé</span>}</td>
-                              <td className="text-right whitespace-nowrap pl-3 text-ink-3 num">{t.scored === undefined ? '–' : t.inverted ? `100 − ${t.percentile} = ${t.scored}` : t.scored}</td>
-                              <td className="text-right whitespace-nowrap pl-3 text-ink-3 num">{fr(t.share * 100, 0)} %</td>
-                              <td className="text-right whitespace-nowrap pl-3 text-ink font-medium num">{fr(t.contribution, 1)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                        <tfoot>
-                          <tr className="border-t border-line-strong h-7">
-                            <td colSpan={5} className="text-ink-3">
-                              Moyenne pondérée {breakdown.weightedScore !== undefined ? fr(breakdown.weightedScore, 1) : '–'}
-                              {breakdown.bonus > 0 && <> + bonus profil de milieu {breakdown.bonus}</>}
-                              {breakdown.weightedScore !== undefined && breakdown.weightedScore + breakdown.bonus > 100 && ' (plafonné à 100)'}, arrondi
-                            </td>
-                            <td className="text-right text-ink font-semibold num">{breakdown.total}</td>
-                          </tr>
-                        </tfoot>
-                      </table>
+                      <IndexBreakdown player={player} breakdown={breakdown} />
                     </div>
                   </td>
                 </tr>
@@ -756,17 +903,47 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
         })}
       </tbody>
     </table>
+    </div>
+  </>);
+
+  // ---------- Rendu : ce que l'indice mesure et ne mesure pas ----------
+  const explainer = preset && (
+    <details className="group text-xs text-ink-2" data-analysis="explainer">
+      <summary className="inline-flex items-center gap-1.5 cursor-pointer select-none text-ink-2 hover:text-ink rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+        <Info className="w-3.5 h-3.5 text-ink-3" aria-hidden /> Ce que l'indice mesure, et ce qu'il ne mesure pas
+        <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      <ul className="mt-2 space-y-1 list-disc pl-5 leading-relaxed max-w-3xl">
+        <li>Il mesure l'adéquation au rôle choisi : moyenne pondérée des percentiles du pipeline, après les seuils éliminatoires. Chaque percentile est relatif au groupe du joueur (poste × niveau × saison).</li>
+        <li>Il ne mesure ni un niveau absolu (un P80 en niveau 3 n'équivaut pas à un P80 en niveau 1), ni une valeur marchande, ni un potentiel de progression. Ce n'est pas un verdict : une piste à vérifier en observation.</li>
+        <li>Limites des données : un percentile éliminatoire absent rend le joueur non éligible (« données insuffisantes », compté à part) ; une saison en cours repose sur peu de matchs.</li>
+        {!showMarket && <li>{'Valeur de marché, contrat et estimation : non affichés et non filtrables avec votre offre. Le classement n\'en dépend pas.'}</li>}
+      </ul>
+    </details>
+  );
+
+  // ---------- Rendu : barre de comparaison ----------
+  const compareBar = onNavigate && view === 'base' && compareSelection.length > 0 && (
+    <div role="region" aria-label="Sélection pour la comparaison" className="sticky bottom-0 lg:static z-10 border-t border-line bg-surface px-4 sm:px-5 py-2 flex flex-wrap items-center gap-2">
+      <span className="text-xs text-ink-2 num" aria-live="polite">
+        {compareSelection.length} / {MAX_COMPARED} joueur{compareSelection.length > 1 ? 's' : ''} sélectionné{compareSelection.length > 1 ? 's' : ''}{compareFull ? ' (maximum atteint)' : ''}
+      </span>
+      <button onClick={() => setCompareIds([])} className="sv-btn sv-btn-ghost sv-btn-sm">Vider</button>
+      <button onClick={openComparison} className="sv-btn sv-btn-primary sv-btn-sm ml-auto">
+        <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden /> Comparer ({compareSelection.length})
+      </button>
+    </div>
   );
 
   return (
-    <div ref={pageRef} className="flex flex-col h-full min-h-0 overflow-y-auto lg:overflow-hidden"
+    <div ref={pageRef} className="sv-analysis flex flex-col h-full min-h-0 overflow-y-auto lg:overflow-hidden"
       onScroll={e => { memory.pageScrollTop = e.currentTarget.scrollTop; }}>
-      {/* En-tête compact */}
+      {/* En-tête : même titre que les autres pages d'analyse (serif, icône de marque) */}
       <div className="px-4 sm:px-5 py-3 border-b border-line bg-surface/40 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h1 className="flex items-center gap-1.5 text-sm font-semibold text-ink whitespace-nowrap">
-          <Gem className="w-4 h-4 text-accent" aria-hidden /> Chasseur de pépites
+        <h1 className="flex items-center gap-2 font-serif text-[22px] leading-7 font-medium text-ink tracking-[-0.01em] whitespace-nowrap">
+          <Gem className="w-[18px] h-[18px] text-accent" aria-hidden /> Chasseur de pépites
         </h1>
-        <span className="text-2xs text-ink-3 whitespace-nowrap">{seasonText}</span>
+        <span className="sv-tag !font-normal whitespace-nowrap" title="Saison analysée">{seasonText}</span>
         {inProgress && (
           <span className="sv-tag !font-normal text-ink-2 cursor-help" tabIndex={0} data-tip-wide="" data-tip-pos="bottom" data-tip-align="start"
             data-tip={`Échantillon limité : saison en cours, données au ${generatedOn}. En début de saison, les percentiles reposent sur peu de matchs et peuvent encore varier ; un petit échantillon n'indique pas une performance moins bonne. Relevez les minutes minimum pour stabiliser la sélection.`}>
@@ -777,7 +954,7 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
           <button type="button" role="radio" aria-checked={view === 'base'} onClick={() => setView('base')} className={`sv-seg-btn ${view === 'base' ? 'sv-seg-on' : ''}`}>Base de joueurs</button>
           <button type="button" role="radio" aria-checked={view === 'small'} onClick={() => setView('small')} className={`sv-seg-btn ${view === 'small' ? 'sv-seg-on' : ''}`}>Petits temps de jeu</button>
         </div>
-        {view === 'base' && <span className="hidden xl:inline text-2xs text-ink-4">Profil recherché → contraintes → joueurs correspondants → pourquoi ils ressortent → fiche</span>}
+        {view === 'base' && <span className="hidden xl:inline text-xs text-ink-3">Profil recherché → contraintes → joueurs correspondants → pourquoi ils ressortent → fiche</span>}
         {view === 'base' && rows.length > 0 && (!can('export.csv') ? <PlanLockNote label="Export CSV" className="ml-auto" /> : (
           <button onClick={() => exportProspects(rows, roleName, thresholdKeys)} className="sv-btn sv-btn-secondary ml-auto"
             data-tip="Rang, rôle et indice du rôle inclus" data-tip-pos="left">
@@ -805,22 +982,24 @@ const Prospects: React.FC<ProspectsProps> = ({ data, teamStats = [], onSelectPla
               </button>
             </div>
             <div className={`${constraintsOpen ? '' : 'hidden'} lg:block`}>{constraintControls}{profilePanel}</div>
-            <div ref={chipsRef} className="flex flex-wrap items-center gap-1.5">
+            <div ref={chipsRef} className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Contraintes actives">
               {chips.map(c => c.onRemove ? (
-                <button key={c.key} onClick={e => removeChip(e.currentTarget, c.onRemove!)} className="sv-chip sv-chip-on !h-6" aria-label={`Retirer : ${c.label}`}>
-                  {c.label} <X className="w-3 h-3" />
+                <button key={c.key} onClick={e => removeChip(e.currentTarget, c.onRemove!)} className="sv-chip sv-chip-on !h-7" aria-label={`Retirer : ${c.label}`}>
+                  {c.label} <X className="w-3 h-3" aria-hidden />
                 </button>
               ) : (
-                <span key={c.key} className="sv-chip sv-chip-on !h-6 !cursor-default">{c.label}</span>
+                <span key={c.key} className="sv-chip sv-chip-on !h-7 !cursor-default">{c.label}</span>
               ))}
             </div>
             {funnel}
+            {explainer}
           </div>
 
-          <div ref={scrollRef} className="overflow-auto max-h-[75vh] lg:max-h-none lg:flex-1 lg:min-h-0"
+          <div ref={scrollRef} className="md:overflow-auto md:max-h-[75vh] lg:max-h-none lg:flex-1 lg:min-h-0"
             onScroll={e => { memory.scrollTop = e.currentTarget.scrollTop; }}>
             {results}
           </div>
+          {compareBar}
         </section>
       </div>
     </div>
