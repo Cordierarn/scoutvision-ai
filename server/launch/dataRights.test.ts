@@ -92,5 +92,5 @@ describe('registre des droits : classement des colonnes', () => {
     }
     expect(columns.size).toBeGreaterThan(100);
     expect(unclassifiedColumns(registry(), columns)).toEqual([]);
-  });
+  }, 30_000); // environ 90 Mo de JSON à lire : à froid, plus que les 5 s par défaut
 });
