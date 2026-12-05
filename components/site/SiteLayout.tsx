@@ -10,6 +10,7 @@ import { ArrowRight, Menu, Moon, Sun } from 'lucide-react';
 import { TesseraLogo } from '../brand/TesseraLogo';
 import type { SiteContext } from './context';
 import { SIGN_IN_PATH, SITE_DESCRIPTOR, SITE_SIGNATURE, legalRoutes, navRoutes, type SiteRoute } from './routes';
+import { DATA_ATTRIBUTION } from '../../utils/dataAttribution';
 
 /** Logo dans les deux encres ; la feuille du site n'affiche que celle du thème courant */
 export const SiteLogo: React.FC<{ size?: number }> = ({ size = 28 }) => (
@@ -77,6 +78,7 @@ export const SiteLayout: React.FC<{ route: SiteRoute; ctx: SiteContext; children
         <div>
           <SiteLogo size={24} />
           <p className="site-note mt-3">{SITE_DESCRIPTOR} · {SITE_SIGNATURE}</p>
+          <p className="site-note mt-1" data-attribution>{DATA_ATTRIBUTION}</p>
         </div>
         <nav aria-label="Pages d'information" className="text-[13px]">
           <ul className="flex flex-wrap gap-x-6 gap-y-2">

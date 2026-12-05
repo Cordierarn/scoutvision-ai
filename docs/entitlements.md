@@ -50,11 +50,15 @@ Rules of the engine:
   also come from a synchronized subscription ([billing](billing.md#subscription-status-policy-billing_policy_version--1));
   the effective assignment is the best valid one between the administration tool and billing. The
   plans' contents are unchanged. No subscription opens an owner feature or lifts a data-rights hold.
+  Version 4 (phase 5F): new feature `players.bio` (height, preferred foot, date of birth), granted by Free and Pro but
+  held under the `transfermarkt` right like market values, so these three fields are `null` for every customer account
+  until the right is confirmed. Age is not concerned (gate DR-AGE). Field-level rights:
+  [data-rights.json](launch/data-rights.json).
 
 Adding a plan (Scout, Club) is one entry in `PLANS`; a data scope can already express "the last N
 seasons" and "these competitions". Organisations and seats are not modelled.
 
-## Feature matrix (catalog version 3)
+## Feature matrix (catalog version 4)
 
 Enforcement says where the rule is real:
 
@@ -66,6 +70,7 @@ Enforcement says where the rule is real:
 | Feature | Free | Pro | Owner | Enforcement | Entry point → server resource | Denied behaviour |
 |---|---|---|---|---|---|---|
 | `players.read` Player database, player card | yes, in scope | yes | yes | dataset | Base joueurs, Fiche joueur → `/data/index.json`, `/data/players/<season>.json`, `/data/models/{age_curves,reliability}.json` | `403 plan_required` |
+| `players.bio` Height, preferred foot, date of birth | yes, once [data rights](#data-rights) are confirmed | yes, once [data rights](#data-rights) are confirmed | yes | dataset | Fiche joueur, profile filters, AI facts → three fields of every player row | the fields are `null` in player files; the card and the filters say "unavailable for now" |
 | `players.shots` Shot maps | yes, in scope | yes | yes | dataset | Fiche joueur, Analyse d'équipe → `/data/shots/<season>/<competition>.json` | `403` |
 | `players.heatmaps` Heatmaps | yes, in scope | yes | yes | dataset | Fiche joueur → `/data/heatmaps/<season>/<competition>.json` | `403` |
 | `prospects.small_samples` Small samples | yes, in scope | yes | yes | dataset | Chasseur de pépites → `/data/small_samples/<season>.json` | `403` |
@@ -105,7 +110,7 @@ plan**, until that right is declared confirmed on the server.
 
 | Right | Features withheld until confirmed | What a customer account gets meanwhile |
 |---|---|---|
-| `transfermarkt` | `market.values`, `recruitment.use` | `403 not_available` on `/data/market.json` and `/data/models/transfer.json`; `Market value`, `Contract expires` and `Estimated value` are `null` in every player row; the Recruitment view says the function is unavailable for now, without pointing to another plan |
+| `transfermarkt` | `market.values`, `recruitment.use`, `players.bio` (version 4) | `403 not_available` on `/data/market.json` and `/data/models/transfer.json`; `Market value`, `Contract expires`, `Estimated value`, `Height`, `Foot` and `Birth date` are `null` in every player row; the Recruitment view, the card and the profile filters say the function is unavailable for now, without pointing to another plan |
 
 - `TESSERA_DATA_RIGHTS` lists the confirmed rights, comma-separated. **Default: none.** An unknown
   value stops the server at startup rather than being ignored.
@@ -117,8 +122,9 @@ plan**, until that right is declared confirmed on the server.
 - Nothing is removed or recomputed: the pipeline, the artifacts and the frozen models are unchanged.
 
 Consequence to know before activation: with `TESSERA_ENTITLEMENTS=off` every active account receives
-market values and Recruitment as before; with `enforce` and no confirmed right, **no customer account
-does, Pro included**.
+market values, Recruitment, height, foot and date of birth as before; with `enforce` and no confirmed right, **no
+customer account does, Pro included**. When the right is confirmed, Free gets height, foot and date of birth back
+(as before version 4) but still not market values or Recruitment.
 
 ## Data access
 
@@ -138,7 +144,9 @@ restriction is **what the server delivers**, so that is where the plan applies.
   output: nothing is recomputed.
 - **Withheld fields.** The pipeline copies `Market value`, `Contract expires` and `Estimated value`
   into every player row. Without `market.values` these fields are set to `null` in the copy
-  (`FIELD_FEATURES`); refusing `/data/market.json` alone would not have been enough.
+  (`FIELD_FEATURES`); refusing `/data/market.json` alone would not have been enough. Since version 4,
+  `Height`, `Foot` and `Birth date` follow `players.bio` the same way. Every field of `FIELD_FEATURES` must have a
+  `GATE` record in [data-rights.json](launch/data-rights.json) (`server/launch/dataRights.test.ts`).
 - **Files without a competition per row** (`market.json`, `models/transfer.json`) are never delivered
   to a restricted scope.
 - **Manifest.** `/data/index.json` is rewritten to the seasons and competitions of the plan, with
@@ -234,7 +242,7 @@ assigned to the owner's account is ignored, the owner override wins.
 | `TESSERA_ENTITLEMENTS` | `off` (default) | Behaviour identical to the previous release: every active account is served as before |
 | | `enforce` | Plans, data scope and quotas apply to Supabase customer accounts. Requires `TESSERA_AUTH_MODE=supabase` and the database; otherwise a startup warning and no effect |
 | `TESSERA_AI_GLOBAL_DAILY_CAP` | integer ≥ 0, default 500 | Daily ceiling of customer AI calls |
-| `TESSERA_DATA_RIGHTS` | empty (default) or `transfermarkt` | Confirmed [data rights](#data-rights); without it, market values, contracts and Recruitment are withheld from customer accounts |
+| `TESSERA_DATA_RIGHTS` | empty (default) or `transfermarkt` | Confirmed [data rights](#data-rights); without it, market values, contracts, Recruitment, height, foot and date of birth are withheld from customer accounts |
 
 The startup log states the mode (`Offres : …`). Deploying this phase changes nothing until the
 variable is set. With `enforce`, an active account **without an assignment is Free**: assign `pro` to

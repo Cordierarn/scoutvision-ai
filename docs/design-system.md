@@ -332,10 +332,11 @@ metric rows, percentile rows, role indices, projections, shot totals and impact 
 - **Market fields**: market value, estimated value and contract come from Transfermarkt and depend on
   `market.values`. Without it they are not drawn at all, and the "Value and performance" impact card says the
   function is unavailable; the server nulls these fields for such accounts.
-- **Biographical fields**: height, preferred foot, age and birth date are shown on every plan whenever the data
-  exists (product decision, phase 5C.3B-S). They are not tied to any entitlement. Their provenance is Transfermarkt
-  for height and foot, and mostly Transfermarkt for birth dates; commercial redistribution rights are not
-  established (see the 5C.3B-S entry in `docs/roadmap.md`).
+- **Biographical fields**: height, preferred foot and birth date come from Transfermarkt and depend on `players.bio`
+  (phase 5F, entitlements version 4): the server nulls them for every customer account until the right is confirmed,
+  the height and foot tiles then read "Indisponible pour le moment" (never a plan upsell) and the profile filters
+  replace foot and height with the same sentence. Age stays shown on every plan (Product Owner decision, gate
+  DR-AGE). Before 5F they were shown on every plan (decision 5C.3B-S).
 - **Missing values**: `N/D` in facts and tiles. In the one-year evolution, a metric missing from either season now
   shows `N/D` without a delta and is left out of the "improving" count; the calculation still counts it as 0, but
   that 0 is no longer displayed (542 player-seasons of 2026/27 showed such a false 0).

@@ -34,23 +34,26 @@ export function frenchDate(value: unknown): string | undefined {
 
 const capitalize = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
+/** Sous-titre d'un fait retenu par le serveur faute de droit de données confirmé (aucune offre ne l'ouvre) */
+export const WITHHELD_FACT = 'Indisponible pour le moment';
+
 /**
  * Faits d'identité de l'en-tête : poste, meilleur rôle, âge, minutes, taille, pied ; jamais de valeur inventée
- * (valeur absente : « N/D »). Mêmes faits pour toutes les offres : la taille et le pied restent affichés quelle que
- * soit l'offre, comme avant la phase 5C.3B (décision produit, phase 5C.3B-S). Leur provenance (Transfermarkt) et le
- * risque de licence non résolu sont décrits dans docs/roadmap.md ; ils ne relèvent d'aucune règle d'offre.
+ * (valeur absente : « N/D »). Taille, pied et date de naissance viennent de Transfermarkt : depuis la phase 5F
+ * (droits version 4), le serveur les remet à null à tout compte client tant que le droit n'est pas confirmé
+ * (`players.bio`). `bio` faux : le fait dit pourquoi il manque, sans renvoyer vers une offre. L'âge reste affiché.
  */
-export function heroFacts(player: PlayerData, bestRole: { name: string; index: number } | undefined): HeroFact[] {
+export function heroFacts(player: PlayerData, bestRole: { name: string; index: number } | undefined, bio = true): HeroFact[] {
   const minutes = typeof player['Minutes played'] === 'number' ? player['Minutes played'] as number : null;
   const share = typeof player['Minutes share'] === 'number' ? player['Minutes share'] as number : null;
   const age = typeof player.Age === 'number' ? player.Age : null;
   return [
     { id: 'poste', label: 'Poste', value: player.Position ? positionName(player.Position) : null },
     { id: 'role', label: 'Rôle principal', value: bestRole?.name ?? null, sub: bestRole ? `Indice du rôle ${bestRole.index}/100` : undefined },
-    { id: 'age', label: 'Âge', value: age !== null ? `${age} ans` : null, sub: frenchDate(player['Birth date']) },
+    { id: 'age', label: 'Âge', value: age !== null ? `${age} ans` : null, sub: bio ? frenchDate(player['Birth date']) : undefined },
     { id: 'minutes', label: 'Minutes', value: minutes !== null ? minutes.toLocaleString('fr-FR') : null, sub: share !== null ? `${Math.round(share * 100)} % des minutes de l'équipe` : undefined },
-    { id: 'taille', label: 'Taille', value: typeof player.Height === 'number' ? `${player.Height} cm` : null },
-    { id: 'pied', label: 'Pied fort', value: player.Foot ? capitalize(footLabel(player.Foot)) : null },
+    bio ? { id: 'taille', label: 'Taille', value: typeof player.Height === 'number' ? `${player.Height} cm` : null } : { id: 'taille', label: 'Taille', value: null, sub: WITHHELD_FACT },
+    bio ? { id: 'pied', label: 'Pied fort', value: player.Foot ? capitalize(footLabel(player.Foot)) : null } : { id: 'pied', label: 'Pied fort', value: null, sub: WITHHELD_FACT },
   ];
 }
 
