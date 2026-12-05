@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-04",
+  "updated": "2026-12-05",
   "launchApproval": null,
   "gates": [
     {
@@ -430,7 +430,7 @@
         "docs/launch/data-provenance.md",
         "docs/launch/data-rights.json"
       ],
-      "next": "Licence, replacement by a cleared source, or the proposed targeted protection (carry the reconstructed-minutes share into the player files and withhold reconstructed values for customer accounts), which needs a Product Owner decision"
+      "next": "Kept by Product Owner decision (2026-12-05), which is not a validation of the rights: stays BLOCKED until a written licence covers commercial use, or the owner decides to withhold (proposed targeted protection) or replace them"
     },
     {
       "id": "DR-FLAGS",

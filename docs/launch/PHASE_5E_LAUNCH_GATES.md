@@ -1,7 +1,7 @@
 # Phase 5E — launch gates registry
 
 Registry of every condition for a commercial launch of Tessera in France and the EU. The machine-readable source is
-[launch-gates.json](launch-gates.json); this page mirrors it (a test keeps both in sync). Updated 2026-12-04.
+[launch-gates.json](launch-gates.json); this page mirrors it (a test keeps both in sync). Updated 2026-12-05.
 
 **Tessera is not launched.** Indexing stays closed, billing stays in test mode, and no legal text is validated. A
 launch needs every gate lifted **and** the owner's explicit GO recorded as `launchApproval`.
@@ -91,7 +91,7 @@ BLOCKED 16, NOT_APPLICABLE 1 (total 78). `launchApproval` is empty.
 | `DR-CLUB-LOGOS` | **BLOCKED** | Club and competition logos (trademarks of third parties) | Owner + legal counsel | [data-provenance.md](data-provenance.md), [data-rights.json](data-rights.json), [privateServer.ts](../../server/privateServer.ts) | Kept by Product Owner decision (phase 5F), attributed; lift with a legal opinion on referential use of club logos or a licence. Competition badges are drawn by Tessera. Targeted fallback if refused: withhold logos for customer accounts |
 | `DR-BIOGRAPHIES` | **BLOCKED** | Height, preferred foot and date of birth (Transfermarkt-derived): withheld from every customer account since entitlements version 4 (phase 5F); no biography text exists | Owner + legal counsel | [data-provenance.md](data-provenance.md), [data-rights.json](data-rights.json), [datasets.ts](../../server/entitlements/datasets.ts) | Opens only with the Transfermarkt licence (DR-TRANSFERMARKT) through TESSERA_DATA_RIGHTS; age is tracked by DR-AGE (requires DR-TRANSFERMARKT) — restricted feature: blocks that feature, not the launch |
 | `DR-AGE` | **MANUAL_GATE** | Player age in whole years (computed from dates of birth that are 98.9 % Transfermarkt-derived), kept for every plan by Product Owner decision (phase 5F) | Owner + legal counsel | [data-provenance.md](data-provenance.md), [data-rights.json](data-rights.json) | Legal opinion on whether whole-year ages reuse the Transfermarkt database, or recomputation from a cleared source; age curves follow this gate |
-| `DR-WHOSCORED-METRICS` | **BLOCKED** | Advanced metrics reconstructed from WhoScored (Opta) events for seasons 2021/22 to 2023/24 (upstream reserved to internal, private use) | Owner + legal counsel | [data-provenance.md](data-provenance.md), [data-rights.json](data-rights.json) | Licence, replacement by a cleared source, or the proposed targeted protection (carry the reconstructed-minutes share into the player files and withhold reconstructed values for customer accounts), which needs a Product Owner decision |
+| `DR-WHOSCORED-METRICS` | **BLOCKED** | Advanced metrics reconstructed from WhoScored (Opta) events for seasons 2021/22 to 2023/24 (upstream reserved to internal, private use) | Owner + legal counsel | [data-provenance.md](data-provenance.md), [data-rights.json](data-rights.json) | Kept by Product Owner decision (2026-12-05), which is not a validation of the rights: stays BLOCKED until a written licence covers commercial use, or the owner decides to withhold (proposed targeted protection) or replace them |
 | `DR-FLAGS` | **MANUAL_GATE** | Country flags hotlinked from flagcdn.com (terms not verified; third-party request from the application) | Owner | [data-rights.json](data-rights.json), [flags.ts](../../utils/flags.ts) | Read and file the flagcdn terms, or self-host public-domain flags (also removes a third-party request, privacy register open point 2) |
 | `DR-FONTS` | **PASS** | Brand and interface fonts (Archivo, Newsreader, IBM Plex Sans and Mono) | Engineering | [OFL-ibmplexsans.txt](../../brand/licenses/OFL-ibmplexsans.txt), [OFL-newsreader.txt](../../brand/licenses/OFL-newsreader.txt), [OFL-archivo.txt](../../brand/licenses/OFL-archivo.txt), [OFL-ibmplexmono.txt](../../brand/licenses/OFL-ibmplexmono.txt) | approval: SIL Open Font License 1.1 (licence texts shipped with the fonts), 2026-12-04 |
 | `DR-BETTING-SOURCES` | **NOT_APPLICABLE** | Odds sources of the betting lab (owner-only, never in any plan) | Owner | [plans.ts](../../server/entitlements/plans.ts), [betting-lab.md](../../docs/betting-lab.md) |  |
@@ -175,7 +175,7 @@ BLOCKED 16, NOT_APPLICABLE 1 (total 78). `launchApproval` is empty.
 
 Publisher identity and contact · lawyer review · CGU, CGV, privacy notice, cookies, DPAs · consumer mediator ·
 VAT / OSS / invoicing · Pro price incl. and excl. VAT · trademark clearance and domain · data rights (PitchAPI
-written authorisation, photos, logos, age, flags, WhoScored-reconstructed metrics; market values, contracts,
+written authorisation, photos, logos, age, flags, WhoScored-reconstructed metrics (kept, rights not validated); market values, contracts,
 recruitment, height, foot and date of birth stay withheld — [data-rights.json](data-rights.json)) · SMTP provider, sender domain, SPF, DKIM,
 DMARC, templates, redirect allowlist, abuse controls · Stripe test end-to-end, activation, refunds and disputes,
 portal, API version, then live · production error monitoring, uptime and status page, backups and restore test ·

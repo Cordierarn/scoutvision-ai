@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-04",
+  "updated": "2026-12-05",
   "phase": "5F",
   "description": "Data and asset rights registry of Tessera. One record per element: source, licence, exposure by audience and channel, commercial status and decision. Enforced by server/launch/dataRights.test.ts against the entitlements catalogue and, when the private data is present, every column of the delivered files.",
   "statuses": [
@@ -855,11 +855,11 @@
       },
       "status": "BLOCKED",
       "decision": [
-        "MANUAL LEGAL GATE",
-        "PROTOTYPE"
+        "KEEP",
+        "MANUAL LEGAL GATE"
       ],
-      "justification": "Not PitchAPI data, so outside the Product Owner GO; removal was not decided. Proposed targeted protection (not applied): carry external_analytics_minutes_share into the player files and withhold reconstructed values for customer accounts",
-      "validation": "Product Owner decision on the proposed protection, or a licence",
+      "justification": "Product Owner decision (2026-12-05): kept, neither removed nor recomputed, calculations unchanged. Keeping them is not a validation of their commercial rights: they are neither PitchAPI nor open data, the upstream documentation reserves them to internal, private use, and no licence is on file. Status stays BLOCKED for any commercial activation. The targeted protection proposed in phase 5F (carry external_analytics_minutes_share into the player files and withhold reconstructed values for customer accounts) was not retained and stays available",
+      "validation": "Written licence covering commercial use, or a Product Owner decision to withhold or replace them, before the GO",
       "gates": [
         "DR-WHOSCORED-METRICS"
       ]

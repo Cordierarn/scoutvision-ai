@@ -82,9 +82,14 @@ DR-AGE (Product Owner decision).
 
 Advanced metrics, heatmaps and pass networks of seasons 2021/22 to 2023/24 are partly reconstructed from WhoScored
 (Opta) events, reserved upstream to internal, private use. They are neither PitchAPI nor open data, so outside the
-GO, but removal was not decided. They stay delivered to Pro (Free sees the latest season only) under DR-WHOSCORED-METRICS.
-**Proposed targeted protection, not applied**: carry `external_analytics_minutes_share` into the player files and
-withhold reconstructed values for customer accounts. Needs a Product Owner decision.
+GO. They stay delivered to Pro (Free sees the latest season only) under DR-WHOSCORED-METRICS.
+
+**Product Owner decision (2026-12-05): kept.** They are neither removed nor recomputed, and their calculations are
+unchanged. **Keeping them is not a validation of their commercial rights**: no licence is on file, the gate
+DR-WHOSCORED-METRICS stays **BLOCKED** and blocks any commercial activation until a written licence covers commercial
+use, or the owner decides to withhold or replace them. The targeted protection proposed by this phase (carry
+`external_analytics_minutes_share` into the player files and withhold reconstructed values for customer accounts) was
+not retained; it stays available if the licence is refused.
 
 ## Rights matrix
 
@@ -102,7 +107,7 @@ decision, justification, validation needed and gates. Summary:
 | `tessera.percentiles`, `tessera.context`, `tessera.impact-models`, `tessera.aggregate-models`, `tessera.client-indicators` | CLEAR WITH CONDITIONS | KEEP (ATTRIBUTE) | delivered | delivered |
 | `tessera.tpvi`, `tessera.forecasts` | CLEAR WITH CONDITIONS | KEEP (owner only) | none | none |
 | `tessera.ai-reports` | UNCERTAIN | KEEP, MANUAL LEGAL GATE | delivered | — |
-| `whoscored.reconstructed-analytics` | BLOCKED | MANUAL LEGAL GATE, PROTOTYPE | delivered | delivered |
+| `whoscored.reconstructed-analytics` | BLOCKED (kept, rights not validated) | KEEP, MANUAL LEGAL GATE | delivered | delivered |
 | `wikidata.birth-dates`, `fonts.ofl` | CLEAR | KEEP | — | — |
 | `flagcdn.flags` | UNCERTAIN | KEEP, MANUAL LEGAL GATE | delivered | none |
 | `external.archives` | BLOCKED | HIDE | none | none |
@@ -184,7 +189,8 @@ repository; tests use fictitious names; screenshots of the browser check stay ou
 1. PitchAPI publishes no terms: the whole commercial scope rests on a written authorisation that does not exist yet.
 2. Photos and logos are kept without a proven right (image rights, trademarks).
 3. Age is still Transfermarkt-derived (98.9 %).
-4. WhoScored-reconstructed values of three past seasons are delivered to Pro.
+4. WhoScored-reconstructed values of three past seasons are delivered to Pro, kept by Product Owner decision without
+   any licence: keeping them is not a validation of their rights.
 5. Flag CDN terms unread; the browser contacts a third party.
 6. AI providers receive vendor-derived facts; the authorisation must name this use.
 7. Dossiers saved in browsers before this phase may contain height and foot.
@@ -194,7 +200,7 @@ repository; tests use fictitious names; screenshots of the browser check stay ou
 - **Verified rights**: fonts (OFL), Wikidata subset (CC0), Tessera's own code and models.
 - **Uncertain rights**: PitchAPI data, photos, logos, age, flags, AI use of vendor data.
 - **Blocked or withheld**: Transfermarkt values, contracts, estimated value, Recruitment, height, foot, date of birth;
-  WhoScored-reconstructed seasons (blocked, still delivered pending decision).
+  WhoScored-reconstructed seasons (kept by Product Owner decision, rights not validated, gate still blocked).
 - **Conditions to validate before any activation**: DR-PITCHAPI-STATS (written authorisation naming display, storage,
   exports, derived indicators, AI use and attribution wording), DR-PLAYER-PHOTOS, DR-CLUB-LOGOS, DR-AGE, DR-FLAGS,
-  DR-WHOSCORED-METRICS (licence or the proposed protection), then the separate GO.
+  DR-WHOSCORED-METRICS (written licence, or a decision to withhold or replace), then the separate GO.
