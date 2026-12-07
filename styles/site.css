@@ -289,7 +289,7 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-attack-arrow { display: inline; width: 14px; height: 14px; vertical-align: -2px; }
 .site-pitch { display: block; width: 100%; height: auto; }
 .site-pitch-lines * { fill: none; stroke: var(--ts-color-border-strong); stroke-width: 0.35; }
-.site-net-link { stroke: var(--ts-data-context); stroke-linecap: round; }
+.site-net-link { stroke: var(--ts-color-text-tertiary); stroke-linecap: round; }
 .site-net-node { fill: var(--ts-color-bg-surface); stroke: var(--ts-data-series-1); stroke-width: 0.7; }
 /* Numéros toujours affichés (la liste des liaisons y renvoie) et jamais sous 12 px à l'écran : 4,4 unités (aperçu
    en 5 colonnes sur 12 dès 1 024 px), 5,4 sous 480 px */

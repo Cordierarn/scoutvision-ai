@@ -258,6 +258,25 @@ describe('feuille de style du site', () => {
     expect(css).not.toMatch(/\.site-room-strip svg\s*\{[^}]*max-height/);
   });
 
+  it('réseau de passes : liaisons et pastilles à 3:1 au moins sur le fond de l\'aperçu, thèmes sombre et clair', () => {
+    const tokens = readFileSync(path.resolve(__dirname, '../../brand/tokens/build/tessera.css'), 'utf8');
+    const theme = (sel: string) => tokens.slice(tokens.indexOf(sel), tokens.indexOf('}', tokens.indexOf(sel)));
+    const varOf = (selector: string, prop: string) => css.match(new RegExp(`${selector}\\s*\\{[^}]*${prop}:\\s*var\\((--ts-[\\w-]+)\\)`))?.[1];
+    const lum = (hex: string) => {
+      const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+    const bg = varOf('\\.site-viewport', 'background');
+    const marks = [varOf('\\.site-net-link', 'stroke'), varOf('\\.site-net-node', 'stroke')];
+    expect(bg).toBeDefined();
+    for (const sel of ['.ts-theme-dark, :root {', '.ts-theme-light, :root[data-theme="light"] {']) {
+      const block = theme(sel);
+      const hex = (name: string) => block.match(new RegExp(`${name}:\\s*(#[0-9A-Fa-f]{6})`))![1];
+      marks.forEach(m => expect(ratio(hex(m!), hex(bg!)), `${m} ${sel}`).toBeGreaterThanOrEqual(3));
+    }
+  });
+
   it('rendu différé : sections de l\'accueil et étapes en content-visibility auto, sans rien que le confinement couperait', () => {
     expect(css).toMatch(/\.site-hero-home ~ \.site-section\s*\{[^}]*content-visibility:\s*auto;[^}]*contain-intrinsic-size:\s*auto \d+px/);
     // Pas sur les pages courtes : toutes leurs sections sont dans la marge de proximité, le rendu différé n'y
