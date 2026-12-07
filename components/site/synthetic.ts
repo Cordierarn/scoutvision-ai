@@ -7,10 +7,10 @@
  * utils/rolePresets.json, Chasseur de pépites, Joueurs similaires, rapports de scouting), pour ne montrer que ce
  * que le produit mesure. Aucune donnée réelle, aucun nom de joueur ou de club réel, aucune capture de l'application.
  *
- * Élian Torvel, milieu central fictif de la « Division A », saison 2025-26. Le modèle de page de la marque
- * (brand/templates/web/landing-sections.html) emploie un autre nom fictif dont le nom de famille est porté par des
- * joueurs réels : il n'est pas repris sur les pages publiques. Nom choisi sans homonyme connu dans le football ni
- * dans les données de l'application (vérifié le 7 décembre 2026).
+ * Élian Torvel, milieu central fictif de la « Division A », saison 2025-26. Le livre de marque et les
+ * autres modèles de la marque (brand/guidelines/brand-book.html, brand/scripts/, brand/templates/presentation/ et
+ * report/) emploient un autre nom fictif dont le nom de famille est porté par des joueurs réels : il n'est pas repris
+ * sur les pages publiques. Nom absent des données de l'application (vérifié le 7 décembre 2026).
  */
 import type { PlayerData } from '../../types';
 

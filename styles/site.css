@@ -52,10 +52,12 @@ body.site-body { overflow: auto; overflow-x: clip; }
 @media (min-width: 1024px) { .site-section { padding-block: 96px; } }
 /* Rendu différé hors écran, sur l'accueil seulement (sections qui suivent son ouverture) : le navigateur ne calcule
    ni styles ni mise en page d'une section éloignée de la vue (contenu toujours présent pour l'accessibilité, la
-   recherche et le clavier). L'accueil pèse plus de mille éléments : sans cela, sous CPU ×4, le premier affichage
-   reculait de 264 à 331 ms et le changement de thème de 104 à 176 ms. Une page courte n'y gagne rien : toutes ses
-   sections tombent dans la marge de proximité du navigateur, qui les déverrouille aussitôt, au prix d'une passe de
-   style et de mise en page de plus avant le premier affichage (mesuré sur /features, /pricing et /help).
+   recherche et le clavier). L'accueil pèse plus de mille éléments : sans cela, sous CPU ×4 (médianes de 9 passes,
+   accueil de la phase 5D contre première version de cet accueil), le premier affichage reculait de 264 à 324 ms
+   (bureau) et de 256 à 328 ms (mobile), le changement de thème de 96 à 160 ms. Une page courte n'y gagne rien :
+   toutes ses sections tombent dans la marge de proximité du navigateur, qui les déverrouille aussitôt, au prix
+   d'une passe de style et de mise en page de plus avant le premier affichage (mesuré sur /features, /pricing et
+   /help).
    Rien ne déborde d'une section (aucun élément fixe, aucun compteur) : le confinement ne coupe rien. */
 .site-hero-home ~ .site-section { content-visibility: auto; contain-intrinsic-size: auto 900px; }
 .site-tone-surface { background: var(--ts-color-bg-surface); }
@@ -441,9 +443,10 @@ body.site-body { overflow: auto; overflow-x: clip; }
 }
 
 /* Mouvement réduit : aucune transition sur les pages publiques. La règle globale de styles/index.css ramène leur durée
-   à 0,01 ms sans les supprimer ; la propriété par défaut étant all, un changement de thème en lançait une sur chaque
-   élément (bascule de thème mesurée à 616 ms sous CPU ×4 avant la phase, 128 ms avec cette règle). La racine et le
-   corps comptent aussi : cette feuille n'est chargée que par les pages publiques. */
+   à 0,01 ms sans les supprimer ; la propriété par défaut étant all, un changement de thème en lançait une pour chaque
+   propriété modifiée de chaque élément (accueil de la phase 5D sous CPU ×4 : 1 362 transitions, bascule en 464 ms,
+   616 au pire ; avec cette règle : aucune, 56 ms, 80 au pire). La racine et le corps comptent aussi : cette feuille
+   n'est chargée que par les pages publiques. */
 @media (prefers-reduced-motion: reduce) {
   :root, body, .site, .site *, .site *::before, .site *::after { transition-property: none !important; }
 }
