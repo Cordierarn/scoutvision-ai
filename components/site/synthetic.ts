@@ -7,8 +7,10 @@
  * utils/rolePresets.json, Chasseur de pépites, Joueurs similaires, rapports de scouting), pour ne montrer que ce
  * que le produit mesure. Aucune donnée réelle, aucun nom de joueur ou de club réel, aucune capture de l'application.
  *
- * Profil repris du modèle de page de la marque (brand/templates/web/landing-sections.html) : Élian Marchetti,
- * milieu central fictif de la « Division A », saison 2025-26.
+ * Élian Torvel, milieu central fictif de la « Division A », saison 2025-26. Le modèle de page de la marque
+ * (brand/templates/web/landing-sections.html) emploie un autre nom fictif dont le nom de famille est porté par des
+ * joueurs réels : il n'est pas repris sur les pages publiques. Nom choisi sans homonyme connu dans le football ni
+ * dans les données de l'application (vérifié le 7 décembre 2026).
  */
 import type { PlayerData } from '../../types';
 
@@ -49,7 +51,7 @@ const PERCENTILES: Record<ExampleMetric, number | null> = {
 };
 
 export const FICTIONAL_PROFILE = {
-  name: 'Élian Marchetti',
+  name: 'Élian Torvel',
   position: 'CM',
   positionLabel: 'Milieu central',
   populationLabel: 'milieux centraux',
@@ -133,7 +135,7 @@ export const SIMILARITY_EXAMPLE = {
 export interface ComparisonCandidate { id: 'A' | 'B' | 'C'; name: string; shape: 'square' | 'circle' | 'triangle'; selected: boolean }
 
 export const COMPARISON_CANDIDATES: ComparisonCandidate[] = [
-  { id: 'A', name: 'Élian Marchetti', shape: 'square', selected: true },
+  { id: 'A', name: 'Élian Torvel', shape: 'square', selected: true },
   { id: 'B', name: 'Candidat B', shape: 'circle', selected: false },
   { id: 'C', name: 'Candidat C', shape: 'triangle', selected: false },
 ];
@@ -154,7 +156,7 @@ export const COMPARISON_ROWS: { metric: ExampleMetric; values: Record<'A' | 'B' 
 
 /** Base joueurs : quelques lignes fictives (minutes et percentile de la colonne triée) */
 export const TABLE_EXAMPLE = [
-  { name: 'Élian Marchetti', position: 'Milieu central', minutes: 2140, value: 8.2, pct: 91 },
+  { name: 'Élian Torvel', position: 'Milieu central', minutes: 2140, value: 8.2, pct: 91 },
   { name: 'Candidat B', position: 'Milieu central', minutes: 1985, value: 7.7, pct: 87 },
   { name: 'Candidat D', position: 'Milieu défensif', minutes: 2610, value: 7.1, pct: 80 },
   { name: 'Candidat C', position: 'Milieu central', minutes: 1320, value: 5.6, pct: 62 },
@@ -180,7 +182,7 @@ export const NETWORK_EXAMPLE = {
 
 /** Liste de suivi : notes et étiquettes de l'utilisateur (fictives) */
 export const WATCHLIST_EXAMPLE = [
-  { name: 'Élian Marchetti', tags: ['Priorité', 'Vidéo à faire'], note: 'Orientation avant réception à confirmer sur deux matchs.' },
+  { name: 'Élian Torvel', tags: ['Priorité', 'Vidéo à faire'], note: 'Orientation avant réception à confirmer sur deux matchs.' },
   { name: 'Candidat B', tags: ['À comparer'], note: 'Plus de duels gagnés, moins de volume de passes.' },
   { name: 'Candidat C', tags: ['Petit échantillon'], note: 'Moins de 1 400 minutes : attendre la fin de saison.' },
 ];
