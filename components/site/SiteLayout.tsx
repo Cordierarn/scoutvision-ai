@@ -10,15 +10,35 @@
 import React from 'react';
 import { ArrowRight, Menu, Moon, Sun } from 'lucide-react';
 import { TesseraLogo } from '../brand/TesseraLogo';
+import { LOGO_HORIZONTAL } from '../brand/logo.generated';
 import type { SiteContext } from './context';
 import { SIGN_IN_PATH, SITE_DESCRIPTOR, SITE_SIGNATURE, legalRoutes, navRoutes, type SiteRoute } from './routes';
 import { DATA_ATTRIBUTION } from '../../utils/dataAttribution';
 
-/** Logo dans les deux encres ; la feuille du site n'affiche que celle du thème courant */
-export const SiteLogo: React.FC<{ size?: number }> = ({ size = 28 }) => (
+const LOGO_ID = { 'on-dark': 'site-logo-on-dark', 'on-light': 'site-logo-on-light' } as const;
+
+/** Copie du logo de l'en-tête par <use> : même géométrie, sans répéter les tracés (le mot-symbole pèse près de 3 Ko
+ *  compressés par copie, et l'en-tête est trop loin du pied de page pour que la compression les partage) */
+const LogoCopy: React.FC<{ tone: keyof typeof LOGO_ID; size: number }> = ({ tone, size }) => {
+  const { width: w, height: h, minWidth } = LOGO_HORIZONTAL;
+  const height = Math.max(size, minWidth * h / w);
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" data-logo="horizontal" focusable="false" role="img" aria-label="Tessera" viewBox={LOGO_HORIZONTAL.viewBox} width={height * w / h} height={height}>
+      <use href={`#${LOGO_ID[tone]}`} width={w} height={h} />
+    </svg>
+  );
+};
+
+/** Logo dans les deux encres ; la feuille du site n'affiche que celle du thème courant. `copy` : reprend le logo de
+ *  l'en-tête (rendu sur la même page) au lieu de répéter ses tracés */
+export const SiteLogo: React.FC<{ size?: number; copy?: boolean }> = ({ size = 28, copy = false }) => (
   <>
-    <span className="site-ink-dark inline-flex"><TesseraLogo variant="horizontal" tone="on-dark" size={size} /></span>
-    <span className="site-ink-light"><TesseraLogo variant="horizontal" tone="on-light" size={size} /></span>
+    <span className="site-ink-dark inline-flex">
+      {copy ? <LogoCopy tone="on-dark" size={size} /> : <TesseraLogo variant="horizontal" tone="on-dark" size={size} id={LOGO_ID['on-dark']} />}
+    </span>
+    <span className="site-ink-light">
+      {copy ? <LogoCopy tone="on-light" size={size} /> : <TesseraLogo variant="horizontal" tone="on-light" size={size} id={LOGO_ID['on-light']} />}
+    </span>
   </>
 );
 
@@ -66,7 +86,7 @@ export const PublicFooter: React.FC<{ ctx: SiteContext }> = ({ ctx }) => (
   <footer className="site-footer">
     <div className="site-wrap site-footer-grid">
       <div>
-        <SiteLogo size={24} />
+        <SiteLogo size={24} copy />
         <p className="site-note mt-3"><span lang="en">{SITE_DESCRIPTOR}</span> · <span lang="en">{SITE_SIGNATURE}</span></p>
         <p className="site-note mt-1" data-attribution>{DATA_ATTRIBUTION}</p>
       </div>

@@ -19,6 +19,7 @@ import {
   COMPARISON_CANDIDATES, COMPARISON_ROWS, EXAMPLE_LABELS, FICTIONAL_PROFILE, TABLE_EXAMPLE, WATCHLIST_EXAMPLE,
 } from './synthetic';
 import type { SiteContext } from './context';
+import { LOGO_WORDMARK } from '../brand/logo.generated';
 
 const ctx: SiteContext = { contactEmail: null, signUpOpen: false, withheld: pendingFeatures([]) };
 const page = (p: string) => renderSitePage(SITE_ROUTES.find(r => r.path === p)!, ctx);
@@ -199,5 +200,21 @@ describe('recherche dans la FAQ', () => {
     expect(help).toMatch(/<label[^>]*for="faq-recherche"/);
     expect(help).toMatch(/id="faq-recherche"[^>]*aria-describedby="faq-compte"|aria-describedby="faq-compte"[^>]*id="faq-recherche"/);
     expect(help).toMatch(/id="faq-compte"[^>]*role="status"|role="status"[^>]*id="faq-compte"/);
+  });
+});
+
+describe('logo', () => {
+  it("le pied de page reprend le logo de l'en-tête par <use>, sans répéter ses tracés", () => {
+    for (const r of SITE_ROUTES) {
+      const html = renderSitePage(r, ctx);
+      expect(html.match(/data-logo="horizontal"/g), r.path).toHaveLength(4);
+      for (const id of ['site-logo-on-dark', 'site-logo-on-light']) {
+        expect(html.match(new RegExp(`id="${id}"`, 'g')), r.path).toHaveLength(1);
+        expect(html, r.path).toContain(`<use href="#${id}"`);
+      }
+      // Tracé du mot-symbole : une fois par encre, dans l'en-tête seulement
+      expect(html.split(LOGO_WORDMARK.d).length - 1, r.path).toBe(2);
+      expect(html.match(/role="img" aria-label="Tessera"/g), r.path).toHaveLength(4);
+    }
   });
 });
