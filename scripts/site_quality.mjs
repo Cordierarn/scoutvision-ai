@@ -259,15 +259,20 @@ for (const [device, viewport] of Object.entries(VIEWPORTS)) {
   await ctx.close();
 }
 
-// ----- Cibles : tout contrôle qui n'est pas un lien dans le texte mesure au moins 44 × 44 px -----
+// ----- Cibles : tout contrôle mesure au moins 44 × 44 px (taille de WCAG 2.5.5), sauf un lien dans une phrase -----
+// (exception « inline » de 2.5.8). Un lien seul dans son bloc est mesuré, même affiché en ligne.
 for (const path of ['/', '/features', '/pricing', '/help']) {
   for (const [device, viewport] of Object.entries(VIEWPORTS)) {
     const { ctx, page } = await open(path, { viewport });
-    const small = await page.evaluate(() => [...document.querySelectorAll('a, button, summary, input, select')]
-      .filter(e => getComputedStyle(e).display !== 'inline' && !e.classList.contains('site-skip'))
+    const small = await page.evaluate(() => {
+      const blockOf = e => { let p = e.parentElement; while (p && getComputedStyle(p).display === 'inline') p = p.parentElement; return p; };
+      const inSentence = e => e.tagName === 'A' && getComputedStyle(e).display === 'inline' && blockOf(e)?.textContent.trim() !== e.textContent.trim();
+      return [...document.querySelectorAll('a, button, summary, input, select')]
+      .filter(e => !inSentence(e) && !e.classList.contains('site-skip'))
       .map(e => ({ e, r: e.getBoundingClientRect() }))
       .filter(({ r }) => r.width > 0 && (r.width < 44 || r.height < 44))
-      .map(({ e, r }) => `${e.tagName.toLowerCase()} « ${(e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 30)} » ${Math.round(r.width)}×${Math.round(r.height)}`));
+      .map(({ e, r }) => `${e.tagName.toLowerCase()} « ${(e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 30)} » ${Math.round(r.width)}×${Math.round(r.height)}`);
+    });
     check('keyboard', `${path} ${device} : cibles d'au moins 44 × 44 px`, small.length === 0, small.slice(0, 4).join(' | '));
     await ctx.close();
   }

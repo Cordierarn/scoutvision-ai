@@ -616,7 +616,7 @@ export const HomePage: React.FC<{ ctx: SiteContext }> = ({ ctx }) => {
       <SectionTransition id="travail" index="04" eyebrow="Le travail de recrutement" title="Du repérage au dossier, fonction par fonction"
         intro="Chaque fonction ci-dessous existe dans l'application ; l'étiquette dit quelles offres la comprennent, d'après le catalogue appliqué par le serveur.">
         <Workflow ctx={ctx} />
-        <p className="mt-8"><a className="site-link" href="/features">Toutes les fonctionnalités</a></p>
+        <p className="mt-8"><a className="site-link site-link-standalone" href="/features">Toutes les fonctionnalités</a></p>
       </SectionTransition>
 
       <SectionTransition id="apercus" index="05" eyebrow="Dans l'application" tone="surface" title="Trois modules, en aperçu"

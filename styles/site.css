@@ -88,6 +88,8 @@ body.site-body { overflow: auto; overflow-x: clip; }
 /* Lien de texte : toujours souligné (la couleur ne porte pas seule l'information) */
 .site-link { color: var(--ts-color-text-primary); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--ts-color-border-control); }
 .site-link:hover { text-decoration-color: currentColor; }
+/* Lien seul dans son bloc (hors d'une phrase) : cible de 44 px comme les autres contrôles */
+.site-link-standalone { display: inline-flex; align-items: center; min-height: 44px; }
 
 /* Boutons de page : même dessin que .sv-btn, à la taille d'un appel à l'action (48 px) */
 .site-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: var(--ts-radius-md); font: var(--ts-type-heading-s); text-decoration: none; transition: background-color var(--ts-duration-fast) ease-out, border-color var(--ts-duration-fast) ease-out, color var(--ts-duration-fast) ease-out; }
