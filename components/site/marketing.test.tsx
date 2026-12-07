@@ -48,7 +48,7 @@ const elementAt = (html: string, start: number, tag: string) => {
 describe('exemples fictifs', () => {
   it('similarité : écarts identiques au tableau de comparaison, score possible (100 − écart moyen)', () => {
     const s = SIMILARITY_EXAMPLE;
-    const gaps = new Map(COMPARISON_ROWS.map(r => [EXAMPLE_LABELS[r.metric], Math.abs(r.values.A! - r.values.B!)]));
+    const gaps = new Map<string, number>(COMPARISON_ROWS.map(r => [EXAMPLE_LABELS[r.metric], Math.abs(r.values.A! - r.values.B!)]));
     [...s.closest, ...s.furthest].forEach(c => expect(gaps.get(c.label), c.label).toBe(c.gap));
     // Les autres métriques comparables ont un écart compris entre le plus grand des proches et le plus petit des éloignés
     const known = [...gaps.values()].reduce((a, b) => a + b, 0), rest = s.comparable - gaps.size;
