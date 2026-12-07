@@ -61,22 +61,24 @@ export const PercentileBar: React.FC<{ pct: number | null }> = ({ pct }) => {
 
 /**
  * Profil fictif en barres de percentile groupées par famille (lecture « Toutes les métriques »).
- * `annotated` : repères numérotés repris par les notes de marge de la section Méthode.
+ * `annotated` : repères numérotés repris par les notes de marge de la section Méthode ; chaque palier garde la place
+ * d'un repère, pour que les paliers s'alignent qu'ils en portent un ou non.
+ * Sous 640 px, le palier passe sous la valeur (même texte, colonne masquée) : la barre garde une longueur lisible.
  */
 export const ProductProof: React.FC<{ annotated?: boolean }> = ({ annotated = false }) => {
   const p = FICTIONAL_PROFILE;
-  const mark = (n: number) => (annotated ? <AnnotationMark n={n} /> : null);
+  const mark = (n: number) => (!annotated ? null : n ? <AnnotationMark n={n} /> : <span className="site-annot-mark site-annot-slot" aria-hidden="true" />);
   return (
     <ProofFrame
       id="preuve-titre"
       title={p.name}
       flag="Profil fictif"
-      meta={<>{p.positionLabel} · {p.competition} · {p.season} · {fr.format(p.minutes)} minutes{annotated && <AnnotationMark n={1} />}</>}
+      meta={<><span>{p.positionLabel} · {p.competition} · {p.season} · {fr.format(p.minutes)} minutes</span>{annotated && <AnnotationMark n={1} />}</>}
       caption={<>Profil fictif : nom, compétition et valeurs inventés pour l'exemple. Percentiles par 90 minutes ou en taux, parmi {fr.format(p.population)} {p.populationLabel} du même niveau de compétition, saison {p.season}. Une valeur absente reste « N/D ».</>}
     >
       <table className="site-proof-table">
         <caption className="sr-only">Percentiles du profil fictif, par famille d'actions</caption>
-        <thead className="sr-only"><tr><th scope="col">Action</th><th scope="col">Percentile</th><th scope="col">Palier</th></tr></thead>
+        <thead className="sr-only"><tr><th scope="col">Action</th><th scope="col">Percentile</th><th scope="col" className="site-proof-tier-h">Palier</th></tr></thead>
         <tbody>
           {PROOF_ROWS.map(r => {
             const pct = p.percentiles[r.metric];
@@ -85,8 +87,11 @@ export const ProductProof: React.FC<{ annotated?: boolean }> = ({ annotated = fa
             return (
               <tr key={r.metric}>
                 <th scope="row"><span className="site-proof-family">{r.family}</span>{EXAMPLE_LABELS[r.metric]}</th>
-                <td className="site-proof-bar"><PercentileBar pct={pct} /></td>
-                <td className="site-proof-tier">{tier ? tier.label : 'Absente'}{n ? mark(n) : null}</td>
+                <td className="site-proof-bar">
+                  <PercentileBar pct={pct} />
+                  <span className="site-proof-tier-inline">{tier ? tier.label : 'Absente'}{mark(n)}</span>
+                </td>
+                <td className="site-proof-tier">{tier ? tier.label : 'Absente'}{mark(n)}</td>
               </tr>
             );
           })}

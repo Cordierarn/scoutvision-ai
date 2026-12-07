@@ -24,7 +24,7 @@ import { availability } from './availability';
 import { ProductProof, accessCta, withheldSentence } from './sections';
 import { Cta } from './SiteLayout';
 import {
-  DossierProgress, EditorialHero, EvidenceFragment, MetricAnnotation, MotionBoundary, OfferTag,
+  DossierProgress, EditorialHero, EvidenceFragment, MetricAnnotation, MotionBoundary, OfferPair, OfferTag,
   ProductViewport, ScrollNarrative, SectionTransition, assembleVars, siteNumberFormat,
 } from './primitives';
 import {
@@ -44,6 +44,10 @@ const DOSSIER_STEPS = ['Besoin', 'Filtrage', 'Comparaison', 'Contexte', 'Rapport
 // ============================================
 // ACCROCHE : LE DOSSIER EN COURS D'ASSEMBLAGE
 // ============================================
+
+/** Provenance d'une tuile dans sa rangée : la première vient de la gauche, la dernière de la droite, celles du milieu
+ * du haut ; les pièces voisines convergent sans jamais se recouvrir pendant l'assemblage */
+const tileFrom = (j: number, n: number): 'left' | 'right' | 'up' => (n === 1 ? 'up' : j === 0 ? 'left' : j === n - 1 ? 'right' : 'up');
 
 /** Tessellation de profil du rôle d'exemple : fonction de mise en page du produit, percentiles fictifs */
 const HeroDossier: React.FC = () => {
@@ -69,13 +73,13 @@ const HeroDossier: React.FC = () => {
           <div key={r.id} className="site-tess-row">
             <p className="site-tess-family">{r.label} <span className="tabular-nums">{pctShare(r.share)}</span></p>
             <ul className="site-tess-tiles" style={{ '--cols': r.columns } as React.CSSProperties}>
-              {r.tiles.map(t => {
+              {r.tiles.map((t, j) => {
                 const i = order++;
                 const selected = t.metric === 'Progressive passes per 90';
                 return (
                   <li key={t.metric} className="site-tile" data-tier={t.tier ?? undefined} data-missing={t.percentile === null || undefined}
                     data-selected={selected || undefined}
-                    style={{ ...assembleVars(i, i % 2 ? 'right' : 'left'), '--span': t.columns } as React.CSSProperties}>
+                    style={{ ...assembleVars(i, tileFrom(j, r.tiles.length)), '--span': t.columns } as React.CSSProperties}>
                     <span className="site-tile-label">{metricLabel(t.metric)}</span>
                     <span className="site-tile-value">
                       {t.percentile === null ? <>N/D<span className="sr-only"> (donnée absente)</span></> : <>P{t.percentile}<span className="sr-only">, palier {PERCENTILE_TIERS[t.tier!].label.toLowerCase()}</span></>}
@@ -90,10 +94,10 @@ const HeroDossier: React.FC = () => {
       </div>
 
       <ul className="site-frags">
-        <EvidenceFragment kind="Population" span={6} order={order++} from="left">
+        <EvidenceFragment kind="Population" span={7} order={order++} from="left">
           {fr.format(p.population)} {p.populationLabel} du même niveau de compétition, saison {p.season}
         </EvidenceFragment>
-        <EvidenceFragment kind="Fiabilité de l'échantillon" span={6} order={order++} from="right">
+        <EvidenceFragment kind="Fiabilité de l'échantillon" span={5} order={order++} from="right">
           {fr.format(p.minutes)} minutes, soit environ {p.fullMatches} matchs complets
         </EvidenceFragment>
         <EvidenceFragment kind="Observation du scout" span={7} order={order++} from="left">
@@ -132,7 +136,7 @@ const SignalChain: React.FC = () => {
       <p id="chaine-titre" className="sr-only">Une mesure, de la donnée brute à la pièce du dossier (exemple fictif)</p>
       <ol className="site-chain">
         {steps.map((st, i) => (
-          <li key={st.kind} className="site-chain-step">
+          <li key={st.kind} className="site-chain-step" style={{ '--ci': i } as React.CSSProperties}>
             <p className="site-eyebrow"><span className="site-index">{i + 1}</span>{st.kind}</p>
             <p className="site-chain-value">{st.value}</p>
             <p className="site-note">{st.note}</p>
@@ -244,7 +248,7 @@ const ContextFigure: React.FC<{ ctx: SiteContext }> = ({ ctx }) => {
         </div>
         <div data-withheld>
           <dt>Projection dans votre équipe</dt>
-          <dd>Recrutement : <OfferTag text={availability('recruitment.use', ctx)} /></dd>
+          <dd><OfferPair label="Recrutement :" text={availability('recruitment.use', ctx)} /></dd>
         </div>
       </dl>
     </ProductViewport>
@@ -256,7 +260,7 @@ const ReportFigure: React.FC<{ ctx: SiteContext }> = ({ ctx }) => {
   return (
     <ProductViewport id="seq-rapport" path="Scouting" module="Rapports de scouting · dossier">
       <DossierProgress steps={DOSSIER_STEPS} current={4} />
-      <p className="site-vp-heading">{p.name} · {p.season} <span className="site-status">À observer</span></p>
+      <p className="site-vp-heading"><span>{p.name} · {p.season}</span> <span className="site-status">À observer</span></p>
       <p className="site-vp-blind"><EyeOff className="w-4 h-4 shrink-0" aria-hidden /><span>Évaluation en aveugle : chiffres masqués jusqu'à la première note globale du scout.</span></p>
       <table className="site-vp-table">
         <caption className="sr-only">Écart entre la note du scout et la bande de percentile (exemple fictif)</caption>
@@ -275,8 +279,8 @@ const ReportFigure: React.FC<{ ctx: SiteContext }> = ({ ctx }) => {
         </tbody>
       </table>
       <p className="site-vp-tags">
-        <span>Export PDF</span><OfferTag text={availability('export.pdf', ctx)} />
-        <span>Rédaction par l'IA</span><OfferTag text={availability('ai.scout_report', ctx)} />
+        <OfferPair label="Export PDF" text={availability('export.pdf', ctx)} />
+        <OfferPair label="Rédaction par l'IA" text={availability('ai.scout_report', ctx)} />
       </p>
     </ProductViewport>
   );
@@ -290,35 +294,35 @@ const Narrative: React.FC<{ ctx: SiteContext }> = ({ ctx }) => (
         key: 'besoin',
         title: 'Besoin : décrire le profil recherché',
         text: <p>Le Chasseur de pépites part de l'un des 27 rôles tactiques, regroupés en neuf catégories, ou d'un rôle que vous composez. Un rôle fixe des critères éliminatoires, un percentile minimum parmi les joueurs du même poste et du même niveau de compétition, puis des critères de classement pondérés. Vous ajoutez vos contraintes d'âge et de temps de jeu.</p>,
-        note: <>Chasseur de pépites : <OfferTag text={availability('prospects.use', ctx)} /></>,
+        note: <OfferPair label="Chasseur de pépites :" text={availability('prospects.use', ctx)} />,
         figure: <NeedFigure />,
       },
       {
         key: 'filtrage',
         title: 'Filtrage : réduire le champ sans rien deviner',
         text: <p>L'entonnoir dit combien de joueurs franchissent chaque étape : poste, contraintes, profil, critères du rôle. Un joueur à qui manque un percentile éliminatoire est compté à part, en « données insuffisantes » : ni éligible, ni noté zéro. Les joueurs à faible temps de jeu ont leur propre onglet, avec des valeurs tempérées et un intervalle à 90 %.</p>,
-        note: <>Petits temps de jeu : <OfferTag text={availability('prospects.small_samples', ctx)} /></>,
+        note: <OfferPair label="Petits temps de jeu :" text={availability('prospects.small_samples', ctx)} />,
         figure: <FilterFigure />,
       },
       {
         key: 'comparaison',
         title: 'Comparaison : mêmes axes, écarts expliqués',
         text: <p>Comparaison place jusqu'à quatre joueurs sur les mêmes axes. Joueurs similaires cherche les profils proches d'un joueur de référence : le score vaut 100 moins l'écart moyen de percentile sur les douze métriques fixes du poste, et il n'est affiché qu'à partir de huit métriques comparables. « Pourquoi similaire ? » montre les composantes qui le portent.</p>,
-        note: <>Comparaison : <OfferTag text={availability('comparison.use', ctx)} /> · Joueurs similaires : <OfferTag text={availability('similarity.use', ctx)} /></>,
+        note: <><OfferPair label="Comparaison :" text={availability('comparison.use', ctx)} /> · <OfferPair label="Joueurs similaires :" text={availability('similarity.use', ctx)} /></>,
         figure: <CompareFigure />,
       },
       {
         key: 'contexte',
         title: 'Contexte : situer chaque chiffre',
         text: <p>Un percentile dit sa population : poste, niveau de compétition, saison. La fiche joueur indique la fiabilité des valeurs par 90 minutes selon le temps de jeu, et l'Analyse d'équipe situe le joueur dans un collectif : style de jeu, réseau de passes, profondeur de l'effectif. Sous cinq matchs, aucun style n'est nommé ; de cinq à neuf, c'est une tendance ; à partir de dix, un style observé.</p>,
-        note: <>Projeter un candidat dans votre équipe relève du Recrutement : <OfferTag text={availability('recruitment.use', ctx)} /></>,
+        note: <>Projeter un candidat dans votre équipe relève du <OfferPair label="Recrutement :" text={availability('recruitment.use', ctx)} /></>,
         figure: <ContextFigure ctx={ctx} />,
       },
       {
         key: 'rapport',
         title: 'Rapport : observer, puis décider',
         text: <p>Le rapport de scouting fige les chiffres de la saison et recueille vos observations, en vidéo ou en direct, sur les critères du rôle et sur quatre dimensions que les données ne mesurent pas, comme l'orientation avant réception. En évaluation en aveugle, les chiffres restent masqués jusqu'à votre première note globale, ou jusqu'à ce que vous les révéliez. Note du scout et percentile se lisent côte à côte, sans score fusionné.</p>,
-        note: <>Rapports de scouting : <OfferTag text={availability('reports.dossier', ctx)} /></>,
+        note: <OfferPair label="Rapports de scouting :" text={availability('reports.dossier', ctx)} />,
         figure: <ReportFigure ctx={ctx} />,
       },
     ]}
@@ -352,9 +356,9 @@ const ComparisonRoom: React.FC = () => {
       </div>
       <ul className="site-legend" aria-label="Légende">
         {COMPARISON_CANDIDATES.map(c => (
-          <li key={c.id}><LegendShape shape={c.shape} selected={c.selected} />{c.id} : {c.name}{c.selected && ' (sélectionné, contour cuivre)'}</li>
+          <li key={c.id}><LegendShape shape={c.shape} selected={c.selected} /><span>{c.id} : {c.name}{c.selected && <span className="site-room-strip-note"> (sélectionné, contour cuivre)</span>}</span></li>
         ))}
-        <li><span className="site-legend-missing" aria-hidden="true">N/D</span>donnée absente : aucun repère</li>
+        <li><span className="site-legend-missing" aria-hidden="true">N/D</span><span>donnée absente<span className="site-room-strip-note"> : aucun repère</span></span></li>
       </ul>
       <table className="site-room-table">
         <caption className="sr-only">Comparaison de trois candidats fictifs, percentiles par métrique</caption>
@@ -362,7 +366,7 @@ const ComparisonRoom: React.FC = () => {
           <tr>
             <th scope="col">Métrique</th>
             {COMPARISON_CANDIDATES.map(c => <th key={c.id} scope="col" className="site-num"><abbr title={c.name}>{c.id}</abbr></th>)}
-            <th className="site-room-strip-h" aria-hidden="true">0 · 50 · 100</th>
+            <th className="site-room-strip-h" aria-hidden="true"><span className="site-room-axis"><span>0</span><span>50</span><span>100</span></span></th>
           </tr>
         </thead>
         <tbody>
@@ -638,7 +642,7 @@ export const HomePage: React.FC<{ ctx: SiteContext }> = ({ ctx }) => {
         <Method />
       </SectionTransition>
 
-      <section className="site-section site-final" aria-labelledby="fin-titre">
+      <section className="site-section site-tone-surface site-final" aria-labelledby="fin-titre">
         <div className="site-wrap site-final-row">
           <div>
             <h2 id="fin-titre" className="site-h2">Assembler le prochain dossier</h2>

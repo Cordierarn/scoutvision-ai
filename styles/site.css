@@ -141,7 +141,8 @@ body.site-body { overflow: auto; overflow-x: clip; }
 @media (min-width: 640px) { .site-proof, .site-dossier, .site-room { padding: 24px; } }
 .site-proof-head, .site-room-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
 .site-proof-title { font: var(--ts-type-title-section); color: var(--ts-color-text-primary); }
-.site-proof-meta { margin-top: 4px; display: flex; align-items: center; flex-wrap: wrap; }
+.site-proof-meta { margin-top: 4px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.site-proof-meta > .site-annot-mark { margin-left: 0; }
 .site-proof-body { margin-top: 16px; }
 .site-proof-caption { margin-top: 16px; }
 .site-flag { font: var(--ts-type-label); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ts-color-text-secondary); border: 1px dashed var(--ts-color-border-control); border-radius: var(--ts-radius-xs); padding: 2px 8px; }
@@ -169,7 +170,8 @@ body.site-body { overflow: auto; overflow-x: clip; }
 
 /* Pièces du dossier */
 .site-frags { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 16px 0 0; padding: 0; }
-.site-frag { flex: var(--span, 6) 1 200px; border: 1px solid var(--ts-color-border-subtle); border-radius: var(--ts-radius-xs); background: var(--ts-color-bg-raised); padding: 10px 12px; }
+/* Largeur proportionnelle à --span (base nulle) : deux rangées 7 / 5 partagent la même gouttière ; seule sous 408 px */
+.site-frag { flex: var(--span, 6) 1 0; min-width: 200px; border: 1px solid var(--ts-color-border-subtle); border-radius: var(--ts-radius-xs); background: var(--ts-color-bg-raised); padding: 10px 12px; }
 .site-frag-kind { font: var(--ts-type-label); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ts-color-text-tertiary); }
 .site-frag-body { margin-top: 4px; font: var(--ts-type-body-s); color: var(--ts-color-text-primary); }
 .site-frag[data-missing] { border-style: dashed; border-color: var(--ts-color-border-control); background: transparent; }
@@ -183,17 +185,27 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-proof-family { display: block; font: var(--ts-type-footnote); color: var(--ts-color-text-tertiary); }
 .site-proof-bar { width: 46%; }
 .site-proof-tier { text-align: right; color: var(--ts-color-text-tertiary); white-space: nowrap; padding-left: 12px !important; width: 7.5rem; }
+/* Sous 640 px, le palier passe sous la valeur : la colonne du palier (7,5 rem) ne laissait que 7 px à la barre à 320 px */
+.site-proof-tier-inline { display: none; }
+@media (max-width: 639px) {
+  .site-proof-tier, .site-proof-tier-h { display: none; }
+  .site-proof-bar { width: 58%; }
+  .site-proof-tier-inline { display: flex; align-items: center; justify-content: flex-end; margin-top: 4px; font: var(--ts-type-footnote); color: var(--ts-color-text-tertiary); }
+}
 .site-pbar-row { display: flex; align-items: center; gap: 8px; }
-.site-pbar { position: relative; flex: 1; height: 8px; border-radius: var(--ts-radius-xs); background: var(--ts-color-bg-raised); }
+/* Piste cernée (filet de contrôle) : la partie vide de l'échelle 0-100 se lit, la longueur de la barre aussi */
+.site-pbar { position: relative; flex: 1; height: 8px; border-radius: var(--ts-radius-xs); background: var(--ts-color-bg-raised); box-shadow: inset 0 0 0 1px var(--ts-color-border-control); }
 .site-pbar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to right, transparent calc(25% - 0.5px), var(--ts-color-border-strong) calc(25% - 0.5px), var(--ts-color-border-strong) calc(25% + 0.5px), transparent calc(25% + 0.5px), transparent calc(50% - 0.5px), var(--ts-color-border-strong) calc(50% - 0.5px), var(--ts-color-border-strong) calc(50% + 0.5px), transparent calc(50% + 0.5px), transparent calc(75% - 0.5px), var(--ts-color-border-strong) calc(75% - 0.5px), var(--ts-color-border-strong) calc(75% + 0.5px), transparent calc(75% + 0.5px)); }
 .site-pbar-fill { position: relative; z-index: 1; display: block; height: 100%; border-radius: var(--ts-radius-xs); }
-.site-pbar-missing { background: transparent; border: 1px dashed var(--ts-color-border-control); }
+.site-pbar-missing { background: transparent; border: 1px dashed var(--ts-color-border-control); box-shadow: none; }
 .site-pbar-missing::after { display: none; }
 .site-pbar-value { min-width: 2.75rem; text-align: right; font-weight: 500; color: var(--ts-color-text-primary); font-variant-numeric: tabular-nums lining-nums; }
 .site-pbar-value-missing { color: var(--ts-color-text-tertiary); }
 
 /* Notes de marge reliées à leur valeur par un repère numéroté (filet neutre : le cuivre reste à la sélection) */
 .site-annot-mark { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: 8px; border: 1.5px solid var(--ts-color-border-strong); border-radius: var(--ts-radius-xs); font: 600 12px/1 var(--ts-font-sans); color: var(--ts-color-text-primary); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+/* Place d'un repère absent : les paliers s'alignent, qu'ils portent un repère ou non */
+.site-annot-slot { visibility: hidden; }
 .site-annots { display: grid; gap: 22px; margin: 0; }
 .site-annot-term { display: flex; align-items: center; gap: 10px; font: var(--ts-type-heading-s); color: var(--ts-color-text-primary); }
 .site-annot-term .site-annot-mark { margin-left: 0; }
@@ -230,6 +242,11 @@ body.site-body { overflow: auto; overflow-x: clip; }
   .site-narr { gap: 0; }
   .site-narr-step { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--ts-layout-gutter); align-items: start; padding-block: 56px; }
   .site-narr-step + .site-narr-step { border-top: 1px solid var(--ts-color-border-subtle); }
+  /* Même rythme que les autres sections (40 px sous l'introduction, 96 px en bas) : la première étape n'ajoute pas sa
+     marge haute ; la dernière garde sa marge basse, où la pièce entre de 32 px au plus sans être coupée par le
+     confinement de l'étape, et la section retire autant de la sienne */
+  .site-narr-step:first-child { padding-top: 0; }
+  .site-section:has(.site-narr) { padding-bottom: 40px; }
   .site-narr-text { grid-column: 1 / span 5; padding-top: 8px; }
   .site-narr-fig { grid-column: 7 / span 6; }
 }
@@ -242,7 +259,9 @@ body.site-body { overflow: auto; overflow-x: clip; }
 
 /* ---------- Aperçus de l'application (reconstitués, jamais des captures) ---------- */
 .site-viewport { margin: 0; border: 1px solid var(--ts-color-border-subtle); border-radius: var(--ts-radius-md); background: var(--ts-color-bg-canvas); }
-.site-viewport-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 10px 16px; border-bottom: 1px solid var(--ts-color-border-subtle); border-radius: var(--ts-radius-md) var(--ts-radius-md) 0 0; background: var(--ts-color-bg-surface); }
+/* Barre de fenêtre toujours sur deux lignes (module, puis mention) : même hauteur pour toutes les fenêtres, quelle que
+   soit la longueur du chemin ou la largeur de la carte */
+.site-viewport-bar { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--ts-color-border-subtle); border-radius: var(--ts-radius-md) var(--ts-radius-md) 0 0; background: var(--ts-color-bg-surface); }
 .site-viewport-title { font: var(--ts-type-body-s); font-weight: 600; color: var(--ts-color-text-primary); }
 .site-viewport-path { font-weight: 400; color: var(--ts-color-text-tertiary); }
 .site-viewport-body { padding: 16px; display: grid; gap: 12px; }
@@ -274,6 +293,8 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-nd { display: inline-block; padding: 0 6px; border: 1px dashed var(--ts-color-border-control); border-radius: var(--ts-radius-xs); color: var(--ts-color-text-tertiary); }
 .site-tag { display: inline-flex; align-items: center; font: var(--ts-type-body-s); color: var(--ts-color-text-secondary); border: 1px solid var(--ts-color-border-control); border-radius: var(--ts-radius-xs); padding: 1px 8px; white-space: nowrap; }
 .site-tag[data-withheld] { border-style: dashed; color: var(--ts-color-text-tertiary); }
+/* Libellé et étiquette d'offre (OfferPair) : passent à la ligne ensemble */
+.site-offer { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 0.4em; max-width: 100%; }
 
 /* Entonnoir */
 .site-funnel { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
@@ -304,7 +325,7 @@ body.site-body { overflow: auto; overflow-x: clip; }
 
 .site-previews { display: grid; gap: 24px; }
 @media (min-width: 1024px) {
-  .site-previews { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--ts-layout-gutter); align-items: start; }
+  .site-previews { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--ts-layout-gutter); align-items: stretch; }
   /* Tableau puis liste de suivi à gauche, réseau à droite sur deux rangées (ordre du DOM : tableau, réseau, liste) */
   .site-previews > :nth-child(1) { grid-column: 1 / span 7; grid-row: 1; }
   .site-previews > :nth-child(2) { grid-column: 8 / span 5; grid-row: 1 / span 2; }
@@ -318,14 +339,22 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-room-table { margin-top: 16px; }
 .site-room-table th, .site-room-table td { padding: 10px 8px; border-top: 1px solid var(--ts-color-border-subtle); vertical-align: middle; }
 .site-room-table thead th { border-top: 0; font: var(--ts-type-footnote); color: var(--ts-color-text-tertiary); text-align: left; }
-.site-room-table thead th.site-num { text-align: right; }
+.site-room-table thead th.site-num { text-align: right; width: 3.5rem; }
+.site-room-table thead th:first-child { padding-left: 0; }
 .site-room-table thead abbr { text-decoration: none; }
 .site-room-table tbody th { text-align: left; font-weight: 400; color: var(--ts-color-text-secondary); padding-left: 0; }
 .site-room-table td { color: var(--ts-color-text-primary); }
 .site-room-strip, .site-room-strip-h { width: 38%; }
 /* Hauteur liée à la largeur (rapport du viewBox) : les marqueurs gardent leur forme, la forme distingue les candidats */
 .site-room-strip svg { display: block; width: 100%; height: auto; }
-@media (max-width: 639px) { .site-room-strip, .site-room-strip-h { display: none; } }
+/* Graduation de la bande : chaque nombre centré sur son repère (0, 50 et 100 sont à 4, 104 et 204 sur 208) */
+.site-room-axis { display: block; position: relative; height: 1.25em; }
+.site-room-axis > span { position: absolute; top: 0; transform: translateX(-50%); }
+.site-room-axis > span:nth-child(1) { left: 1.923%; }
+.site-room-axis > span:nth-child(2) { left: 50%; }
+.site-room-axis > span:nth-child(3) { left: 98.077%; }
+/* Sous 640 px la bande n'est pas affichée : la légende ne décrit plus ses marqueurs */
+@media (max-width: 639px) { .site-room-strip, .site-room-strip-h, .site-room .site-legend svg, .site-room-strip-note { display: none; } }
 .site-strip-track { stroke: var(--ts-color-border-strong); stroke-width: 1; }
 .site-strip-tick { stroke: var(--ts-color-border-subtle); stroke-width: 1; }
 .site-strip-mid { stroke: var(--ts-color-border-control); stroke-width: 1; }
@@ -413,22 +442,28 @@ body.site-body { overflow: auto; overflow-x: clip; }
   }
 
   @supports (animation-timeline: view()) {
-    [data-motion="assemble"] .site-chain-step {
+    /* Le contenu de chaque cellule monte de 12 px, cellule après cellule (--ci) pendant que la chaîne entre dans
+       l'écran ; la cellule ne bouge pas, ses filets restent joints au cadre. Chronologie : celle de la cellule */
+    [data-motion="assemble"] .site-chain-step { view-timeline: --site-cell block; }
+    [data-motion="assemble"] .site-chain-step > * {
+      --fy: 1;
       animation: site-assemble linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 70%;
+      animation-timeline: --site-cell;
+      animation-range: entry calc(var(--ci, 0) * 12%) entry calc(52% + var(--ci, 0) * 12%);
     }
     @media (min-width: 1024px) and (min-height: 720px) {
       [data-motion="narrative"] .site-narr-step { view-timeline: --site-step block; }
+      /* La pièce entre pendant que l'étape monte dans l'écran ; sa tuile du fil s'allume quand le texte de l'étape
+         colle (haut de l'étape près du haut de l'écran) : l'avancée du dossier coïncide avec la lecture de l'étape */
       [data-motion="narrative"] .site-narr-fig {
         animation: site-narr-in linear both;
         animation-timeline: --site-step;
-        animation-range: entry 0% entry 45%;
+        animation-range: cover 5% cover 35%;
       }
       [data-motion="narrative"] .site-narr-fig .site-progress-tiles li[data-state="current"] {
         animation: site-piece-in linear both;
         animation-timeline: --site-step;
-        animation-range: entry 25% entry 75%;
+        animation-range: cover 40% cover 55%;
       }
     }
   }

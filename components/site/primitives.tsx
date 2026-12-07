@@ -222,3 +222,9 @@ export const ProductViewport: React.FC<{
 export const OfferTag: React.FC<{ text: string }> = ({ text }) => (
   <span className="site-tag" data-withheld={text.startsWith('Pas encore') || undefined}>{text}</span>
 );
+
+/** Libellé et son étiquette d'offre, jamais séparés par un retour à la ligne : le couple passe à la ligne entier, et
+ * l'étiquette ne descend sous son libellé que si le couple ne tient pas sur une ligne */
+export const OfferPair: React.FC<{ label: React.ReactNode; text: string }> = ({ label, text }) => (
+  <span className="site-offer"><span>{label}</span><OfferTag text={text} /></span>
+);
