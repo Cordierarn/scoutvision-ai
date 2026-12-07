@@ -68,22 +68,141 @@ lightens the gzip document as well:
   (quality 11, `node:zlib`, off the main thread, kept in the existing per-route cache) next to gzip, and served when
   the browser accepts `br`. Robots and sitemap never get Brotli (gzip above 1 KB; both are shorter and go
   uncompressed). Same body, same ETag, `Vary: Accept-Encoding` unchanged. Brotli's window spans the whole page, so
-  it alone is enough: the final home page with the footer logo drawn in full would weigh 12,952 B. No dependency, no
-  configuration.
+  it alone is enough: the home page with the footer logo drawn in full weighed 12,952 B (measured on the previous
+  version, 13,031 B with `<use>`). No dependency, no configuration.
 - **The footer logo reuses the header logo** (`<use>` pointing at the header `<svg>`, `SiteLogo copy`). The
   wordmark path weighs about 2.8 KB compressed per copy and the footer is too far from the header for gzip's 32 KB
   window to share them: the final gzip document drops from 18.5 to 15.8 KB, which helps clients without Brotli but
   still leaves them above the first round trip. Same geometry, same inks, same accessible name. `TesseraLogo` gains an
   optional `id`.
 
-Home page, final version: 74,443 B of HTML, 13,031 B with Brotli (15,765 B with gzip).
+Home page, final build (`4c3aae8`): 74,369 B of HTML, 12,995 B with Brotli as served (15,756 B with gzip level 9).
 
-Rejected: trimming copy or sections to fit the window (the page order and content are the brief), inlining or
-splitting styles (the stylesheet is shared with the application), an external logo image (two extra requests, one
-per ink, for a mark that must render with the first paint).
+Rejected: trimming copy or sections to fit the window (the page order and content are the brief), inlining the
+styles in the document (they would push it past the first round trip again), an external logo image (two extra
+requests, one per ink, for a mark that must render with the first paint).
+
+## Base stylesheet of the public pages
+
+**Problem.** Under 4× CPU throttling the previous version of this pull request painted `/features` 7.7 % later than
+before on desktop and 12.5 % on mobile (60 passes each), and doubled its blocking time at load (20 → 37 ms). Traces of
+the first paint showed style recalculation and layout both growing. The public pages loaded the application's
+stylesheet: its Tailwind base sets 51 `--tw-*` custom properties on every element and pseudo-element
+(`*, ::before, ::after`), so every element the redesign added cost style work whether it used them or not.
+
+**Decision: the public pages compile their own base stylesheet.** `styles/site-base.css` imports the same
+`styles/index.css` (tokens, fonts, base rules, focus, selection, `sv-*` primitives) and compiles it with
+`tailwind.site.config.js`: the application's configuration, with `content` limited to the files that produce public
+markup (`SITE_CONTENT`: `site.html`, `site.ts`, `components/site/`, `components/brand/`, `server/site/`) and
+`experimental.optimizeUniversalDefaults`, which sets the `--tw-*` defaults only on the elements whose utilities read
+them (in the current markup `.transform`, `.filter` and `.tabular-nums`). `site.ts` imports it instead of
+`styles/index.css`; the application keeps `tailwind.config.js` and its stylesheet unchanged (same file hash).
+
+| Measure (production builds) | Previous version | Final |
+|---|---|---|
+| Stylesheets on a public page (gzip level 9) | 2 files, 22,265 B | 1 file, 11,721 B |
+| Style recalculation before first paint, `/features` 4× CPU (21 passes) | 41.6 ms desktop, 38.6 ms mobile | 33.6 ms, 28.7 ms |
+| `/features` LCP 4× CPU vs before the phase (60 passes) | +7.7 % desktop, +12.5 % mobile | −1.9 %, +5.2 % |
+| Lighthouse LCP, all four routes (median of 5; previous version from the earlier run) | 903 to 906 ms | 753 to 755 ms |
+| Full-page screenshots identical to the previous version | — | 135 of 135 |
+
+**Guard.** `components/site/siteStylesheet.test.ts` renders every public route in the contexts that change the
+markup, compiles the same stylesheet with the same configuration but with that rendered markup as its only content,
+and requires every rule this produces (at-rule context, selector and declarations) to exist in the stylesheet compiled
+on `SITE_CONTENT`: a class written by a file missing from `SITE_CONTENT` fails it, whichever file writes it (a
+non-regression case adds an application primitive and an arbitrary-value utility and expects both reported). It also
+fails if the universal `--tw-*` rule returns, if the shared base (tokens, `@font-face`, IBM Plex Sans,
+`:focus-visible`, `::selection`) goes missing, or if `site.ts` imports `styles/index.css` again or stops importing
+`styles/site-base.css`. Rule for later work: a new file that writes public markup is added to `SITE_CONTENT`.
+
+**Cost accepted: the sign-in pages no longer find their stylesheet in cache.** Before, a visitor going from a public
+page to `/login` already had the application's stylesheet; now `/login` downloads it. Over the path home → `/login`
+(production builds, gzip level 9) the CSS transferred grows from 22,479 B to 29,348 B, and `/login` makes one more
+render-blocking download. The sign-in pages are unchanged otherwise. Because the application's stylesheet is no longer
+shared with `site.ts`, the hashed file names of the application's JavaScript files changed in the build; their content
+is equivalent (no source change in the application). Accepted: the public pages are the first visit, the sign-in page
+comes once per session.
+
+**Tried and not kept** (each measured on the production build under 4× CPU, against the same baseline):
+
+- Preloading IBM Plex Sans Medium and SemiBold: removes the relayout when they replace the fallback (7 to 8 ms of
+  layout on `/features`) but no LCP gain, and one more request competing with the stylesheet.
+- Three simplifications of the `/features` step grid (start alignment, two tracks, inline offer tags):
+  pixel-identical, no measurable gain.
+- Deferred rendering (`content-visibility: auto`) of the later steps and of the method section of `/features`, on
+  small screens only or at every width: within the noise over 40 passes (at desktop width the small-screen variant
+  adds only a rule that does not apply at that width, yet measured 4 ms apart from the final build), and contrary to
+  the rule that short pages do without it.
+- `optimizeUniversalDefaults` for the application as well: out of scope (the application's pages are frozen, and its
+  stylesheet would change for every page).
+
+## Visual review before merge
+
+Before merge the owner asked to judge the real quality of the design and motion, not only the scores. An independent
+visual review of the home page (screenshots at 320, 390, 768, 1,024 and 1,440 px in both themes, frame captures of
+every animation, DOM measurements) confirmed 9 defects and listed 27 smaller or unverified ones. Every confirmed
+defect was fixed, and most of the others; each fix was measured again in the browser on the production build.
+
+**French typography at render.** Colons, question marks, percent signs, closing guillemets and the middle dot could
+start a line, a season ("2025-26") or a range ("80-100") could break at its hyphen, and "par 90" or "sur 12" could
+split. Rather than writing no-break spaces into every string by hand (and into every new one), the server passes
+the rendered markup through `frenchTypography` (`server/site/typography.ts`): a no-break space before `: ; ! ? » %
+·`, after `«`, between "sur" or "par" and a number and around "à" between two numbers, and number ranges wrapped in a
+`white-space: nowrap` span outside SVG and attributes. No word changes.
+
+- Only U+00A0 is used. The narrow no-break space (U+202F) that French typography prefers and the non-breaking hyphen
+  (U+2011) are outside the Latin-1 subsets of the fonts; either would load one more font file (a test rejects any
+  glyph outside the subsets). For the same reason the straight apostrophes stay: the typographic apostrophe (U+2019)
+  is outside the subsets too.
+- A range span must never be a flex or grid item: it would take the gap of the box (`Élian Torvel ·  2025-26`).
+  `check:site` fails if one is.
+- Headings use `text-wrap: balance` and paragraphs `text-wrap: pretty` where the browser supports them; elsewhere the
+  usual line breaking applies.
+
+**Layout.**
+
+- **Profile bars at 320 px.** The tier column (7.5 rem) left 7 px to the percentile bar. Under 640 px the tier now
+  sits under the value (same text, same order for a screen reader) and the bar gets 91 px at 320 px.
+- **Empty part of the bar.** The track gets a 1 px inset line in the control border token, so the empty part of the
+  0-100 scale reads in both themes and the quartile ticks no longer look like stray marks.
+- **Alignment.** Annotation marks that are absent keep their place (`visibility: hidden`), so tiers line up; the two
+  rows of hero fragments share one gutter (proportional widths 7 / 5); module previews and narrative cards keep a
+  title bar on two lines whatever the length of their path; the comparison room's headers sit on their columns and
+  its 0 · 50 · 100 scale sits on the chart's ticks.
+- **Offer tags.** A label and its offer tag wrap together (`OfferPair`), so "Pro" or "Pas encore ouvert aux offres"
+  never starts a line alone.
+- **Comparison room under 640 px.** The strip chart was already hidden there (the table keeps every value); its
+  legend shapes and the chart notes are now hidden with it, so no legend describes a chart that is not shown.
+- **Rhythm.** The narrative section had 152 px under its last step against 96 px elsewhere; its first step no longer
+  adds its top padding, and the last step keeps its bottom padding, where the entering figure can move by up to
+  32 px without being clipped by the step's containment. The final call to action gets the surface band, so the bands
+  alternate to the end.
+
+**Motion.**
+
+- **Hero assembly.** Two pairs of neighbouring tiles crossed each other on their way in. Each tile now enters from
+  the side it ends on (in each row the first from the left, the last from the right, the others from above);
+  measured overlap during the whole animation: 0 px.
+- **Signal chain.** All cells entered together and the effect was invisible on a large screen. Each cell now has its
+  own view timeline and its content rises 12 px, one cell after the other (`--ci`), as the chain scrolls into view;
+  the cell's border stays in place.
+- **Narrative.** The figure had finished moving before the step text stuck. The figure now enters over 5 to 35 % of
+  the step's passage (`cover`) and the current tile of the dossier progress over 40 to 55 %, which is when the text
+  is stuck.
+- Unchanged: transform only, no opacity on content, no loop, nothing under reduced motion.
+
+**Not changed, with the reason.**
+
+| Observation | Reason |
+|---|---|
+| Straight apostrophes in the display headings | U+2019 is outside the font subsets (one more font file) |
+| A footer link alone on its line at some widths | Footer shared by every public page; the wrapping is correct and the targets stay 44 px high |
+| Player database preview at 320 px: names and positions on two lines | The preview keeps the module's real columns; at that width they leave two lines to a name and its position, nothing is cut or hidden |
+| Page height changes while scrolling the home page | Deferred rendering (`content-visibility: auto`) replaces the reserved size by the real height of each section as it renders; no visible shift (lab CLS after scrolling the whole page: 0.0001 on desktop, 0.0004 on mobile) |
+| Section 05: the two preview columns now end at the same height, leaving space inside the shorter frame | Preferred to frames of different heights side by side |
 
 ## Measurements kept for the decision
 
 Prototype logs and screenshots stay outside the repository (they contain nothing private, but are throw-away).
 The numbers above are copied from those runs; the shipped pages were measured again (see
-[final-report.md](final-report.md#performance)).
+[final-report.md](final-report.md#5-performance)).
