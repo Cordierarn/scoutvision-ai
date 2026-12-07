@@ -7,8 +7,9 @@
  * - la mesure d'audience par l'adaptateur (components/site/analytics.ts), sans fournisseur par défaut : aucun envoi ;
  *   un fournisseur n'est utilisé que si le serveur l'a activé explicitement (balise meta, TESSERA_ANALYTICS).
  * Aucun code ni aucune donnée de l'application n'est importé ici (test de frontière : server/site/site.test.ts).
+ * Feuille de base : styles/index.css compilée avec tailwind.site.config.js (styles/site-base.css).
  */
-import './styles/index.css';
+import './styles/site-base.css';
 import './styles/site.css';
 import { currentTheme, subscribeTheme, toggleTheme } from './theme/theme';
 import { TRACKED_LINKS, analyticsFromDocument } from './components/site/analytics';
