@@ -5,9 +5,10 @@
  * avec deux différences qui ne changent aucun pixel (comparaison de pages entières, phase 5D-R) :
  * - content : seuls les fichiers qui produisent le balisage des pages publiques ; la feuille ne garde que leurs
  *   classes. Un fichier qui ajoute du balisage aux pages publiques doit figurer ici (test : components/site/
- *   siteStylesheet.test.ts, qui compare les classes rendues aux deux configurations) ;
+ *   siteStylesheet.test.ts, qui compile la feuille sur le balisage rendu et exige que chaque règle produite existe
+ *   dans la feuille compilée sur cette liste) ;
  * - optimizeUniversalDefaults : les variables --tw-* ne sont posées que sur les éléments qui les lisent, au lieu de
- *   chaque élément et pseudo-élément (environ 40 propriétés de plus à résoudre par élément au premier rendu).
+ *   chaque élément et pseudo-élément (51 propriétés de plus à résoudre par élément au premier rendu).
  * L'application et les pages de connexion gardent tailwind.config.js et styles/index.css, inchangés.
  */
 import app from './tailwind.config.js';
