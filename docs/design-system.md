@@ -64,8 +64,12 @@ a generated variable.
   account data: it must apply on the login page, so it lives outside the per-account namespaces of
   `services/userStorage.ts` and is never read, copied or cleared by account code. Any other value, or a refused
   storage, gives the dark theme. Theme code touches no cookie, no session and no network.
-- **Reduced motion.** The global rule in `styles/index.css` neutralises animations and transitions, the loading
-  spinner included.
+- **Reduced motion.** The global rule in `styles/index.css` shortens time-based animations and transitions to
+  0.01 ms with a single iteration (the loading spinner included): they still exist and jump to their end state. It
+  does not reach scroll-driven animations, whose progress follows the scroll and ignores the duration. The public
+  pages therefore declare all their motion inside `@media (prefers-reduced-motion: no-preference)` instead, so that
+  under `reduce` no animation, transition or sticky element exists at all (see
+  [Public marketing pages](#public-marketing-pages-phase-5d-r)).
 
 ## Colour tokens
 
@@ -863,6 +867,48 @@ are local simulations, not authenticated production checks.
 - Signing out of all devices has no confirmation step, as before.
 - Customer states were checked with simulated server answers on a local build, not with customer accounts in
   production.
+
+## Public marketing pages (phase 5D-R)
+
+Direction "Evidence Assembly Room": the home page shows how a recruitment dossier is assembled, piece by piece,
+from a statistic to a scouting report. Full report: [docs/phase-5d-r/final-report.md](phase-5d-r/final-report.md).
+
+- **One design system.** The public pages read the same brand tokens as the application (`--ts-*`, Tailwind token
+  classes); `styles/site.css` adds layout and a few site tokens derived from them (`--site-motion-*`,
+  `--site-narrative-top`), never a colour value (`components/site/marketing.test.tsx`).
+- **Primitives** (`components/site/primitives.tsx`, server-rendered, no state, no effect): `EditorialHero`,
+  `SectionTransition` (section with a seam, numbered eyebrow, optional 4 / 7-column split), `EvidenceFragment`,
+  `ProofFrame`, `AnnotationMark` and `MetricAnnotation`, `ScrollNarrative` with `DossierProgress`,
+  `ProductViewport` (reconstructed module preview, always flagged "données fictives"), `OfferTag` (offer text from
+  the catalogue, dashed when withheld), `MotionBoundary`. Header, footer and shell: `PublicHeader`, `PublicFooter`,
+  `MarketingShell` in `components/site/SiteLayout.tsx`. `ReducedMotionFallback` is deliberately not a component: the
+  rendered markup *is* the fallback.
+- **Examples.** Every number on the public pages comes from `components/site/synthetic.ts`: one fictional named
+  player ("Élian Torvel", Division A, 2025-26), the others "Candidat B" to "Candidat E", metric labels identical to
+  `metricLabel`, and each figure says "fictif", "fictives" or "exemple" on screen. The role used in the hero is the
+  real Regista definition (`DEFAULT_ROLE_PRESETS`), drawn with the application's own `buildTessellation`.
+- **Copper** marks the selected piece (2.5 px outline on one tile, the selected candidate's marker), the current
+  step of the dossier thread and the primary action; it never codes a performance. Data take percentile-tier and
+  series tokens; series are also distinguished by shape (square, circle, triangle). A missing value is a dashed
+  outline with "N/D", never a zero-length bar.
+- **Pitch** only as a data support: the pass-network preview, with the direction of attack written and a table of
+  the main links. No decorative pitch, ball or glow.
+- **Motion contract.** Transform only (`translate`, `scale`), never opacity on content, never layout properties.
+  Load-time assembly of the hero dossier: 320 ms (`--ts-duration-emphasis`), 40 ms stagger. Scroll-linked entry of
+  the signal chain cells and of each narrative figure: `animation-timeline: view()` / named `view-timeline`, inside
+  `@supports (animation-timeline: view())`. From 1,024 × 720 px, the text of each narrative step is sticky while its
+  (taller) figure scrolls by; below that, steps stack vertically with no pinning, no scroll snapping and no
+  horizontal scroll. No loop, no canvas, no WebGL, no JavaScript animation, no dependency.
+- **Accessibility.** Every visualisation has a title, its population and season, a legend, and a text equivalent
+  (comparison room: a data table, the strip chart is `aria-hidden`; pass network: a `role="img"` SVG with a title
+  plus a table of the main links). Controls are at least 44 × 44 px except links inside running text. FAQ search on
+  "Démarrer": a native search field revealed by `site.ts`, result count in a `role="status"` region.
+- **Checks.** `npm run check:site` verifies, in Chromium, no animation, transition or sticky element under reduced
+  motion on every route, transform-only and loop-free animations, sticky text on desktop only, the FAQ search, and
+  target sizes. Firefox and WebKit are not installed in this environment and were not checked.
+- **Weight.** The footer logo reuses the header logo through `<use>` (`SiteLogo copy`) instead of repeating its paths,
+  and public pages are served with Brotli when the browser accepts it (`server/site/service.ts`), so the home page
+  fits in the first network round trip ([decision](phase-5d-r/decisions.md#document-weight-and-compression)).
 
 ## Shared primitives
 
