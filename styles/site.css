@@ -66,7 +66,8 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .sv-icon-btn.site-icon-btn { width: 44px; height: 44px; }
 .site-footer { border-top: 1px solid var(--ts-color-border-subtle); }
 .site-footer-grid { display: grid; gap: 24px; padding-block: 40px; }
-@media (min-width: 768px) { .site-footer-grid { grid-template-columns: minmax(0, 1fr) auto; } }
+/* Deux colonnes dès 768 px : la première garde la largeur du logo et de sa mention, la navigation passe à la ligne */
+@media (min-width: 768px) { .site-footer-grid { grid-template-columns: minmax(15rem, 1fr) minmax(0, 2fr); } }
 .site-footer-nav ul { display: flex; flex-wrap: wrap; column-gap: 20px; list-style: none; margin: 0; padding: 0; font: var(--ts-type-body-s); }
 .site-footer-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
 

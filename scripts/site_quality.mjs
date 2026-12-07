@@ -3,8 +3,8 @@
  * Tessera - contrôle des pages publiques dans un vrai navigateur (Chromium, Playwright) : accessibilité (axe,
  * WCAG 2.2 AA), clavier, cibles de 44 × 44 px, mouvement réduit (sur chaque route : ni animation ni élément collé),
  * séquence de l'accueil (texte collé sur grand écran seulement, transform seulement, aucune boucle), recherche de la
- * FAQ, thèmes, mise en page de 320 à 1 600 px, métadonnées, robots.txt et sitemap.xml, décalages de mise en page
- * mesurés (CLS de laboratoire, pas de données de terrain).
+ * FAQ, thèmes, mise en page de 320 à 1 600 px (pied de page compris), métadonnées, robots.txt et sitemap.xml,
+ * décalages de mise en page mesurés (CLS de laboratoire, pas de données de terrain).
  *
  *   npm run build && npm start                      # ou toute instance servant les pages publiques
  *   npm run check:site -- http://localhost:10000 [--json rapport.json]
@@ -247,6 +247,21 @@ for (const path of ['/', '/features', '/pricing', '/help']) {
     check('keyboard', `${path} ${device} : cibles d'au moins 44 × 44 px`, small.length === 0, small.slice(0, 4).join(' | '));
     await ctx.close();
   }
+}
+
+// ----- Pied de page : en deux colonnes, la première garde le logo et sa mention, sans chevaucher la navigation -----
+for (const width of [768, 900, 1024, 1440]) {
+  const { ctx, page } = await open('/', { viewport: { width, height: 900 } });
+  const issues = await page.evaluate(() => {
+    const [info, nav] = [...document.querySelector('.site-footer-grid').children];
+    const box = info.getBoundingClientRect(), navBox = nav.getBoundingClientRect();
+    const meets = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    return [...info.querySelectorAll('svg, p')].map(e => ({ e, r: e.getBoundingClientRect() })).filter(({ r }) => r.width > 0)
+      .filter(({ r }) => r.left < box.left - 1 || r.right > box.right + 1 || meets(r, navBox))
+      .map(({ e, r }) => `${e.tagName.toLowerCase()} ${Math.round(r.left)}-${Math.round(r.right)} (colonne ${Math.round(box.left)}-${Math.round(box.right)})`);
+  });
+  check('layout', `pied de page à ${width} px : logo et mention dans leur colonne, sans chevauchement`, issues.length === 0, issues.slice(0, 3).join(' | '));
+  await ctx.close();
 }
 
 // ----- robots.txt et sitemap.xml -----
