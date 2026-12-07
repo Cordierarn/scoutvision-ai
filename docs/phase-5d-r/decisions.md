@@ -100,11 +100,16 @@ them (in the current markup `.transform`, `.filter` and `.tabular-nums`). `site.
 
 | Measure (production builds) | Previous version | Final |
 |---|---|---|
-| Stylesheets on a public page (gzip level 9) | 2 files, 22,265 B | 1 file, 11,721 B |
-| Style recalculation before first paint, `/features` 4× CPU (21 passes) | 41.6 ms desktop, 38.6 ms mobile | 33.6 ms, 28.7 ms |
-| `/features` LCP 4× CPU vs before the phase (60 passes) | +7.7 % desktop, +12.5 % mobile | −1.9 %, +5.2 % |
-| Lighthouse LCP, all four routes (median of 5; previous version from the earlier run) | 903 to 906 ms | 753 to 755 ms |
+| Stylesheets on a public page (gzip level 9) | 2 files, 22,265 B | 1 file, 11,721 B (12,015 B on `a7d63ad`) |
+| Style recalculation before first paint, `/features` 4× CPU (21 passes) | first run 41.6 ms desktop, 38.6 ms mobile; final session 32.3 ms, 44.8 ms | 33.6 ms, 28.7 ms (`4c3aae8`); 32.4 ms, 32.9 ms (`a7d63ad`) |
+| `/features` LCP 4× CPU vs before the phase (60 passes) | first series +7.7 % desktop, +12.5 % mobile; final session +9.2 %, +8.2 % | −1.9 %, +5.2 % (`4c3aae8`); +4.1 %, 0.0 % (`a7d63ad`) |
+| Lighthouse LCP, all four routes (median of 5; previous version from the earlier run) | 903 to 906 ms | 753 to 755 ms (`4c3aae8`); 751 to 754 ms (`a7d63ad`) |
 | Full-page screenshots identical to the previous version | — | 135 of 135 |
+
+The LCP series show the effect on every run. The traces support the style part of the explanation on mobile in both
+runs, on desktop in the first one only: between two runs of 21 passes the same build moves by up to 9 ms (before the
+phase: 30.4 then 39.2 ms on desktop), so they give a direction, not a size. `a7d63ad` adds the visual review fixes
+on top of `4c3aae8` (final report, sections 5 and 8).
 
 **Guard.** `components/site/siteStylesheet.test.ts` renders every public route in the contexts that change the
 markup, compiles the same stylesheet with the same configuration but with that rendered markup as its only content,
@@ -157,7 +162,9 @@ the rendered markup through `frenchTypography` (`server/site/typography.ts`): a 
 - A range span must never be a flex or grid item: it would take the gap of the box (`Élian Torvel ·  2025-26`).
   `check:site` fails if one is.
 - Headings use `text-wrap: balance` and paragraphs `text-wrap: pretty` where the browser supports them; elsewhere the
-  usual line breaking applies.
+  usual line breaking applies. Measured under 4× CPU against the same build without both rules: about 8 ms more layout
+  before the first paint of desktop `/features` (48.1 against 40.4 ms, 21 passes), no LCP difference over 40 passes
+  on `/` and `/features` (final report, section 5). Kept.
 
 **Layout.**
 
