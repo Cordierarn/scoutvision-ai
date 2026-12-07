@@ -151,6 +151,14 @@ describe('exemples fictifs', () => {
     expect(missing).toBeGreaterThan(0);
     expect(room.match(/site-nd/g)?.length).toBe(missing);
     expect(text(room)).not.toMatch(/\bP0\b/);
+    // Salle : le lecteur d'écran entend aussi « donnée absente » dans la cellule (la légende masque son « N/D »)
+    const roomCells = [...room.matchAll(/<td class="site-num"><span class="site-nd">[\s\S]*?<\/td>/g)].map(m => m[0]);
+    expect(roomCells.length).toBe(missing);
+    roomCells.forEach(c => expect(text(c)).toContain('(donnée absente)'));
+  });
+
+  it('aucune page ne promet qu\'une valeur absente n\'est « jamais zéro » : la fiche joueur de l\'application ne le garantit pas', () => {
+    for (const r of SITE_ROUTES) expect(text(page(r.path)), r.path).not.toMatch(/jamais (?:remplacée par )?zéro/i);
   });
 
   it('salle de comparaison : un tableau de données lisible sans le graphique ; graphique masqué aux lecteurs d\'écran', () => {

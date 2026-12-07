@@ -370,7 +370,7 @@ const ComparisonRoom: React.FC = () => {
               <th scope="row">{EXAMPLE_LABELS[r.metric]}</th>
               {COMPARISON_CANDIDATES.map(c => {
                 const v = r.values[c.id];
-                return <td key={c.id} className="site-num">{v === null ? <span className="site-nd">N/D</span> : `P${v}`}</td>;
+                return <td key={c.id} className="site-num">{v === null ? <span className="site-nd">N/D<span className="sr-only"> (donnée absente)</span></span> : `P${v}`}</td>;
               })}
               <td className="site-room-strip" aria-hidden="true">
                 <svg viewBox="0 0 208 24" preserveAspectRatio="none" focusable="false">

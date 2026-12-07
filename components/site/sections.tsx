@@ -72,7 +72,7 @@ export const ProductProof: React.FC<{ annotated?: boolean }> = ({ annotated = fa
       title={p.name}
       flag="Profil fictif"
       meta={<>{p.positionLabel} · {p.competition} · {p.season} · {fr.format(p.minutes)} minutes{annotated && <AnnotationMark n={1} />}</>}
-      caption={<>Profil fictif : nom, compétition et valeurs inventés pour l'exemple. Percentiles par 90 minutes ou en taux, parmi {fr.format(p.population)} {p.populationLabel} du même niveau de compétition, saison {p.season}. Une valeur absente reste « N/D », jamais zéro.</>}
+      caption={<>Profil fictif : nom, compétition et valeurs inventés pour l'exemple. Percentiles par 90 minutes ou en taux, parmi {fr.format(p.population)} {p.populationLabel} du même niveau de compétition, saison {p.season}. Une valeur absente reste « N/D ».</>}
     >
       <table className="site-proof-table">
         <caption className="sr-only">Percentiles du profil fictif, par famille d'actions</caption>
