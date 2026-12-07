@@ -911,8 +911,13 @@ from a statistic to a scouting report. Full report: [docs/phase-5d-r/final-repor
   Load-time assembly of the hero dossier: 320 ms (`--ts-duration-emphasis`), 40 ms stagger, each tile entering from
   the side it ends on so that no two tiles cross. Scroll-linked entry, inside `@supports (animation-timeline:
   view())`: the content of each signal-chain cell on the cell's own named `view-timeline`, one cell after the other
-  (`--ci`, the cell's border stays still); each narrative figure over 5 to 35 % of its step's passage (`cover`) and
-  the current tile of the dossier progress over 40 to 55 %, while the step text is stuck. From 1,024 × 720 px, the text of each narrative step is sticky while its
+  (`--ci`, the cell's border stays still); each narrative figure over 5 to 35 % of its step's passage (`cover`), as
+  the step rises; the current tile of the dossier progress over the 80 px of scrolling that follow the moment the
+  step text sticks (`--site-narr-stick`, the scroll distance from the step's entry at the bottom of the screen to that
+  moment; `check:site` measures the tile moving only while the text is stuck, at 1,440 × 900 and 1,024 × 720 px).
+  Dossier pieces (`EvidenceFragment`) go one per row, then two of equal width from a 448 px container, where the
+  longest label holds on one line; never three, so a piece entering from its side never crosses a neighbour. From
+  1,024 × 720 px, the text of each narrative step is sticky while its
   (taller) figure scrolls by; below that, steps stack vertically with no pinning, no scroll snapping and no
   horizontal scroll. No loop, no canvas, no WebGL, no JavaScript animation, no dependency.
 - **Accessibility.** Every chart (hero dossier, proof bars, comparison strip, funnel, pass network) has a title, its
@@ -944,8 +949,8 @@ from a statistic to a scouting report. Full report: [docs/phase-5d-r/final-repor
   on the public pages (`components/site/siteStylesheet.test.ts`;
   [decision](phase-5d-r/decisions.md#base-stylesheet-of-the-public-pages)).
 - **French typography.** The server passes the rendered markup through `frenchTypography`
-  (`server/site/typography.ts`): no-break space before `: ; ! ? » % ·`, after `«`, after "sur" or "par" before a
-  number and around "à" between two numbers; number ranges (`2025-26`, `80-100`) wrapped in `.site-nobr` outside SVG
+  (`server/site/typography.ts`): no-break space before `: ; ! ? » % ·`, after `«`, after "sur", "par" or "bande"
+  before a number, around "à" or "sur" between two numbers and before "minutes" or "matchs" after a number; number ranges (`2025-26`, `80-100`) wrapped in `.site-nobr` outside SVG
   and attributes. U+00A0 only: the narrow no-break space, the non-breaking hyphen and the typographic apostrophe are
   outside the Latin-1 font subsets. A `.site-nobr` span is never a flex or grid item (it would take the box's gap):
   put the text in an inner span (`check:site`). Headings `text-wrap: balance`, paragraphs `text-wrap: pretty`.

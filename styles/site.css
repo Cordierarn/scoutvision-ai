@@ -77,6 +77,13 @@ body.site-body { overflow: auto; overflow-x: clip; }
 /* ---------- En-tête et pied de page ---------- */
 .site-header { border-bottom: 1px solid var(--ts-color-border-subtle); }
 .site-header-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 10px; }
+/* Navigation centrée sur l'axe de la page dès 768 px, où elle s'affiche : entre le logo (131 px) et le groupe de droite
+   (189 px), space-between la décalait de 28 px vers la gauche */
+@media (min-width: 768px) {
+  .site-header-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .site-header-row > :first-child { justify-self: start; }
+  .site-header-row > :last-child { justify-self: end; }
+}
 .site-home-link { display: inline-flex; align-items: center; min-height: 44px; border-radius: var(--ts-radius-md); }
 .sv-icon-btn.site-icon-btn { width: 44px; height: 44px; }
 .site-footer { border-top: 1px solid var(--ts-color-border-subtle); }
@@ -174,9 +181,17 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-tile[data-missing] .site-tile-value { color: var(--ts-color-text-tertiary); }
 
 /* Pièces du dossier */
-.site-frags { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 16px 0 0; padding: 0; }
-/* Largeur proportionnelle à --span (base nulle) : deux rangées 7 / 5 partagent la même gouttière ; seule sous 408 px */
-.site-frag { flex: var(--span, 6) 1 0; min-width: 200px; border: 1px solid var(--ts-color-border-subtle); border-radius: var(--ts-radius-xs); background: var(--ts-color-bg-raised); padding: 10px 12px; }
+.site-frags { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 16px 0 0; padding: 0; container-type: inline-size; }
+/* Une colonne, puis deux de même largeur dès que l'intitulé le plus long (« Fiabilité de l'échantillon », 187 px en
+   capitales espacées, plus 26 px de marge et de bord) tient sur une ligne avec 7 px de réserve : 448 px de conteneur.
+   Jamais trois par rangée (une pièce seule sous trois, des intitulés sur deux lignes de 740 à 1 023 px de fenêtre) ;
+   quatre demanderaient 904 px, jamais atteints par la figure */
+.site-frag { flex: 1 1 100%; border: 1px solid var(--ts-color-border-subtle); border-radius: var(--ts-radius-xs); background: var(--ts-color-bg-raised); padding: 10px 12px; }
+@container (min-width: 448px) { .site-frag { flex-basis: calc(50% - 4px); } }
+/* Provenance (EvidenceFragment) : de son côté, sans jamais traverser une voisine (deux pièces par rangée au plus) */
+.site-frag[data-from="left"] { --fx: -1; }
+.site-frag[data-from="right"] { --fx: 1; }
+.site-frag[data-from="up"] { --fy: -0.5; }
 .site-frag-kind { font: var(--ts-type-label); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ts-color-text-tertiary); }
 .site-frag-body { margin-top: 4px; font: var(--ts-type-body-s); color: var(--ts-color-text-primary); }
 .site-frag[data-missing] { border-style: dashed; border-color: var(--ts-color-border-control); background: transparent; }
@@ -209,11 +224,15 @@ body.site-body { overflow: auto; overflow-x: clip; }
 
 /* Notes de marge reliées à leur valeur par un repère numéroté (filet neutre : le cuivre reste à la sélection) */
 .site-annot-mark { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: 8px; border: 1.5px solid var(--ts-color-border-strong); border-radius: var(--ts-radius-xs); font: 600 12px/1 var(--ts-font-sans); color: var(--ts-color-text-primary); font-variant-numeric: tabular-nums; flex-shrink: 0; }
-/* Place d'un repère absent : les paliers s'alignent, qu'ils portent un repère ou non */
+/* Place d'un repère absent : les paliers s'alignent, qu'ils portent un repère ou non. Un chiffre invisible lui donne
+   la ligne de base d'un repère : vide, sa ligne de base était son bord bas, et le palier descendait de 4,5 px */
 .site-annot-slot { visibility: hidden; }
+.site-annot-slot::before { content: "0"; }
 .site-annots { display: grid; gap: 22px; margin: 0; }
 .site-annot-term { display: flex; align-items: center; gap: 10px; font: var(--ts-type-heading-s); color: var(--ts-color-text-primary); }
 .site-annot-term .site-annot-mark { margin-left: 0; }
+/* Pictogramme à la place d'un repère : même largeur (22 px), les titres des notes commencent au même bord */
+.site-annot-term > .site-icon { width: 22px; }
 .site-annot dd { margin: 6px 0 0; }
 .site-method { display: grid; gap: 32px; }
 @media (min-width: 1024px) {
@@ -271,7 +290,9 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-viewport-path { font-weight: 400; color: var(--ts-color-text-tertiary); }
 .site-viewport-body { padding: 16px; display: grid; gap: 12px; }
 @media (min-width: 640px) { .site-viewport-body { padding: 20px; } }
-.site-viewport-caption { padding: 0 20px 16px; }
+/* Légende alignée sur le contenu de l'aperçu (16 px, puis 20 px dès 640 px) */
+.site-viewport-caption { padding: 0 16px 16px; }
+@media (min-width: 640px) { .site-viewport-caption { padding-inline: 20px; } }
 .site-vp-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font: var(--ts-type-heading-s); color: var(--ts-color-text-primary); }
 .site-vp-stat { font: var(--ts-type-stat-m); color: var(--ts-color-text-primary); }
 .site-vp-num { color: var(--ts-color-text-primary); font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
@@ -282,9 +303,12 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-vp-dl li, .site-vp-list li { display: flex; justify-content: space-between; gap: 12px; padding-block: 5px; border-top: 1px solid var(--ts-color-border-subtle); font: var(--ts-type-body-s); }
 .site-vp-dl li:first-child, .site-vp-list li:first-child { border-top: 0; }
 .site-vp-dl [data-withheld] dd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* Deux colonnes séparées par la gouttière de la page : à 12 px, « écart 2 » et le libellé voisin se lisaient d'un trait */
 .site-vp-cols { display: grid; gap: 12px; }
-@media (min-width: 480px) { .site-vp-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 480px) { .site-vp-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--ts-layout-gutter); } }
 .site-vp-blind { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border: 1px dashed var(--ts-color-border-control); border-radius: var(--ts-radius-xs); font: var(--ts-type-body-s); color: var(--ts-color-text-secondary); }
+/* Deux lignes équilibrées plutôt que « du scout. » seul en dernière ligne */
+.site-vp-blind > span { text-wrap: balance; }
 .site-vp-table th, .site-vp-table td { padding: 7px 8px 7px 0; border-top: 1px solid var(--ts-color-border-subtle); text-align: left; vertical-align: top; }
 .site-vp-table thead th { border-top: 0; font: var(--ts-type-footnote); color: var(--ts-color-text-tertiary); }
 .site-vp-table tbody th { font-weight: 400; color: var(--ts-color-text-primary); }
@@ -298,8 +322,10 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-nd { display: inline-block; padding: 0 6px; border: 1px dashed var(--ts-color-border-control); border-radius: var(--ts-radius-xs); color: var(--ts-color-text-tertiary); }
 .site-tag { display: inline-flex; align-items: center; font: var(--ts-type-body-s); color: var(--ts-color-text-secondary); border: 1px solid var(--ts-color-border-control); border-radius: var(--ts-radius-xs); padding: 1px 8px; white-space: nowrap; }
 .site-tag[data-withheld] { border-style: dashed; color: var(--ts-color-text-tertiary); }
-/* Libellé et étiquette d'offre (OfferPair) : passent à la ligne ensemble */
+/* Libellé et étiquette d'offre (OfferPair) : passent à la ligne ensemble ; dans une note, 3 px au-dessus et au-dessous
+   (l'étiquette, plus haute que la ligne, touchait la ligne du dessus ou l'étiquette voisine) */
 .site-offer { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 0.4em; max-width: 100%; }
+.site-narr-note .site-offer { margin-block: 3px; }
 
 /* Entonnoir */
 .site-funnel { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
@@ -367,6 +393,8 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-mk-b { fill: var(--ts-data-series-2); }
 .site-mk-c { fill: var(--ts-data-series-3); }
 .site-mk-sel { stroke: var(--ts-color-selected); stroke-width: 1.6; }
+/* Lecture : la mesure d'un texte courant (en pleine largeur de la carte, 196 caractères par ligne) */
+.site-room .site-proof-caption { max-width: 68ch; }
 
 /* ---------- Registres : travail de recrutement, gouvernance, fonctions, limites ---------- */
 .site-ledger { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ts-color-border-subtle); }
@@ -431,8 +459,9 @@ body.site-body { overflow: auto; overflow-x: clip; }
  * Mouvement (amélioration progressive)
  * - assemble : les pièces du dossier d'accueil rejoignent leur place au chargement (translation et échelle,
  *   jamais l'opacité : les valeurs restent lisibles) ; les cellules « du signal à la preuve » suivent le défilement.
- * - narrative : à partir de 1 024 px de large et 720 px de haut, le texte de chaque étape reste collé pendant que
- *   sa pièce défile ; la pièce entre par une translation liée au défilement.
+ * - narrative : à partir de 1 024 px de large et 720 px de haut, la pièce de chaque étape entre par une translation
+ *   liée au défilement, puis le texte de l'étape reste collé pendant qu'elle défile ; la tuile du fil de la pièce
+ *   s'allume au moment où le texte se colle.
  * Rien de ceci n'existe en mouvement réduit : ni animation, ni étape collée (vérifié par check:site).
  * ============================================================ */
 @media (prefers-reduced-motion: no-preference) {
@@ -457,9 +486,13 @@ body.site-body { overflow: auto; overflow-x: clip; }
       animation-range: entry calc(var(--ci, 0) * 12%) entry calc(52% + var(--ci, 0) * 12%);
     }
     @media (min-width: 1024px) and (min-height: 720px) {
-      [data-motion="narrative"] .site-narr-step { view-timeline: --site-step block; }
-      /* La pièce entre pendant que l'étape monte dans l'écran ; sa tuile du fil s'allume quand le texte de l'étape
-         colle (haut de l'étape près du haut de l'écran) : l'avancée du dossier coïncide avec la lecture de l'étape */
+      /* --site-narr-stick : défilement, depuis l'entrée de l'étape par le bas de l'écran, où son texte se colle (haut
+         du texte, sous la marge haute de 56 px, à --site-narrative-top ; sans marge pour la première étape) */
+      [data-motion="narrative"] .site-narr-step { view-timeline: --site-step block; --site-narr-stick: calc(100vh + 56px - var(--site-narrative-top)); }
+      [data-motion="narrative"] .site-narr-step:first-child { --site-narr-stick: calc(100vh - var(--site-narrative-top)); }
+      /* Ordre lu à l'écran : la pièce monte à sa place pendant que l'étape entre ; quand le texte se colle, la tuile
+         du fil de la pièce s'allume, sur les 80 px de défilement qui suivent (la plus courte étape reste collée
+         environ 100 px à 1 440 × 900) ; puis la pièce défile à côté du texte collé */
       [data-motion="narrative"] .site-narr-fig {
         animation: site-narr-in linear both;
         animation-timeline: --site-step;
@@ -468,7 +501,7 @@ body.site-body { overflow: auto; overflow-x: clip; }
       [data-motion="narrative"] .site-narr-fig .site-progress-tiles li[data-state="current"] {
         animation: site-piece-in linear both;
         animation-timeline: --site-step;
-        animation-range: cover 40% cover 55%;
+        animation-range: cover var(--site-narr-stick) cover calc(var(--site-narr-stick) + 80px);
       }
     }
   }

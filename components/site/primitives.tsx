@@ -42,9 +42,13 @@ export const MotionBoundary: React.FC<{ motion: MotionKind; className?: string; 
   <div data-motion={motion} className={className}>{children}</div>
 );
 
-/** Variables CSS d'une pièce qui s'assemble : rang (décalage) et provenance (translation de départ) */
+/**
+ * Variables CSS d'une pièce qui s'assemble : rang (décalage) et provenance (translation de départ, en multiples de
+ * --site-motion-offset). Une pièce venue du haut ne descend que d'une demi-distance : son libellé est au-dessus
+ * d'elle, à 6 px, et ne doit jamais être recouvert, même au départ (seconde relecture : « Progression 17 % » barré).
+ */
 export function assembleVars(order: number, from: 'left' | 'right' | 'up' | 'down' = 'up'): React.CSSProperties {
-  const offset = { left: ['-1', '0'], right: ['1', '0'], up: ['0', '-1'], down: ['0', '1'] }[from];
+  const offset = { left: ['-1', '0'], right: ['1', '0'], up: ['0', '-0.5'], down: ['0', '0.5'] }[from];
   return { '--fi': order, '--fx': offset[0], '--fy': offset[1] } as React.CSSProperties;
 }
 
@@ -119,14 +123,13 @@ export const EvidenceFragment: React.FC<{
   /** Donnée absente : contour pointillé et « N/D » écrit dans le contenu */
   missing?: boolean;
   selected?: boolean;
-  /** Colonnes occupées sur la grille de 12 de la figure (6 par défaut) */
-  span?: number;
   order?: number;
-  from?: 'left' | 'right' | 'up' | 'down';
+  /** Provenance : de côté pour deux pièces par rangée (la largeur des colonnes est dans styles/site.css) */
+  from?: 'left' | 'right' | 'up';
   className?: string;
-}> = ({ kind, children, missing, selected, span = 6, order = 0, from = 'up', className = '' }) => (
+}> = ({ kind, children, missing, selected, order = 0, from = 'up', className = '' }) => (
   <li className={`site-frag ${className}`} data-missing={missing || undefined} data-selected={selected || undefined}
-    style={{ ...assembleVars(order, from), '--span': span } as React.CSSProperties}>
+    data-from={from} style={{ '--fi': order } as React.CSSProperties}>
     <p className="site-frag-kind">{kind}</p>
     <div className="site-frag-body">{children}</div>
   </li>
@@ -168,9 +171,9 @@ export interface NarrativeStep { key: string; title: string; text: React.ReactNo
 
 /**
  * Séquence de défilement (une seule par page) : chaque étape garde son texte puis sa figure, dans l'ordre du DOM.
- * À partir de 1 024 × 720 px et sans préférence de mouvement réduit : le texte de l'étape reste collé pendant que
- * sa figure, plus haute, défile et entre par une translation liée au défilement (styles/site.css). Ailleurs : étapes
- * verticales, statiques.
+ * À partir de 1 024 × 720 px et sans préférence de mouvement réduit : la figure entre par une translation liée au
+ * défilement, puis le texte de l'étape reste collé pendant que la figure, plus haute, défile ; la tuile du fil de la
+ * figure s'allume quand le texte se colle (styles/site.css). Ailleurs : étapes verticales, statiques.
  */
 export const ScrollNarrative: React.FC<{ steps: NarrativeStep[]; label: string }> = ({ steps, label }) => (
   <ol className="site-narr" data-motion="narrative" aria-label={label}>
@@ -224,7 +227,8 @@ export const OfferTag: React.FC<{ text: string }> = ({ text }) => (
 );
 
 /** Libellé et son étiquette d'offre, jamais séparés par un retour à la ligne : le couple passe à la ligne entier, et
- * l'étiquette ne descend sous son libellé que si le couple ne tient pas sur une ligne */
+ * l'étiquette ne descend sous son libellé que si le couple ne tient pas sur une ligne. Dans une note, le couple garde
+ * 3 px au-dessus et au-dessous : l'étiquette (22 px) est plus haute que la ligne et touchait celle du dessus */
 export const OfferPair: React.FC<{ label: React.ReactNode; text: string }> = ({ label, text }) => (
   <span className="site-offer"><span>{label}</span><OfferTag text={text} /></span>
 );

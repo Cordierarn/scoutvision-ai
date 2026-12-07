@@ -15,6 +15,7 @@ import { reliabilityLevel } from '../../utils/reliability';
 import type { CriterionRating } from '../../types/scoutReport';
 import { pendingFeatures } from '../../server/entitlements/plans';
 import { renderSitePage } from '../../server/site/render';
+import { frenchSpacing } from '../../server/site/typography';
 import { SITE_ROUTES } from './routes';
 import { FEATURE_BLOCKS, FEATURE_STAGES } from './pages';
 import { faqCountText, faqMatches, normalizeText } from './faqFilter';
@@ -24,6 +25,8 @@ import {
 } from './synthetic';
 import type { ExampleMetric } from './synthetic';
 import { PROOF_ROWS } from './sections';
+import { MARK_Y, TIER_LEGEND, ofName } from './home';
+import { PERCENTILE_TIERS, TIER_ORDER } from '../../theme/percentile';
 import type { SiteContext } from './context';
 import { LOGO_WORDMARK } from '../brand/logo.generated';
 
@@ -410,5 +413,70 @@ describe('logo', () => {
       expect(html.split(LOGO_WORDMARK.d).length - 1, r.path).toBe(2);
       expect(html.match(/role="img" aria-label="Tessera"/g), r.path).toHaveLength(4);
     }
+  });
+});
+
+describe('seconde relecture visuelle de l\'accueil (phase 5D-R)', () => {
+  const css = readFileSync(path.resolve(__dirname, '../../styles/site.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const NB = '\u00a0';
+  const homeText = text(home).replace(/&#x27;/g, "'");
+
+  it('élision devant une voyelle : « d\'Élian Torvel », jamais « de Élian »', () => {
+    expect(ofName('Élian Torvel')).toBe("d'Élian Torvel");
+    expect(ofName('Candidat B')).toBe('de Candidat B');
+    expect(homeText).toContain(`d'${FICTIONAL_PROFILE.name}`);
+    expect(homeText).not.toContain(`de ${FICTIONAL_PROFILE.name}`);
+  });
+
+  it('légende des paliers : tirée de theme/percentile, de 0 à 100 sans trou ni recouvrement, chaque entrée insécable', () => {
+    expect(TIER_LEGEND).toHaveLength(TIER_ORDER.length);
+    const ranges = TIER_LEGEND.map(t => {
+      const m = t.match(/^(\d+) (?:à (\d+)|et (plus|moins)) : (.+)$/)!;
+      return m[3] === 'plus' ? [Number(m[1]), 100] : m[3] === 'moins' ? [0, Number(m[1])] : [Number(m[1]), Number(m[2])];
+    }).sort((a, b) => a[0] - b[0]);
+    expect(ranges[0][0]).toBe(0);
+    expect(ranges.at(-1)![1]).toBe(100);
+    ranges.slice(1).forEach((r, i) => expect(r[0]).toBe(ranges[i][1] + 1));
+    TIER_ORDER.forEach((id, i) => expect(TIER_LEGEND[i].endsWith(PERCENTILE_TIERS[id].label.toLowerCase())).toBe(true));
+    TIER_LEGEND.forEach(t => expect(home).toContain(`<span class="site-nobr">${frenchSpacing(t)}</span>`));
+  });
+
+  it('marqueurs de la salle : trois rangées sans recouvrement dans la bande de 24, le candidat sélectionné dessiné en dernier', () => {
+    // demi-hauteurs, contour compris : carré 3,2 + 0,8 (contour cuivre de 1,6), rond 3,3, triangle 3,8 au-dessus et 3 dessous
+    const extent = { square: [4, 4], circle: [3.3, 3.3], triangle: [3.8, 3] } as const;
+    const boxes = COMPARISON_CANDIDATES.map(c => [MARK_Y[c.id as keyof typeof MARK_Y] - extent[c.shape][0], MARK_Y[c.id as keyof typeof MARK_Y] + extent[c.shape][1]]).sort((a, b) => a[0] - b[0]);
+    expect(boxes[0][0]).toBeGreaterThanOrEqual(0);
+    expect(boxes.at(-1)![1]).toBeLessThanOrEqual(24);
+    boxes.slice(1).forEach((b, i) => expect(b[0]).toBeGreaterThan(boxes[i][1]));
+    const strips = [...home.matchAll(/<td class="site-room-strip"[\s\S]*?<\/td>/g)].map(m => m[0]);
+    expect(strips.length).toBe(COMPARISON_ROWS.length);
+    strips.forEach((s, i) => {
+      const marks = [...s.matchAll(/class="site-mk ([^"]+)"/g)].map(m => m[1]);
+      if (COMPARISON_ROWS[i].values[COMPARISON_CANDIDATES.find(c => c.selected)!.id] !== null) expect(marks.at(-1)).toContain('site-mk-sel');
+    });
+  });
+
+  it('pièces du dossier : provenance par data-from, aucun décalage ni largeur écrits dans le style', () => {
+    const frags = [...home.matchAll(/<li class="site-frag[^"]*"[^>]*>/g)].map(m => m[0]);
+    expect(frags).toHaveLength(4);
+    frags.forEach(f => {
+      expect(f).toMatch(/data-from="(left|right|up)"/);
+      expect(f).not.toMatch(/--fx|--fy|--span/);
+    });
+    // deux par rangée au plus : une pièce venue de côté ne traverse jamais une voisine
+    expect(css).toMatch(/@container \(min-width: 448px\) \{ \.site-frag \{ flex-basis: calc\(50% - 4px\); \} \}/);
+    expect(css).not.toMatch(/\.site-frag\s*\{[^}]*min-width/);
+  });
+
+  it('palier dans un tableau sans repère : un « 0 » invisible garde la ligne de base de la valeur', () => {
+    expect(css).toMatch(/\.site-annot-slot\s*\{\s*visibility: hidden;\s*\}/);
+    expect(css).toMatch(/\.site-annot-slot::before\s*\{\s*content: "0";\s*\}/);
+  });
+
+  it('espaces insécables : note sur 100, note du scout sur 5 et son libellé, minutes et matchs', () => {
+    expect(home).toContain(`${NB}sur${NB}100`);
+    expect(home).toMatch(new RegExp(`${SCOUT_OBSERVATION.rating}${NB}sur${NB}5 <span class="site-nobr">\\(`));
+    expect(home).toMatch(new RegExp(`\\d${NB}minutes`));
+    expect(home).toMatch(new RegExp(`\\d${NB}matchs`));
   });
 });

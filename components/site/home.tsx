@@ -18,7 +18,7 @@ import type { CustomerFeatureId } from '../../server/entitlements/plans';
 import { DEFAULT_ROLE_PRESETS, ROLE_CATEGORIES } from '../../utils/rolePresets';
 import { buildTessellation } from '../player/profileTessellation.ts';
 import { metricLabel, styleLabel } from '../../utils/labels';
-import { PERCENTILE_TIERS, percentileTier } from '../../theme/percentile';
+import { PERCENTILE_TIERS, TIER_ORDER, percentileTier } from '../../theme/percentile';
 import type { SiteContext } from './context';
 import { availability } from './availability';
 import { ProductProof, accessCta, withheldSentence } from './sections';
@@ -38,6 +38,17 @@ const fr = siteNumberFormat();
 const fr1 = siteNumberFormat({ minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const fr2 = siteNumberFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pctShare = (v: number) => `${fr.format(Math.round(v * 100))} %`;
+
+/** « de » élidé devant une voyelle (« d'Élian Torvel ») ; apostrophe droite, comme le reste de la page */
+export const ofName = (name: string) => (/^[aeiouyàâäéèêëîïôöùûüœ]/iu.test(name) ? `d'${name}` : `de ${name}`);
+
+/** Paliers de l'application en toutes lettres, du plus haut au plus bas : « 90 et plus : élite », « 31 à 69 : moyenne » */
+export const TIER_LEGEND = TIER_ORDER.map((id, i) => {
+  const { min, label } = PERCENTILE_TIERS[id];
+  const max = i === 0 ? null : PERCENTILE_TIERS[TIER_ORDER[i - 1]].min - 1;
+  const range = max === null ? `${min} et plus` : min === 0 ? `${max} et moins` : `${min} à ${max}`;
+  return `${range} : ${label.toLowerCase()}`;
+});
 
 const DOSSIER_STEPS = ['Besoin', 'Filtrage', 'Comparaison', 'Contexte', 'Rapport'];
 
@@ -67,7 +78,7 @@ const HeroDossier: React.FC = () => {
 
       <div className="site-tess">
         <p className="site-tess-title">
-          Rôle visé : <strong>{p.role}</strong> · indice du rôle <strong className="tabular-nums">{tess.index ?? 'N/D'}</strong> sur 100
+          Rôle visé : <strong>{p.role}</strong> · indice du rôle <strong className="tabular-nums">{tess.index ?? 'N/D'}</strong>{' '}sur 100
         </p>
         {tess.rows.map(r => (
           <div key={r.id} className="site-tess-row">
@@ -93,17 +104,18 @@ const HeroDossier: React.FC = () => {
         ))}
       </div>
 
+      {/* Une ou deux pièces de même largeur par rangée : intitulés sur une ligne, corps alignés, gouttière commune */}
       <ul className="site-frags">
-        <EvidenceFragment kind="Population" span={7} order={order++} from="left">
+        <EvidenceFragment kind="Population" order={order++} from="left">
           {fr.format(p.population)} {p.populationLabel} du même niveau de compétition, saison {p.season}
         </EvidenceFragment>
-        <EvidenceFragment kind="Fiabilité de l'échantillon" span={5} order={order++} from="right">
+        <EvidenceFragment kind="Fiabilité de l'échantillon" order={order++} from="right">
           {fr.format(p.minutes)} minutes, soit environ {p.fullMatches} matchs complets
         </EvidenceFragment>
-        <EvidenceFragment kind="Observation du scout" span={7} order={order++} from="left">
-          {SCOUT_OBSERVATION.source} · {SCOUT_OBSERVATION.dimension} : {SCOUT_OBSERVATION.rating} sur 5 ({SCOUT_OBSERVATION.ratingLabel})
+        <EvidenceFragment kind="Observation du scout" order={order++} from="left">
+          {SCOUT_OBSERVATION.source} · {SCOUT_OBSERVATION.dimension} : {SCOUT_OBSERVATION.rating} sur 5 <span className="site-nobr">({SCOUT_OBSERVATION.ratingLabel})</span>
         </EvidenceFragment>
-        <EvidenceFragment kind="Statut" span={5} order={order++} from="right">
+        <EvidenceFragment kind="Statut" order={order++} from="right">
           À observer en direct avant toute conclusion
         </EvidenceFragment>
       </ul>
@@ -143,7 +155,7 @@ const SignalChain: React.FC = () => {
           </li>
         ))}
       </ol>
-      <figcaption className="site-note mt-6">Exemple fictif : {s.metric.toLowerCase()} de {p.name}, valeurs inventées et cohérentes entre elles.</figcaption>
+      <figcaption className="site-note mt-6">Exemple fictif : {s.metric.toLowerCase()} {ofName(p.name)}, valeurs inventées et cohérentes entre elles.</figcaption>
     </figure>
   );
 };
@@ -160,11 +172,12 @@ const NeedFigure: React.FC = () => {
   return (
     <ProductViewport id="seq-besoin" path="Analyse" module="Chasseur de pépites" flag="Définition réelle du rôle · contraintes d'exemple">
       <DossierProgress steps={DOSSIER_STEPS} current={0} />
-      <p className="site-vp-heading">{p.role} <span className="site-note">· {roleCategoryLabel(preset.category)}</span></p>
+      {/* Trois éléments de la boîte flex : l'écart de la boîte de part et d'autre du point */}
+      <p className="site-vp-heading">{p.role}<span className="site-note" aria-hidden="true">·</span><span className="site-note">{roleCategoryLabel(preset.category)}</span></p>
       {preset.description && <p className="site-text">{preset.description}</p>}
       <dl className="site-vp-dl">
         <div>
-          <dt>Critères éliminatoires <span className="site-note">(percentile minimum)</span></dt>
+          <dt>Critères éliminatoires <span className="site-note site-nobr">(percentile minimum)</span></dt>
           <dd><ul>{Object.entries(preset.metrics).map(([k, v]) => <li key={k}><span>{metricLabel(k)}</span><span className="site-vp-num">P{v} au moins</span></li>)}</ul></dd>
         </div>
         <div>
@@ -206,7 +219,7 @@ const CompareFigure: React.FC = () => {
   return (
     <ProductViewport id="seq-comparaison" path="Analyse" module="Joueurs similaires · Pourquoi similaire ?">
       <DossierProgress steps={DOSSIER_STEPS} current={2} />
-      <p className="site-vp-heading">{s.candidate}, proche de {p.name}</p>
+      <p className="site-vp-heading">{s.candidate}, proche {ofName(p.name)}</p>
       <p className="site-vp-stat"><span className="tabular-nums">{s.score}</span> <span className="site-note">sur 100 · {s.comparable} métriques comparables sur {s.components}</span></p>
       <div className="site-vp-cols">
         <div>
@@ -244,7 +257,7 @@ const ContextFigure: React.FC<{ ctx: SiteContext }> = ({ ctx }) => {
         </div>
         <div>
           <dt>Équipe</dt>
-          <dd>Style observé : {styleLabel(TEAM_STYLE_EXAMPLE).toLowerCase()} (nommé à partir de dix matchs) · {EXAMPLE_LABELS['Pass share, %']} : P{p.percentiles['Pass share, %']}</dd>
+          <dd>Style observé : {styleLabel(TEAM_STYLE_EXAMPLE).toLowerCase()} (nommé à partir de dix matchs) · <span className="site-nobr">{EXAMPLE_LABELS['Pass share, %']} : P{p.percentiles['Pass share, %']}</span></dd>
         </div>
         <div data-withheld>
           <dt>Projection dans votre équipe</dt>
@@ -315,7 +328,7 @@ const Narrative: React.FC<{ ctx: SiteContext }> = ({ ctx }) => (
         key: 'contexte',
         title: 'Contexte : situer chaque chiffre',
         text: <p>Un percentile dit sa population : poste, niveau de compétition, saison. La fiche joueur indique la fiabilité des valeurs par 90 minutes selon le temps de jeu, et l'Analyse d'équipe situe le joueur dans un collectif : style de jeu, réseau de passes, profondeur de l'effectif. Sous cinq matchs, aucun style n'est nommé ; de cinq à neuf, c'est une tendance ; à partir de dix, un style observé.</p>,
-        note: <>Projeter un candidat dans votre équipe relève du <OfferPair label="Recrutement :" text={availability('recruitment.use', ctx)} /></>,
+        note: <OfferPair label="Recrutement, pour projeter un candidat dans votre équipe :" text={availability('recruitment.use', ctx)} />,
         figure: <ContextFigure ctx={ctx} />,
       },
       {
@@ -333,7 +346,9 @@ const Narrative: React.FC<{ ctx: SiteContext }> = ({ ctx }) => (
 // SALLE DE COMPARAISON
 // ============================================
 
-const MARK_Y = { A: 6, B: 12, C: 18 } as const;
+/** Rangée de chaque candidat dans la bande (viewBox de 24) : carré 4,5 ± 4 (contour compris), rond 12 ± 3,3, triangle
+ * 15,7 à 22,5 ; deux marqueurs de même valeur ne se recouvrent jamais */
+export const MARK_Y = { A: 4.5, B: 12, C: 19.5 } as const;
 
 const Marker: React.FC<{ shape: 'square' | 'circle' | 'triangle'; x: number; y: number; selected?: boolean }> = ({ shape, x, y, selected }) => {
   if (shape === 'square') return <rect x={x - 3.2} y={y - 3.2} width={6.4} height={6.4} className={`site-mk site-mk-a${selected ? ' site-mk-sel' : ''}`} />;
@@ -381,7 +396,8 @@ const ComparisonRoom: React.FC = () => {
                 <svg viewBox="0 0 208 24" preserveAspectRatio="none" focusable="false">
                   <line x1="4" x2="204" y1="12" y2="12" className="site-strip-track" />
                   {[25, 50, 75].map(q => <line key={q} x1={4 + q * 2} x2={4 + q * 2} y1="3" y2="21" className={q === 50 ? 'site-strip-mid' : 'site-strip-tick'} />)}
-                  {COMPARISON_CANDIDATES.map(c => {
+                  {/* Candidat sélectionné dessiné en dernier, au-dessus des autres */}
+                  {[...COMPARISON_CANDIDATES].sort((a, b) => Number(a.selected) - Number(b.selected)).map(c => {
                     const v = r.values[c.id];
                     return v === null ? null : <Marker key={c.id} shape={c.shape} x={4 + v * 2} y={MARK_Y[c.id]} selected={c.selected} />;
                   })}
@@ -562,8 +578,9 @@ const Method: React.FC = () => {
           neuf postes de référence, du gardien à l'attaquant de pointe.
         </MetricAnnotation>
         <MetricAnnotation n={2} term="Un palier, une valeur écrite">
-          90 et plus : élite · 70 à 89 : au-dessus · 31 à 69 : moyenne · 11 à 30 : en dessous · 10 et moins : faible.
-          La couleur aide à lire, la valeur reste toujours écrite.
+          {/* Un palier ne se sépare jamais de ses bornes (« 31 à 69 : » / « moyenne ») */}
+          {TIER_LEGEND.map((t, i) => <React.Fragment key={t}>{i > 0 && ' · '}<span className="site-nobr">{t}</span></React.Fragment>)}.
+          {' '}La couleur aide à lire, la valeur reste toujours écrite.
         </MetricAnnotation>
         <MetricAnnotation n={3} term="L'absence, en pointillé">
           Une donnée manquante s'affiche « N/D » sur une piste en pointillé. Elle n'est ni une barre vide, ni une moyenne.
