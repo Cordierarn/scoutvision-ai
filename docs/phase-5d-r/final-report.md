@@ -59,6 +59,11 @@ build of `60e15f8`, served locally with throw-away credentials.
 - **Motion** is a CSS layer on top of the final markup: hero assembly on load (320 ms, 40 ms stagger), scroll-linked
   entry of the signal chain and narrative figures inside `@supports (animation-timeline: view())`, sticky step text
   from 1,024 × 720 px. Transform only, no loop, no opacity on content, nothing under reduced motion.
+- **Rendering cost.** Each `.site-section` and each narrative step uses `content-visibility: auto` with a reserved
+  size (`auto 900px`, `auto 640px`): Chromium skips style and layout of the sections far from the viewport at load
+  and on a theme change, and they stay in the accessibility tree, find-in-page and the tab order. Under reduced motion
+  `styles/site.css` sets `transition-property: none` on the root, the body, `.site` and everything inside it
+  (section 5).
 - **Module split.** `availability()` moved to `components/site/availability.ts` (move only, re-exported), FAQ search
   in `components/site/faqFilter.ts` (pure functions; the bundle boundary test admits it explicitly).
 - **Weight.** `TesseraLogo` gains an optional `id`; `SiteLogo copy` draws the footer logo with `<use>`. Public pages
@@ -151,7 +156,9 @@ by `check:site` with `document.getAnimations()`); the animated properties are `t
 - **Keyboard**: skip link first, same tab order as the visual order, visible focus on every stop, nothing obscured
   by the sticky text (WCAG 2.4.11).
 - **Zoom**: 200 % and 400 % (640 and 320 px CSS) without horizontal scroll on the four routes.
-- **Reduced motion**: same content, same links, same order; no animation, transition or sticky element.
+- **Reduced motion**: same content, same links, same order; no animation, transition or sticky element, and the
+  theme toggle starts no transition (checked on every route by `check:site` with `transitionrun` events; the previous
+  pages started one per element).
 - **Visualisations**: each has a title, its population and season, a legend and a text equivalent (data table for
   the comparison room, a table of every drawn link for the pass network, lists for the module previews). Series are
   distinguished by shape as well as colour; a missing value is written "N/D" or "–" with a hidden "donnée absente".
@@ -208,6 +215,7 @@ Each fix has a test that fails on the previous code (checked by restoring the pr
 | Footer attribution "Données football : PitchAPI." | `utils/dataAttribution.ts` | Phase 5F decision, tested on every route |
 | The player card radar counts a missing value as 0 | `components/PlayerCard.tsx` | Frozen page; the public pages no longer claim a missing value is never replaced by zero (FAQ answer narrowed) |
 | Attribution comment cites `DR-PITCHAPI-TERMS` instead of `DR-PITCHAPI-STATS` | `utils/dataAttribution.ts:7` | Comment in a phase 5F file |
+| The global reduced-motion rule only shortens transitions (0.01 ms) and leaves `transition-property: all`, so a theme change under reduced motion starts one transition per element (counted and timed in section 5) | `styles/index.css` | Shared with the application and the sign-in pages; the public pages override it in `styles/site.css` (section 5), the application keeps it |
 | The brand template's example name is carried by real players | `brand/templates/web/`, tests | Brand asset; the public pages no longer use it |
 | "Le serveur décide" is true only with `TESSERA_ENTITLEMENTS=enforce` | public copy | Production configuration, not changed |
 
