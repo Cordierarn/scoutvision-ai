@@ -86,7 +86,7 @@ const FeaturesPage: React.FC<{ ctx: SiteContext }> = ({ ctx }) => (
         <li><BookOpenCheck className="site-icon" aria-hidden /><span>Il ne remplace pas l'observation : des dimensions du jeu comme le comportement à la perte ou l'orientation avant réception ne sont pas mesurées par les données ; le scout les note dans son rapport.</span></li>
         <li><BookOpenCheck className="site-icon" aria-hidden /><span>Une valeur absente ne remplit jamais une condition de filtre ; elle s'affiche « – » ou « N/D ».</span></li>
         <li><BookOpenCheck className="site-icon" aria-hidden /><span>L'IA rédige à partir de faits structurés ; elle ne calcule aucun score.</span></li>
-        {ctx.withheld.length > 0 && <li><BookOpenCheck className="site-icon" aria-hidden /><span>Une fonction dont la source n'a pas de droit de redistribution commerciale confirmé reste fermée à toutes les offres{withheldSentence(ctx)}.</span></li>}
+        {ctx.withheld.length > 0 && <li><BookOpenCheck className="site-icon" aria-hidden /><span>Une fonction que le catalogue des offres rattache à une source dont le droit de redistribution commerciale n'est pas confirmé reste fermée à toutes les offres{withheldSentence(ctx)}.</span></li>}
       </ul>
       <div className="site-actions mt-8">
         <Cta href="/pricing" track="primary_cta">Voir les offres</Cta>

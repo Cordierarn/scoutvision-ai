@@ -115,7 +115,8 @@ export const FUNNEL_EXAMPLE = {
 /** « Pourquoi similaire ? » : composantes du poste milieu (utils/positionMetrics.ts, SIMILARITY_METRICS.MID) */
 export const SIMILARITY_EXAMPLE = {
   candidate: 'Candidat B',
-  score: 86,
+  /** 100 − écart moyen : écarts du tableau de comparaison (58 sur six métriques) et cinq autres entre 4 et 17 */
+  score: 88,
   comparable: 11,
   components: 12,
   closest: [
@@ -154,18 +155,22 @@ export const COMPARISON_ROWS: { metric: ExampleMetric; values: Record<'A' | 'B' 
 // APERÇUS DE L'APPLICATION
 // ============================================
 
-/** Base joueurs : quelques lignes fictives (minutes et percentile de la colonne triée) */
+/**
+ * Base joueurs : quelques lignes fictives, comme l'écran les montre (valeur à deux décimales, sans percentile dans
+ * une colonne de statistique ; filtre de poste unique). Élian Torvel : 196 × 90 / 2 140 = 8,24 (chaîne du signal).
+ */
 export const TABLE_EXAMPLE = [
-  { name: 'Élian Torvel', position: 'Milieu central', minutes: 2140, value: 8.2, pct: 91 },
-  { name: 'Candidat B', position: 'Milieu central', minutes: 1985, value: 7.7, pct: 87 },
-  { name: 'Candidat D', position: 'Milieu défensif', minutes: 2610, value: 7.1, pct: 80 },
-  { name: 'Candidat C', position: 'Milieu central', minutes: 1320, value: 5.6, pct: 62 },
-  { name: 'Candidat E', position: 'Milieu central', minutes: 940, value: null, pct: null },
+  { name: 'Élian Torvel', position: 'Milieu central', minutes: 2140, value: 8.24 },
+  { name: 'Candidat B', position: 'Milieu central', minutes: 1985, value: 7.71 },
+  { name: 'Candidat D', position: 'Milieu central', minutes: 2610, value: 7.08 },
+  { name: 'Candidat C', position: 'Milieu central', minutes: 1320, value: 5.63 },
+  { name: 'Candidat E', position: 'Milieu central', minutes: 940, value: null },
 ];
 
 /**
  * Réseau de passes d'une équipe fictive : postes moyens sur un terrain de 105 × 68 (attaque vers la droite),
- * liaisons les plus fréquentes avec leur nombre de passes sur la saison
+ * liaisons les plus fréquentes, non orientées (passes dans les deux sens additionnées) et par match, comme l'onglet
+ * Réseau de passes de l'Analyse d'équipe
  */
 export const NETWORK_EXAMPLE = {
   nodes: [
@@ -174,15 +179,15 @@ export const NETWORK_EXAMPLE = {
     { n: 9, x: 88, y: 36 },
   ],
   links: [
-    { from: 4, to: 6, passes: 212 }, { from: 6, to: 8, passes: 187 }, { from: 5, to: 6, passes: 171 },
-    { from: 8, to: 7, passes: 128 }, { from: 6, to: 10, passes: 119 }, { from: 2, to: 8, passes: 104 },
-    { from: 10, to: 11, passes: 92 }, { from: 10, to: 9, passes: 61 },
+    { from: 4, to: 6, passes: 6.2 }, { from: 6, to: 8, passes: 5.5 }, { from: 5, to: 6, passes: 5.0 },
+    { from: 8, to: 7, passes: 3.8 }, { from: 6, to: 10, passes: 3.5 }, { from: 2, to: 8, passes: 3.1 },
+    { from: 10, to: 11, passes: 2.7 }, { from: 10, to: 9, passes: 1.8 },
   ],
 };
 
 /** Liste de suivi : notes et étiquettes de l'utilisateur (fictives) */
 export const WATCHLIST_EXAMPLE = [
   { name: 'Élian Torvel', tags: ['Priorité', 'Vidéo à faire'], note: 'Orientation avant réception à confirmer sur deux matchs.' },
-  { name: 'Candidat B', tags: ['À comparer'], note: 'Plus de duels gagnés, moins de volume de passes.' },
+  { name: 'Candidat B', tags: ['À comparer'], note: 'Plus de duels gagnés, moins de passes progressives.' },
   { name: 'Candidat C', tags: ['Petit échantillon'], note: 'Moins de 1 400 minutes : attendre la fin de saison.' },
 ];

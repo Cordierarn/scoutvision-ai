@@ -16,8 +16,10 @@ import { SITE_ROUTES } from './routes';
 import { FEATURE_BLOCKS, FEATURE_STAGES } from './pages';
 import { faqCountText, faqMatches, normalizeText } from './faqFilter';
 import {
-  COMPARISON_CANDIDATES, COMPARISON_ROWS, EXAMPLE_LABELS, FICTIONAL_PROFILE, TABLE_EXAMPLE, WATCHLIST_EXAMPLE,
+  COMPARISON_CANDIDATES, COMPARISON_ROWS, EXAMPLE_LABELS, FICTIONAL_PROFILE, NETWORK_EXAMPLE, SIMILARITY_EXAMPLE, TABLE_EXAMPLE,
+  WATCHLIST_EXAMPLE,
 } from './synthetic';
+import { PROOF_ROWS } from './sections';
 import type { SiteContext } from './context';
 import { LOGO_WORDMARK } from '../brand/logo.generated';
 
@@ -25,8 +27,54 @@ const ctx: SiteContext = { contactEmail: null, signUpOpen: false, withheld: pend
 const page = (p: string) => renderSitePage(SITE_ROUTES.find(r => r.path === p)!, ctx);
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const home = page('/');
+/** Fragment de `html` qui commence au repère `from` et s'arrête avant le premier `to` qui suit */
+const between = (html: string, from: string, to: string) => {
+  const i = html.indexOf(from);
+  if (i < 0) throw new Error(`repère absent : ${from}`);
+  return html.slice(i, html.indexOf(to, i));
+};
+/** Élément complet qui s'ouvre à `start` (balises du même nom équilibrées) */
+const elementAt = (html: string, start: number, tag: string) => {
+  const re = new RegExp(`<${tag}\\b|</${tag}>`, 'g');
+  re.lastIndex = start;
+  let depth = 0;
+  for (let m = re.exec(html); m; m = re.exec(html)) {
+    depth += m[0].startsWith('</') ? -1 : 1;
+    if (depth === 0) return html.slice(start, m.index + m[0].length);
+  }
+  throw new Error(`élément ${tag} non fermé`);
+};
 
 describe('exemples fictifs', () => {
+  it('similarité : écarts identiques au tableau de comparaison, score possible (100 − écart moyen)', () => {
+    const s = SIMILARITY_EXAMPLE;
+    const gaps = new Map(COMPARISON_ROWS.map(r => [EXAMPLE_LABELS[r.metric], Math.abs(r.values.A! - r.values.B!)]));
+    [...s.closest, ...s.furthest].forEach(c => expect(gaps.get(c.label), c.label).toBe(c.gap));
+    // Les autres métriques comparables ont un écart compris entre le plus grand des proches et le plus petit des éloignés
+    const known = [...gaps.values()].reduce((a, b) => a + b, 0), rest = s.comparable - gaps.size;
+    const lo = Math.max(...s.closest.map(c => c.gap)), hi = Math.min(...s.furthest.map(c => c.gap));
+    expect(s.comparable).toBeGreaterThanOrEqual(8);
+    expect(s.comparable).toBeLessThanOrEqual(s.components);
+    expect(s.score).toBeLessThanOrEqual(100 - (known + rest * lo) / s.comparable);
+    expect(s.score).toBeGreaterThanOrEqual(100 - (known + rest * hi) / s.comparable);
+  });
+
+  it('réseau de passes : chaque liaison dessinée figure dans la liste, sans sens, en passes par match', () => {
+    const net = between(home, 'id="apercu-reseau"', '</figure>');
+    const rows = [...net.matchAll(/<th scope="row">(\d+) et (\d+)<\/th>/g)];
+    expect(net.match(/class="site-net-link"/g)?.length).toBe(NETWORK_EXAMPLE.links.length);
+    expect(rows.map(m => `${m[1]}-${m[2]}`)).toEqual(NETWORK_EXAMPLE.links.map(l => `${l.from}-${l.to}`));
+    expect(net).toContain('Passes par match');
+    expect(text(net)).not.toMatch(/\d vers \d/);
+    expect(net.match(/class="site-net-num"/g)?.length).toBe(NETWORK_EXAMPLE.nodes.length);
+  });
+
+  it('gouvernance : les données viennent de fournisseurs tiers, pas d\'une seule source', () => {
+    const gov = text(between(home, 'class="site-gov"', '</dl>'));
+    expect(gov).toContain('fournisseurs tiers');
+    expect(gov).not.toMatch(/Une source nommée/);
+  });
+
   it('chaque libellé de métrique est celui de l\'application', () => {
     for (const [key, label] of Object.entries(EXAMPLE_LABELS)) expect(label, key).toBe(metricLabel(key));
   });
@@ -47,9 +95,26 @@ describe('exemples fictifs', () => {
     figures.forEach(f => expect(text(f), f.slice(0, 120)).toMatch(/fictif|fictive|exemple/i));
   });
 
-  it('valeur absente : « N/D », jamais zéro, dans la tessellation, la salle de comparaison et le tableau', () => {
+  it('valeur absente : « N/D » ou « – », jamais zéro, dans le dossier, la preuve, la salle et la Base joueurs', () => {
     expect(FICTIONAL_PROFILE.percentiles['Accurate long passes, %']).toBeNull();
-    expect(home).toMatch(/data-missing[^>]*>[\s\S]*?N\/D/);
+    // Dossier : chaque tuile absente, isolée, dit N/D et ne porte aucun percentile
+    const tiles = [...home.matchAll(/<li[^>]*class="site-tile"[^>]*>[\s\S]*?<\/li>/g)].map(m => m[0]);
+    const missingTiles = tiles.filter(t => t.includes('data-missing="true"'));
+    expect(missingTiles.length).toBeGreaterThan(0);
+    missingTiles.forEach(t => {
+      expect(text(t)).toContain('N/D');
+      expect(text(t)).not.toMatch(/\bP\d+\b/);
+    });
+    // Preuve : une barre N/D, en encre tertiaire, par ligne absente
+    const proofs = home.match(/class="site-proof-table"/g)?.length ?? 0;
+    const proofNulls = PROOF_ROWS.filter(r => FICTIONAL_PROFILE.percentiles[r.metric] === null).length;
+    expect(proofNulls).toBeGreaterThan(0);
+    expect(home.match(/site-pbar-value-missing/g)?.length).toBe(proofs * proofNulls);
+    // Base joueurs : la cellule absente s'écrit « – » (donnée absente), comme dans l'application ; aucun percentile
+    const base = between(home, 'id="apercu-base"', '</figure>');
+    expect(base.match(/class="site-nd"/g)?.length).toBe(TABLE_EXAMPLE.filter(r => r.value === null).length);
+    expect(text(base)).toContain('donnée absente');
+    expect(text(base)).not.toMatch(/\bP\d+\b/);
     const room = home.slice(home.indexOf('class="site-room"'), home.indexOf('</figure>', home.indexOf('class="site-room"')));
     const missing = COMPARISON_ROWS.flatMap(r => Object.values(r.values)).filter(v => v === null).length;
     expect(missing).toBeGreaterThan(0);
@@ -62,6 +127,9 @@ describe('exemples fictifs', () => {
     expect(room).toContain('<table');
     COMPARISON_ROWS.forEach(r => expect(room).toContain(EXAMPLE_LABELS[r.metric]));
     expect([...room.matchAll(/<td class="site-room-strip"[^>]*>/g)].every(m => m[0].includes('aria-hidden="true"'))).toBe(true);
+    // La colonne du graphique est masquée en entier : en-tête compris, aucune colonne annoncée sans données
+    expect(room).toMatch(/<th class="site-room-strip-h" aria-hidden="true">/);
+    expect(text(room)).not.toContain('Graphique');
     expect(text(room)).toMatch(/sélectionné/);
   });
 
@@ -84,8 +152,10 @@ describe('récit et état final', () => {
     const zones = [...home.matchAll(/<(\w+)[^>]*data-motion="[^"]+"[^>]*>/g)];
     expect(zones.length).toBeGreaterThanOrEqual(3);
     expect(home).not.toMatch(/style="[^"]*opacity/);
-    const motionHtml = zones.map(z => home.slice(z.index, home.indexOf(`</${z[1]}>`, z.index)));
+    const motionHtml = zones.map(z => elementAt(home, z.index!, z[1]));
     motionHtml.forEach(h => expect(h).not.toMatch(/\shidden(=|\s|>)/));
+    // La séquence est couverte en entier, jusqu'à sa dernière étape
+    expect(text(motionHtml.find(h => h.includes('data-motion="narrative"'))!)).toContain('Pièce 5 sur 5');
   });
 
   it('appels à l\'action : les mêmes liens qu\'avant (offres, connexion), en tête et en fin de page', () => {
@@ -121,6 +191,13 @@ describe('feuille de style du site', () => {
     }
     throw new Error('bloc non fermé');
   };
+
+  it('numéros du réseau jamais masqués ; repères de note en filet neutre ; N/D en encre tertiaire ; marqueurs non étirés', () => {
+    expect(css).not.toMatch(/\.site-net-num\s*\{[^}]*display:\s*none/);
+    expect(css).not.toMatch(/\.site-annot-mark\s*\{[^}]*--ts-color-(selected|accent)/);
+    expect(css).toMatch(/\.site-pbar-value-missing\s*\{[^}]*--ts-color-text-tertiary/);
+    expect(css).not.toMatch(/\.site-room-strip svg\s*\{[^}]*max-height/);
+  });
 
   it('toute animation est déclarée sous prefers-reduced-motion: no-preference ; les timelines sous @supports', () => {
     const gated = [...css.matchAll(/@media \(prefers-reduced-motion: no-preference\)/g)].map(m => blockAt(m.index!));

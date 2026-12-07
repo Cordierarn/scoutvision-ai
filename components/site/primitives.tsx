@@ -16,7 +16,8 @@
  *   doublerait la lecture des lecteurs d'écran.
  *
  * Cuivre (brand/DESIGN.md) : marque, action principale, sélection. Ici : appel à l'action, page courante, tuile ou
- * candidat sélectionné, pièce en cours du dossier, repère qui relie une note à sa valeur. Jamais une performance.
+ * candidat sélectionné, pièce en cours du dossier. Jamais une performance ; les repères numérotés des notes restent
+ * en filet neutre.
  */
 import React from 'react';
 
@@ -149,7 +150,7 @@ export const ProofFrame: React.FC<{
   </figure>
 );
 
-/** Repère numéroté qui relie une note de marge à la valeur qu'elle commente (cuivre : relation, sélection) */
+/** Repère numéroté qui relie une note de marge à la valeur qu'elle commente (filet neutre : ni sélection ni action) */
 export const AnnotationMark: React.FC<{ n: number }> = ({ n }) => <span className="site-annot-mark" aria-hidden="true">{n}</span>;
 
 /** Note de marge d'un chiffre ; à placer dans un <dl className="site-annots"> */
@@ -164,8 +165,9 @@ export interface NarrativeStep { key: string; title: string; text: React.ReactNo
 
 /**
  * Séquence de défilement (une seule par page) : chaque étape garde son texte puis sa figure, dans l'ordre du DOM.
- * À partir de 1 024 px et sans préférence de mouvement réduit : la figure reste collée pendant la lecture de son
- * étape et entre par une translation liée au défilement (styles/site.css). Ailleurs : étapes verticales, statiques.
+ * À partir de 1 024 × 720 px et sans préférence de mouvement réduit : le texte de l'étape reste collé pendant que
+ * sa figure, plus haute, défile et entre par une translation liée au défilement (styles/site.css). Ailleurs : étapes
+ * verticales, statiques.
  */
 export const ScrollNarrative: React.FC<{ steps: NarrativeStep[]; label: string }> = ({ steps, label }) => (
   <ol className="site-narr" data-motion="narrative" aria-label={label}>

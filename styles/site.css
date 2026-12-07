@@ -176,9 +176,10 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-pbar-missing { background: transparent; border: 1px dashed var(--ts-color-border-control); }
 .site-pbar-missing::after { display: none; }
 .site-pbar-value { min-width: 2.75rem; text-align: right; font-weight: 500; color: var(--ts-color-text-primary); font-variant-numeric: tabular-nums lining-nums; }
+.site-pbar-value-missing { color: var(--ts-color-text-tertiary); }
 
-/* Notes de marge reliées à leur valeur par un repère numéroté (cuivre : relation, non une performance) */
-.site-annot-mark { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: 8px; border: 1.5px solid var(--ts-color-selected); border-radius: var(--ts-radius-xs); font: 600 12px/1 var(--ts-font-sans); color: var(--ts-color-text-primary); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+/* Notes de marge reliées à leur valeur par un repère numéroté (filet neutre : le cuivre reste à la sélection) */
+.site-annot-mark { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: 8px; border: 1.5px solid var(--ts-color-border-strong); border-radius: var(--ts-radius-xs); font: 600 12px/1 var(--ts-font-sans); color: var(--ts-color-text-primary); font-variant-numeric: tabular-nums; flex-shrink: 0; }
 .site-annots { display: grid; gap: 22px; margin: 0; }
 .site-annot-term { display: flex; align-items: center; gap: 10px; font: var(--ts-type-heading-s); color: var(--ts-color-text-primary); }
 .site-annot-term .site-annot-mark { margin-left: 0; }
@@ -273,8 +274,10 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-pitch-lines * { fill: none; stroke: var(--ts-color-border-strong); stroke-width: 0.35; }
 .site-net-link { stroke: var(--ts-data-context); stroke-linecap: round; }
 .site-net-node { fill: var(--ts-color-bg-surface); stroke: var(--ts-data-series-1); stroke-width: 0.7; }
-.site-net-num { font: 600 3.2px var(--ts-font-sans); fill: var(--ts-color-text-primary); text-anchor: middle; }
-@media (max-width: 479px) { .site-net-num { display: none; } }
+/* Numéros toujours affichés (la liste des liaisons y renvoie) et jamais sous 12 px à l'écran : 4,4 unités (aperçu
+   en 5 colonnes sur 12 dès 1 024 px), 5,4 sous 480 px */
+.site-net-num { font: 600 4.4px var(--ts-font-sans); fill: var(--ts-color-text-primary); text-anchor: middle; }
+@media (max-width: 479px) { .site-net-num { font-size: 5.4px; } }
 
 /* Liste de suivi */
 .site-watch { list-style: none; margin: 0; padding: 0; }
@@ -303,7 +306,8 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-room-table tbody th { text-align: left; font-weight: 400; color: var(--ts-color-text-secondary); padding-left: 0; }
 .site-room-table td { color: var(--ts-color-text-primary); }
 .site-room-strip, .site-room-strip-h { width: 38%; }
-.site-room-strip svg { display: block; width: 100%; height: auto; max-height: 32px; }
+/* Hauteur liée à la largeur (rapport du viewBox) : les marqueurs gardent leur forme, la forme distingue les candidats */
+.site-room-strip svg { display: block; width: 100%; height: auto; }
 @media (max-width: 639px) { .site-room-strip, .site-room-strip-h { display: none; } }
 .site-strip-track { stroke: var(--ts-color-border-strong); stroke-width: 1; }
 .site-strip-tick { stroke: var(--ts-color-border-subtle); stroke-width: 1; }

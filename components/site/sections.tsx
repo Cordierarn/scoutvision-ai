@@ -44,7 +44,7 @@ export const PercentileBar: React.FC<{ pct: number | null }> = ({ pct }) => {
     return (
       <span className="site-pbar-row">
         <span className="site-pbar site-pbar-missing" aria-hidden="true" />
-        <span className="site-pbar-value text-ink-3">N/D<span className="sr-only"> (donnée absente)</span></span>
+        <span className="site-pbar-value site-pbar-value-missing">N/D<span className="sr-only"> (donnée absente)</span></span>
       </span>
     );
   }

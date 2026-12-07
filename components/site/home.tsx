@@ -35,6 +35,7 @@ import { SITE_SIGNATURE } from './routes';
 
 const fr = siteNumberFormat();
 const fr1 = siteNumberFormat({ minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fr2 = siteNumberFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pctShare = (v: number) => `${fr.format(Math.round(v * 100))} %`;
 
 const DOSSIER_STEPS = ['Besoin', 'Filtrage', 'Comparaison', 'Contexte', 'Rapport'];
@@ -123,7 +124,7 @@ const SignalChain: React.FC = () => {
     { kind: 'Par 90 minutes', value: fr1.format(s.per90), note: `par 90 minutes, sur ${fr.format(p.minutes)} minutes jouées` },
     { kind: 'Percentile', value: `P${s.percentile}`, note: `parmi ${fr.format(p.population)} ${p.populationLabel} du même niveau, saison ${p.season} : palier ${PERCENTILE_TIERS[percentileTier(s.percentile)].label.toLowerCase()}` },
     { kind: 'Fiabilité', value: `${s.reliability} %`, note: 'de signal dans cette valeur, d\'après les minutes jouées : fiable à partir de 70 %' },
-    { kind: 'Pièce du dossier', value: <span className="site-chain-piece">{EXAMPLE_LABELS['Progressive passes per 90']} · P{s.percentile}</span>, note: 'versée avec sa population, sa fiabilité et sa saison ; absente, elle resterait « N/D »' },
+    { kind: 'Pièce du dossier', value: <span className="site-chain-piece">{EXAMPLE_LABELS['Progressive passes per 90']} · P{s.percentile}</span>, note: 'versée avec son percentile, sa population et sa saison ; absente, elle resterait « N/D »' },
   ];
   return (
     <figure className="site-chain-figure" aria-labelledby="chaine-titre">
@@ -301,14 +302,14 @@ const Narrative: React.FC<{ ctx: SiteContext }> = ({ ctx }) => (
       {
         key: 'contexte',
         title: 'Contexte : situer chaque chiffre',
-        text: <p>Un percentile dit sa population : poste, niveau de compétition, saison. La fiche joueur indique la fiabilité de l'échantillon selon les minutes jouées, et l'Analyse d'équipe situe le joueur dans un collectif : style de jeu, réseau de passes, profondeur de l'effectif. Un style n'est nommé qu'à partir de dix matchs ; de cinq à neuf, c'est une tendance.</p>,
+        text: <p>Un percentile dit sa population : poste, niveau de compétition, saison. La fiche joueur indique la fiabilité des valeurs par 90 minutes selon le temps de jeu, et l'Analyse d'équipe situe le joueur dans un collectif : style de jeu, réseau de passes, profondeur de l'effectif. Sous cinq matchs, aucun style n'est nommé ; de cinq à neuf, c'est une tendance ; à partir de dix, un style observé.</p>,
         note: <>Projeter un candidat dans votre équipe relève du Recrutement : <OfferTag text={availability('recruitment.use', ctx)} /></>,
         figure: <ContextFigure ctx={ctx} />,
       },
       {
         key: 'rapport',
         title: 'Rapport : observer, puis décider',
-        text: <p>Le rapport de scouting fige les chiffres de la saison et recueille vos observations, en vidéo ou en direct, sur les critères du rôle et sur quatre dimensions que les données ne mesurent pas, comme l'orientation avant réception. En évaluation en aveugle, les chiffres restent masqués jusqu'à votre première note. Note du scout et percentile se lisent côte à côte, sans score fusionné.</p>,
+        text: <p>Le rapport de scouting fige les chiffres de la saison et recueille vos observations, en vidéo ou en direct, sur les critères du rôle et sur quatre dimensions que les données ne mesurent pas, comme l'orientation avant réception. En évaluation en aveugle, les chiffres restent masqués jusqu'à votre première note globale, ou jusqu'à ce que vous les révéliez. Note du scout et percentile se lisent côte à côte, sans score fusionné.</p>,
         note: <>Rapports de scouting : <OfferTag text={availability('reports.dossier', ctx)} /></>,
         figure: <ReportFigure ctx={ctx} />,
       },
@@ -348,12 +349,12 @@ const ComparisonRoom: React.FC = () => {
         <li><span className="site-legend-missing" aria-hidden="true">N/D</span>donnée absente : aucun repère</li>
       </ul>
       <table className="site-room-table">
-        <caption className="sr-only">Comparaison de trois candidats fictifs, percentiles par métrique ; la dernière colonne reprend les mêmes valeurs en graphique</caption>
+        <caption className="sr-only">Comparaison de trois candidats fictifs, percentiles par métrique</caption>
         <thead>
           <tr>
             <th scope="col">Métrique</th>
             {COMPARISON_CANDIDATES.map(c => <th key={c.id} scope="col" className="site-num"><abbr title={c.name}>{c.id}</abbr></th>)}
-            <th scope="col" className="site-room-strip-h"><span className="sr-only">Graphique</span><span aria-hidden="true">0 · 50 · 100</span></th>
+            <th className="site-room-strip-h" aria-hidden="true">0 · 50 · 100</th>
           </tr>
         </thead>
         <tbody>
@@ -426,8 +427,8 @@ const Workflow: React.FC<{ ctx: SiteContext }> = ({ ctx }) => (
 
 const TablePreview: React.FC = () => (
   <ProductViewport id="apercu-base" path="Analyse" module="Base joueurs" className="site-vp-wide"
-    caption="Tri par passes progressives par 90, décroissant ; percentile parmi le poste et le niveau de compétition. Données fictives.">
-    <p className="site-chips" aria-label="Filtres actifs"><span>Minutes : 900 au moins</span><span>Postes : milieux</span><span>Saison 2025-26</span></p>
+    caption="Saison 2025-26, tri par passes progressives par 90, décroissant. Données fictives.">
+    <p className="site-chips"><span className="sr-only">Filtres actifs : </span><span>Milieu central</span><span>Minutes jouées : 900 au moins</span></p>
     <table className="site-vp-table site-vp-table-data">
       <caption className="sr-only">Extrait fictif de la Base joueurs</caption>
       <thead>
@@ -442,7 +443,7 @@ const TablePreview: React.FC = () => (
           <tr key={r.name}>
             <th scope="row">{r.name}<span className="site-note block">{r.position}</span></th>
             <td className="site-num">{fr.format(r.minutes)}</td>
-            <td className="site-num">{r.value === null ? <span className="site-nd">N/D</span> : <>{fr1.format(r.value)} <span className="site-note">P{r.pct}</span></>}</td>
+            <td className="site-num">{r.value === null ? <span className="site-nd"><span aria-hidden="true">–</span><span className="sr-only">donnée absente</span></span> : fr2.format(r.value)}</td>
           </tr>
         ))}
       </tbody>
@@ -456,10 +457,10 @@ const NetworkPreview: React.FC = () => {
   const max = Math.max(...NETWORK_EXAMPLE.links.map(l => l.passes));
   return (
     <ProductViewport id="apercu-reseau" path="Équipes" module="Analyse d'équipe · réseau de passes"
-      caption="Positions moyennes des titulaires et liaisons les plus fréquentes, sur un terrain de 105 × 68 m. Équipe et valeurs fictives.">
+      caption="Positions moyennes des titulaires et liaisons les plus fréquentes, passes dans les deux sens additionnées, par match, sur un terrain de 105 × 68 m. Équipe et valeurs fictives.">
       <p className="site-note site-attack">Sens d'attaque : vers la droite <ArrowRight className="site-attack-arrow" aria-hidden /></p>
       <svg viewBox="-2 -2 109 72" className="site-pitch" role="img" aria-labelledby="reseau-alt">
-        <title id="reseau-alt">Réseau de passes fictif : onze titulaires numérotés, liaisons les plus fréquentes détaillées dans la liste qui suit.</title>
+        <title id="reseau-alt">Réseau de passes fictif : onze titulaires numérotés et huit liaisons, détaillées dans la liste qui suit.</title>
         <g className="site-pitch-lines">
           <rect x="0" y="0" width="105" height="68" />
           <line x1="52.5" y1="0" x2="52.5" y2="68" />
@@ -474,17 +475,17 @@ const NetworkPreview: React.FC = () => {
         })}
         {NETWORK_EXAMPLE.nodes.map(n => (
           <g key={n.n}>
-            <circle cx={n.x} cy={n.y} r="3.4" className="site-net-node" />
-            <text x={n.x} y={n.y + 1.2} className="site-net-num">{n.n}</text>
+            <circle cx={n.x} cy={n.y} r="5.2" className="site-net-node" />
+            <text x={n.x} y={n.y} dy="0.35em" className="site-net-num">{n.n}</text>
           </g>
         ))}
       </svg>
       <table className="site-vp-table">
-        <caption className="site-note site-caption-top">Liaisons les plus fréquentes (numéros des titulaires)</caption>
-        <thead><tr><th scope="col">Liaison</th><th scope="col" className="site-num">Passes sur la saison</th></tr></thead>
+        <caption className="site-note site-caption-top">Liaisons dessinées, de la plus fréquente à la moins fréquente (numéros des titulaires)</caption>
+        <thead><tr><th scope="col">Liaison</th><th scope="col" className="site-num">Passes par match</th></tr></thead>
         <tbody>
-          {NETWORK_EXAMPLE.links.slice(0, 4).map(l => (
-            <tr key={`${l.from}-${l.to}`}><th scope="row">{l.from} vers {l.to}</th><td className="site-num">{fr.format(l.passes)}</td></tr>
+          {NETWORK_EXAMPLE.links.map(l => (
+            <tr key={`${l.from}-${l.to}`}><th scope="row">{l.from} et {l.to}</th><td className="site-num">{fr1.format(l.passes)}</td></tr>
           ))}
         </tbody>
       </table>
@@ -513,9 +514,9 @@ const WatchlistPreview: React.FC = () => (
 
 const Governance: React.FC<{ ctx: SiteContext }> = ({ ctx }) => {
   const items: { icon: React.FC<{ className?: string; 'aria-hidden'?: boolean }>; term: string; text: React.ReactNode }[] = [
-    { icon: Database, term: 'Une source nommée', text: 'Données football : PitchAPI, préparées par la chaîne de traitement de Tessera. Chaque page publique le rappelle en pied de page.' },
+    { icon: Database, term: 'Des sources tierces', text: 'Les données football viennent de fournisseurs tiers, PitchAPI en tête, et sont préparées par la chaîne de traitement de Tessera. Le pied de chaque page publique nomme la source.' },
     { icon: LockKeyhole, term: 'Le serveur décide', text: 'Ce que votre offre ne comprend pas n\'est jamais remis au navigateur : ni fichier, ni ligne, ni champ, ni appel à l\'IA. Aucune donnée football n\'est envoyée avant la connexion.' },
-    { icon: Scale, term: 'Fermé tant que le droit n\'est pas confirmé', text: `Une fonction qui dépend d'une source dont le droit de redistribution commerciale n'est pas confirmé reste fermée à toutes les offres${withheldSentence(ctx)}.` },
+    { icon: Scale, term: 'Des fonctions encore fermées', text: `Une fonction que le catalogue des offres rattache à une source dont le droit de redistribution commerciale n'est pas confirmé reste fermée à toutes les offres${withheldSentence(ctx)}.` },
     { icon: SquareDashed, term: 'L\'absence reste visible', text: 'Une valeur absente s\'affiche « – » ou « N/D », et un filtre ne la compte jamais comme une valeur.' },
     { icon: Bot, term: 'L\'IA rédige, elle ne calcule pas', text: 'Les analyses IA partent de faits structurés calculés en amont ; le serveur contrôle leur sortie. Aucun score n\'est produit par le modèle.' },
     { icon: ShieldCheck, term: 'Ni publicité, ni pistage', text: 'Aucun traceur publicitaire, aucun cookie de mesure d\'audience. La session vit dans un cookie inaccessible aux scripts.' },
@@ -580,7 +581,7 @@ export const HomePage: React.FC<{ ctx: SiteContext }> = ({ ctx }) => {
         id="accroche"
         eyebrow={<>Tessera · <span lang="en">Football intelligence</span></>}
         title={<span lang="en">{SITE_SIGNATURE}</span>}
-        lead={<p>Tessera transforme des statistiques éparses en dossiers de recrutement argumentés : chaque chiffre arrive avec sa population, sa fiabilité et sa source, du profil recherché jusqu'au rapport de scouting.</p>}
+        lead={<p>Tessera transforme des statistiques éparses en dossiers de recrutement argumentés : chaque percentile dit sa population et sa saison, et une valeur absente reste visible, du profil recherché jusqu'au rapport de scouting.</p>}
         actions={actions}
         figure={<HeroDossier />}
       >
@@ -608,7 +609,7 @@ export const HomePage: React.FC<{ ctx: SiteContext }> = ({ ctx }) => {
         <p className="mt-8"><a className="site-link" href="/features">Toutes les fonctionnalités</a></p>
       </SectionTransition>
 
-      <SectionTransition id="apercus" index="05" eyebrow="Dans l'application" tone="surface" title="Trois modules, tels qu'ils se présentent"
+      <SectionTransition id="apercus" index="05" eyebrow="Dans l'application" tone="surface" title="Trois modules, en aperçu"
         intro="Aperçus reconstitués à partir des écrans de l'application, avec des données fictives : aucune capture, aucun joueur réel.">
         <div className="site-previews">
           <TablePreview />
