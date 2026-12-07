@@ -328,7 +328,7 @@ sitemap's encoding is now asserted as well.
 | Command | Result |
 |---|---|
 | `npx tsc --noEmit -p .` | pass |
-| `npm test` | 120 files, 1,775 tests passed, 63 skipped (the four database integration files without `DATABASE_URL`, and tests that need `public/data`) |
+| `npm test` | 120 files, 1,779 tests passed, 63 skipped (the four database integration files without `DATABASE_URL`, and tests that need `public/data`) |
 | `npm run test:data` | 343 tests, OK |
 | `npm run check:site` (local production build) | 311 passed, 0 failed |
 | Lighthouse CI (local, CI assertions) | all assertions passed (section 5) |
@@ -337,7 +337,8 @@ sitemap's encoding is now asserted as well.
 | `npm audit --omit=dev` | 0 vulnerabilities |
 | `npm run check:launch` | exit code 1, as expected: owner GO and legal identity missing |
 
-Run on `e2b6758`, the last code change; the commits after it change documentation and screenshots only.
+Run on `7cca48b`, the last code change (`check:site` and Lighthouse on its production build; the other commands again
+after the last documentation commit); the commits after it change documentation and screenshots only.
 
 New or changed tests: `components/site/marketing.test.tsx` (labels identical to the application, every figure
 flagged fictional, missing value per tile and per preview, one selection, complete narrative in order, no content
