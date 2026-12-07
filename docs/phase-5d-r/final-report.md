@@ -124,12 +124,17 @@ in the same session, on the final code.
 
 **Budgets.** LCP ≤ 2.5 s, CLS ≤ 0.1 and performance ≥ 90: met on every route. No Lighthouse lab metric more than
 10 % worse: met on every route for performance, LCP, FCP, Speed Index and transfer; TBT on `/help` (0 → 7 ms) and CLS
-on `/` (0.0001 → 0.0005) are the exceptions, relative changes on values close to zero (see above). INP has no field data; measured interactions take 56 to 80 ms at the median (64 to 88 ms
-at worst) with the CPU slowed four times (below). Several supplementary measurements under 4× CPU exceed 10 %, all
-small in absolute terms (below): the first paint of `/help` (+12 %, about 24 ms), the theme toggle on `/` (72 → 80
-ms, +11 %) and `/help` (48 → 56 ms, +17 %), the blocking time at load on some routes (desktop `/` 50 → 71 ms; mobile
-`/features` 30 → 37 ms, `/pricing` 53 → 60 ms, `/help` 22 → 30 ms) and the scroll of the home page on desktop (two
-long tasks and 16 ms of blocking time, none before).
+on `/` (0.0001 → 0.0005) are the exceptions, relative changes on values close to zero (see above). INP has no field
+data; theme toggles take 40 to 64 ms at the median (56 to 88 ms at worst) with the CPU slowed four times (below).
+
+**Supplementary measurements under 4× CPU, read strictly against the 10 % budget: not met.** First paint stays within
+10 % at the median on every route, but the upper bound of its 90 % interval passes 10 % on `/features` (60 runs: +10.9 %
+desktop, +10.5 % mobile). The blocking time at load grows more in relative terms, by a few tens of milliseconds:
+`/features` 22 → 46 ms on desktop and 24 → 38 ms on mobile, `/help` 20 → 31 and 23 → 31 ms, mobile `/pricing` 45 → 56
+ms. The theme toggle on `/features` goes from 40 to 48 ms (+20 %), and scrolling the home page on desktop now has one
+long task (4 ms of blocking time, none before). Lighthouse shows none of this (TBT 0 ms on `/features`), and the
+absolute values stay far under the thresholds (TBT 200 ms, INP 200 ms). Flagged for decision in the pull request
+rather than restructuring validated layouts late in the phase.
 
 **First round trip.** The redesigned home page first measured LCP 1,058 ms (+17 %) because its gzip document
 (18.4 KB) no longer fitted in the first simulated round trip (about 14 KB). Serving Brotli brought it back under one
@@ -146,13 +151,13 @@ even with the footer logo drawn in full). Reusing the header logo in the footer 
 | Initial load per entry (gzip) | Before | After | Delta |
 |---|---|---|---|
 | `site.html` JS (`site.js`, shared chunk) | 3,002 B | 3,384 B | +382 B (budget +30 KB) |
-| `site.html` CSS (shared stylesheet + `site.css`) | 18,465 B | 22,291 B | +3,826 B |
+| `site.html` CSS (shared stylesheet + `site.css`) | 18,465 B | 22,310 B | +3,845 B |
 | `index.html` (application) JS / CSS | 467,837 / 17,507 B | 467,845 / 17,362 B | +8 / −145 B |
 | `login.html` JS / CSS | 93,658 / 17,507 B | 93,663 / 17,362 B | +5 / −145 B |
 
 Total transfer of the home page in Lighthouse: 136,615 → 140,805 B (+4,190 B; budget +150 KB). Fonts unchanged (92 KB, Latin-1 subsets
 only: a test rejects any glyph outside them, which had cost two extra font files and a CLS of 0.070 during the
-work). Server bundle `dist-server/production.js`: 289,766 → 349,060 B (page components).
+work). Server bundle `dist-server/production.js`: 289,766 → 350,271 B (page components).
 
 **CPU 4× throttling.** Lighthouse simulates its throttling and does not show main-thread cost, so the four routes were
 also loaded in Chromium through Playwright with `Emulation.setCPUThrottlingRate` 4, the baseline and the final build
@@ -160,52 +165,57 @@ served side by side on the same machine and loaded alternately; LCP from `Perfor
 long tasks beyond 50 ms, interaction latency from Event Timing (the longest interaction: two theme toggles on
 desktop, typing in the FAQ search on `/help`).
 
-- **First version: regression found and fixed.** The redesigned home page has 1,120 elements against 491, all styled
+- **First version: regression found and fixed.** The first redesigned home page had about 1,120 elements against 491, all styled
   and laid out before the first paint and again on every theme change. Median of 9 runs: LCP 264 → 324 ms on desktop
   and 256 → 328 ms on mobile, blocking time 80 → 154 ms, theme toggle 96 → 160 ms (200 ms at worst). Fix (`80e6e16`,
   narrowed in `e2b6758`): `content-visibility: auto` on the home sections after the hero and on each narrative step.
   The short pages do without it: all their sections sit within Chromium's proximity margin and are unlocked at once,
   so it only added a style and layout pass before the first paint (trace: 106 then 232 objects laid out).
-- **Final build, first paint**: 25 alternating runs per route and device, median LCP, relative difference with a
-  90 % bootstrap interval (2,000 resamples).
+- **Final build, first paint**: 25 alternating runs per route and device (60 on `/features` and `/help`), median
+  LCP, relative difference with a 90 % bootstrap interval (2,000 resamples, fixed seed).
 
 | Route | Desktop LCP | Difference (90 % interval) | Mobile LCP | Difference (90 % interval) |
 |---|---|---|---|---|
-| `/` | 256 → 256 ms | 0 % (−7.5 to +7.8) | 252 → 260 ms | +3.2 % (−7.6 to +6.6) |
-| `/features` | 224 → 228 ms | +1.8 % (0 to +11.1) | 220 → 220 ms | 0 % (−3.6 to +15.1) |
-| `/pricing` | 224 → 228 ms | +1.8 % (−3.4 to +13.0) | 236 → 244 ms | +3.4 % (−4.7 to +8.6) |
-| `/help` | 208 → 232 ms | **+11.5 %** (+1.8 to +19.6) | 200 → 224 ms | **+12.0 %** (0 to +22.9) |
+| `/` | 240 → 248 ms | +3.3 % (−1.6 to +10.5) | 240 → 248 ms | +3.3 % (−3.2 to +10.2) |
+| `/features` (60 runs) | 228 → 244 ms | +7.0 % (+3.5 to +10.9) | 222 → 232 ms | +4.5 % (+0.9 to +10.5) |
+| `/pricing` | 228 → 240 ms | +5.3 % (−1.7 to +14.3) | 232 → 240 ms | +3.4 % (−6.5 to +12.5) |
+| `/help` (60 runs) | 216 → 228 ms | +5.6 % (0 to +7.5) | 220 → 224 ms | +1.8 % (−1.8 to +8.4) |
 
-Blocking time at load in the same 25 runs (median, long tasks beyond 50 ms): desktop `/` 50 → 71 ms, `/features`
-29 → 28 ms, `/pricing` 41 → 44 ms, `/help` 19 → 19 ms; mobile `/` 70 → 65 ms, `/features` 30 → 37 ms, `/pricing`
-53 → 60 ms, `/help` 22 → 30 ms.
+Blocking time at load (median, long tasks beyond 50 ms): desktop `/` 57 → 61 ms, `/features` 22 → 46 ms, `/pricing`
+47 → 47 ms, `/help` 20 → 31 ms; mobile `/` 59 → 61 ms, `/features` 24 → 38 ms, `/pricing` 45 → 56 ms, `/help` 23 → 31
+ms (`/features` and `/help` from the 60-run series).
 
-- **`/help` stays about 24 ms (12 %) later under 4× CPU.** Its LCP is the repaint that follows the web-font swap
-  (IBM Plex Sans Medium and SemiBold arrive after the first layout, in both builds). The rebuilt page lays out 253
-  objects against 202, with more grid containers, so that relayout takes 12.9 ms against 5.3 ms in the trace; the
-  first style and layout pass is shorter than the baseline's in the same trace (58 ms against 76 ms). Preloading the
-  two fonts, tried on `3e9b991` (deferred rendering still on for this page), recovered 4 to 8 ms of the gap over 9
-  runs, within noise; it was not retried on the final build, where the deferred rendering is off on this page.
-  Lighthouse, the reference lab measurement, shows no meaningful change on this route (902 → 904 ms, +0.2 %); the
-  absolute value stays a tenth of the 2.5 s budget. Left as a documented limit (section 14) rather than restructuring a validated layout late in the
-  phase.
-- **Interaction** (final build, 9 runs): theme toggle, median and worst, `/` 72 → 80 ms (88), `/features` 56 → 56 ms
-  (64), `/pricing` 64 → 64 ms (72), `/help` 48 → 56 ms (64); FAQ search 24 ms. All under the 200 ms INP budget.
-  Scrolling the whole home page: median two long tasks and 16 ms of blocking time on desktop, against none before;
-  none on mobile in either build.
+- **Where the short pages lose time.** A trace of `/features` (desktop, 9 runs) gives layout 44 → 54 ms and paint
+  7.7 → 9.6 ms before the first paint, with style recalculation (40 → 39 ms) and style-sheet parsing (8.5 → 8.9 ms)
+  unchanged: the rebuilt pages use more grid containers (`/features` 234 → 285 elements, `/help` 219 → 234). Their
+  LCP is the repaint that follows the web-font swap (IBM Plex Sans Medium and SemiBold arrive after the first layout,
+  in both builds), so a longer layout delays it.
+- **Measurement noise.** A 25-run series on the build of `e2b6758`, with the same `/help` markup, gave +11.5 % on
+  desktop and +12.0 % on mobile for `/help`; the series on the final build gives +1.9 % and +2.0 %, and the 60-run
+  series +5.6 % and +1.8 %. At about 220 ms, one series of 25 runs cannot place a difference reliably on either side
+  of 10 %; the 60-run series is the reference above. Preloading the two fonts, tried on `3e9b991`, recovered 4 to 8 ms
+  over 9 runs, within noise, and was not kept.
+- **Interaction** (final build, 9 runs): theme toggle, median and worst, `/` 72 → 64 ms (88), `/features` 40 → 48
+  ms (72), `/pricing` 56 → 48 ms (80), `/help` 40 → 40 ms (56); FAQ search on mobile 16 ms (48 at worst). All under
+  the 200 ms INP budget. Scrolling the whole home page: one long task and 4 ms of blocking time on desktop, against
+  none before; none on mobile in either build.
 - **Reduced motion** (5 runs): the global rule of `styles/index.css` shortens transitions to 0.01 ms but leaves
   `transition-property: all`, so on the baseline a theme toggle under reduced motion started a transition on every
   changed property of every element (1,362 on a home page of 491 elements). The public pages now run none (section 3).
 
 | Route (desktop, theme toggle under reduced motion) | Baseline: transitions started, latency (worst) | Final |
 |---|---|---|
-| `/` | 1,362 · 464 ms (616) | 0 · 56 ms (80) |
-| `/features` | 523 · 248 ms (312) | 0 · 56 ms (72) |
-| `/pricing` | 1,186 · 344 ms (536) | 0 · 56 ms (80) |
-| `/help` | 446 · 168 ms (184) | 0 · 56 ms (64) |
-| `/legal`, `/privacy`, `/terms` | 265 to 332 · 104 to 176 ms | 0 · 40 ms |
+| `/` | 1,362 · 376 ms (456) | 0 · 64 ms (72) |
+| `/features` | 523 · 176 ms (232) | 0 · 48 ms (48) |
+| `/pricing` | 1,186 · 336 ms (368) | 0 · 56 ms (96) |
+| `/help` | 446 · 152 ms (168) | 0 · 56 ms (72) |
+| `/legal`, `/privacy`, `/terms` | 265 to 332 · 96 to 104 ms | 0 · 32 to 40 ms |
 
-On mobile: `/` 1,351 transitions and 440 ms against 0 and 56 ms; `/help` 434 and 192 ms against 0 and 56 ms.
+On mobile: `/` 1,351 transitions and 400 ms against 0 and 48 ms; `/help` 434 and 152 ms against 0 and 48 ms. An earlier
+series on `e2b6758` gave 464 ms (616 at worst) against 56 ms on the desktop home page.
+
+All measurements in this section were taken on the final code, except the first version, the `e2b6758` series and the
+preload test named as such.
 
 **Header shift.** The theme toggle was rendered `hidden` and revealed by `site.ts`, a module that runs after the
 first paint, which moved the sign-in link and menu by 52 px (header CLS 0.0006 before the phase, 0.0008 with the
@@ -375,8 +385,9 @@ back on the home page, they fit between the governance section and the final cal
 ## 14. Limits
 
 - Lab measurements on one machine; no field data.
-- Under 4× CPU throttling the first paint of `/help` is about 24 ms (12 %) later than before; Lighthouse shows no
-  change (section 5).
+- Under 4× CPU throttling the short pages paint 2 to 7 % later than before at the median (up to about 16 ms on
+  `/features`) and their blocking time at load grows by up to 24 ms (`/features`, desktop), because the rebuilt
+  layouts take longer; Lighthouse shows no change (section 5). Flagged for decision.
 - Chromium only; no screen-reader session.
 - The sticky narrative starts at 1,024 × 720 px; smaller or shorter windows get the stacked version by design.
 
