@@ -195,14 +195,15 @@ describe('contenu des pages', () => {
     }
   });
 
-  it('accueil : les dix sections dans l\'ordre (accroche, proposition et preuve réunies en tête) ; un seul h1 par page', () => {
+  it('accueil (phase 5D-R) : les neuf sections dans l\'ordre du récit (accroche avec proposition et dossier en tête, appel final en dernier) ; un seul h1 par page', () => {
     for (const r of SITE_ROUTES) expect(renderSitePage(r, ctx).match(/<h1\b/g), r.path).toHaveLength(1);
     const home = page('/');
     const ids = [...home.matchAll(/<section[^>]*aria-labelledby="([^"]+)"/g)].map(m => m[1]);
-    expect(ids).toEqual(['accroche', 'gestes-titre', 'methode-titre', 'fonctions-titre', 'offres-titre', 'confiance-titre', 'faq-titre', 'fin-titre']);
+    expect(ids).toEqual(['accroche', 'signal-titre', 'parcours-titre', 'comparaison-titre', 'travail-titre', 'apercus-titre', 'gouvernance-titre', 'methode-titre', 'fin-titre']);
     const at = (needle: string) => home.indexOf(needle);
-    expect(at('class="site-lead')).toBeLessThan(at('id="preuve-titre"'));
-    expect(at('id="preuve-titre"')).toBeLessThan(at('id="gestes-titre"'));
+    expect(at('class="site-lead')).toBeLessThan(at('id="dossier-titre"'));
+    expect(at('id="dossier-titre"')).toBeLessThan(at('id="signal-titre"'));
+    expect(at('id="preuve-titre"')).toBeGreaterThan(at('id="methode-titre"'));
   });
 
   it('titres sans niveau sauté, sur chaque page (Contact compris)', () => {

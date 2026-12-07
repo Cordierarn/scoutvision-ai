@@ -1,0 +1,186 @@
+/**
+ * Tessera - données fictives des pages publiques (phase 5D-R)
+ *
+ * Tout ce qui est chiffré ici est inventé pour l'exemple et signalé comme tel à l'écran (« Profil fictif »,
+ * « Données fictives ») : noms, compétition, minutes, percentiles, effectifs de l'entonnoir, liaisons de passes,
+ * notes d'observation. Les libellés, eux, sont ceux de l'application (utils/labels.ts, utils/metricCategories.ts,
+ * utils/rolePresets.json, Chasseur de pépites, Joueurs similaires, rapports de scouting), pour ne montrer que ce
+ * que le produit mesure. Aucune donnée réelle, aucun nom de joueur ou de club réel, aucune capture de l'application.
+ *
+ * Profil repris du modèle de page de la marque (brand/templates/web/landing-sections.html) : Élian Marchetti,
+ * milieu central fictif de la « Division A », saison 2025-26.
+ */
+import type { PlayerData } from '../../types';
+
+/** Libellés des métriques d'exemple, identiques à utils/labels.ts (vérifié par components/site/marketing.test.tsx) */
+export const EXAMPLE_LABELS = {
+  'Progressive passes per 90': 'Passes progressives par 90',
+  'Passes per 90': 'Passes par 90',
+  'Accurate passes, %': 'Passes réussies, %',
+  'Accurate long passes, %': 'Passes longues réussies, %',
+  'Switches per 90': 'Changements d\'aile par 90',
+  'xG buildup per 90': 'xG buildup par 90',
+  'Pass share, %': 'Part des passes de l\'équipe, %',
+  'Progressive runs per 90': 'Courses progressives par 90',
+  'Key passes per 90': 'Passes clés par 90',
+  'xA per 90': 'xA par 90',
+  'PAdj Recoveries': 'Récupérations (ajustées à la possession)',
+  'Ground duels won, %': 'Duels au sol gagnés, %',
+  'Aerial duels won, %': 'Duels aériens gagnés, %',
+} as const;
+
+export type ExampleMetric = keyof typeof EXAMPLE_LABELS;
+
+/** Percentiles fictifs ; null = donnée absente, affichée « N/D », jamais 0 */
+const PERCENTILES: Record<ExampleMetric, number | null> = {
+  'Progressive passes per 90': 91,
+  'Passes per 90': 82,
+  'Accurate passes, %': 74,
+  'Accurate long passes, %': null,
+  'Switches per 90': 57,
+  'xG buildup per 90': 79,
+  'Pass share, %': 71,
+  'Progressive runs per 90': 84,
+  'Key passes per 90': 77,
+  'xA per 90': 66,
+  'PAdj Recoveries': 72,
+  'Ground duels won, %': 58,
+  'Aerial duels won, %': null,
+};
+
+export const FICTIONAL_PROFILE = {
+  name: 'Élian Marchetti',
+  position: 'CM',
+  positionLabel: 'Milieu central',
+  populationLabel: 'milieux centraux',
+  competition: 'Division A',
+  season: '2025-26',
+  population: 184,
+  minutes: 2140,
+  /** 2 140 / 90, arrondi : la fiche écrit « environ N matchs complets » */
+  fullMatches: 24,
+  /** Rôle du Chasseur dont la définition réelle sert d'exemple (utils/rolePresets.json) */
+  role: 'Regista',
+  roleCategory: 'Milieu défensif',
+  percentiles: PERCENTILES,
+};
+
+/** Ligne au format de l'application (`<métrique> pct`), pour les fonctions de mise en page du produit */
+export function fictionalPlayer(): PlayerData {
+  const row: Record<string, unknown> = { Player: FICTIONAL_PROFILE.name, Position: FICTIONAL_PROFILE.position };
+  for (const [k, v] of Object.entries(PERCENTILES)) if (v !== null) row[`${k} pct`] = v;
+  return row as unknown as PlayerData;
+}
+
+// ============================================
+// SIGNAL → PREUVE
+// ============================================
+
+/** Une même mesure, de la donnée brute à la pièce du dossier (valeurs fictives et cohérentes entre elles) */
+export const SIGNAL_EXAMPLE = {
+  metric: 'Passes progressives',
+  total: 196,
+  /** 196 × 90 / 2 140 */
+  per90: 8.2,
+  percentile: 91,
+  /** Part de signal de la valeur (minutes / (minutes + k)), modèle de fiabilité du pipeline */
+  reliability: 88,
+};
+
+// ============================================
+// CHASSEUR DE PÉPITES
+// ============================================
+
+/** Contraintes d'exemple (la définition du rôle, elle, est lue dans rolePresets.json) */
+export const EXAMPLE_CONSTRAINTS = ['Âge : 23 ans au plus', 'Temps de jeu : 900 minutes au moins'];
+
+/** Entonnoir du Chasseur : libellés de components/Prospects.tsx, effectifs fictifs */
+export const FUNNEL_EXAMPLE = {
+  steps: [
+    { label: 'joueurs', n: 1240 },
+    { label: 'compatibles avec le poste', n: 312 },
+    { label: 'après contraintes', n: 96 },
+    { label: 'après profil', n: 71 },
+    { label: 'répondent aux critères du rôle', n: 12 },
+  ],
+  insufficientData: 5,
+};
+
+// ============================================
+// JOUEURS SIMILAIRES
+// ============================================
+
+/** « Pourquoi similaire ? » : composantes du poste milieu (utils/positionMetrics.ts, SIMILARITY_METRICS.MID) */
+export const SIMILARITY_EXAMPLE = {
+  candidate: 'Candidat B',
+  score: 86,
+  comparable: 11,
+  components: 12,
+  closest: [
+    { label: 'Passes par 90', gap: 2 },
+    { label: 'Passes progressives par 90', gap: 4 },
+  ],
+  furthest: [
+    { label: 'Duels au sol gagnés, %', gap: 21 },
+    { label: 'Récupérations (ajustées à la possession)', gap: 17 },
+  ],
+};
+
+// ============================================
+// SALLE DE COMPARAISON
+// ============================================
+
+export interface ComparisonCandidate { id: 'A' | 'B' | 'C'; name: string; shape: 'square' | 'circle' | 'triangle'; selected: boolean }
+
+export const COMPARISON_CANDIDATES: ComparisonCandidate[] = [
+  { id: 'A', name: 'Élian Marchetti', shape: 'square', selected: true },
+  { id: 'B', name: 'Candidat B', shape: 'circle', selected: false },
+  { id: 'C', name: 'Candidat C', shape: 'triangle', selected: false },
+];
+
+/** Percentiles fictifs par candidat (même population : milieux centraux, même niveau, 2025-26) */
+export const COMPARISON_ROWS: { metric: ExampleMetric; values: Record<'A' | 'B' | 'C', number | null> }[] = [
+  { metric: 'Progressive passes per 90', values: { A: 91, B: 87, C: 62 } },
+  { metric: 'Passes per 90', values: { A: 82, B: 84, C: 55 } },
+  { metric: 'Key passes per 90', values: { A: 77, B: 69, C: 81 } },
+  { metric: 'xG buildup per 90', values: { A: 79, B: 73, C: 48 } },
+  { metric: 'PAdj Recoveries', values: { A: 72, B: 89, C: 64 } },
+  { metric: 'Ground duels won, %', values: { A: 58, B: 79, C: null } },
+];
+
+// ============================================
+// APERÇUS DE L'APPLICATION
+// ============================================
+
+/** Base joueurs : quelques lignes fictives (minutes et percentile de la colonne triée) */
+export const TABLE_EXAMPLE = [
+  { name: 'Élian Marchetti', position: 'Milieu central', minutes: 2140, value: 8.2, pct: 91 },
+  { name: 'Candidat B', position: 'Milieu central', minutes: 1985, value: 7.7, pct: 87 },
+  { name: 'Candidat D', position: 'Milieu défensif', minutes: 2610, value: 7.1, pct: 80 },
+  { name: 'Candidat C', position: 'Milieu central', minutes: 1320, value: 5.6, pct: 62 },
+  { name: 'Candidat E', position: 'Milieu central', minutes: 940, value: null, pct: null },
+];
+
+/**
+ * Réseau de passes d'une équipe fictive : postes moyens sur un terrain de 105 × 68 (attaque vers la droite),
+ * liaisons les plus fréquentes avec leur nombre de passes sur la saison
+ */
+export const NETWORK_EXAMPLE = {
+  nodes: [
+    { n: 1, x: 6, y: 34 }, { n: 2, x: 30, y: 60 }, { n: 4, x: 24, y: 44 }, { n: 5, x: 24, y: 24 }, { n: 3, x: 31, y: 8 },
+    { n: 6, x: 42, y: 35 }, { n: 8, x: 56, y: 47 }, { n: 10, x: 61, y: 24 }, { n: 7, x: 77, y: 58 }, { n: 11, x: 79, y: 11 },
+    { n: 9, x: 88, y: 36 },
+  ],
+  links: [
+    { from: 4, to: 6, passes: 212 }, { from: 6, to: 8, passes: 187 }, { from: 5, to: 6, passes: 171 },
+    { from: 8, to: 7, passes: 128 }, { from: 6, to: 10, passes: 119 }, { from: 2, to: 8, passes: 104 },
+    { from: 10, to: 11, passes: 92 }, { from: 10, to: 9, passes: 61 },
+  ],
+};
+
+/** Liste de suivi : notes et étiquettes de l'utilisateur (fictives) */
+export const WATCHLIST_EXAMPLE = [
+  { name: 'Élian Marchetti', tags: ['Priorité', 'Vidéo à faire'], note: 'Orientation avant réception à confirmer sur deux matchs.' },
+  { name: 'Candidat B', tags: ['À comparer'], note: 'Plus de duels gagnés, moins de volume de passes.' },
+  { name: 'Candidat C', tags: ['Petit échantillon'], note: 'Moins de 1 400 minutes : attendre la fin de saison.' },
+];

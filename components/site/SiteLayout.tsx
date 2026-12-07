@@ -2,8 +2,10 @@
  * Tessera - cadre des pages publiques : lien d'évitement, en-tête, navigation, pied de page
  *
  * Rendu par le serveur (renderToStaticMarkup) : aucun état React, aucun effet. Ce qui demande un script (bascule
- * de thème, mesure d'audience) est ajouté par site.ts sur des attributs `data-*` ; sans script, la page reste
- * complète et navigable (menu des petits écrans en <details>).
+ * de thème, recherche dans l'aide, mesure d'audience) est ajouté par site.ts sur des attributs `data-*` ; sans
+ * script, la page reste complète et navigable (menu des petits écrans en <details>).
+ * Phase 5D-R : MarketingShell = PublicHeader + contenu + PublicFooter. En-tête statique (jamais collé : il ne peut
+ * pas masquer le focus) ; cibles principales de 44 px au moins.
  */
 import React from 'react';
 import { ArrowRight, Menu, Moon, Sun } from 'lucide-react';
@@ -30,37 +32,58 @@ const NavLinks: React.FC<{ route: SiteRoute; ctx: SiteContext; className?: strin
   </ul>
 );
 
-export const SiteLayout: React.FC<{ route: SiteRoute; ctx: SiteContext; children: React.ReactNode }> = ({ route, ctx, children }) => (
+export const PublicHeader: React.FC<{ route: SiteRoute; ctx: SiteContext }> = ({ route, ctx }) => (
+  <header className="site-header">
+    <div className="site-wrap site-header-row">
+      <a href="/" className="site-home-link" aria-label="Tessera, accueil">
+        <SiteLogo />
+      </a>
+      <nav aria-label="Navigation principale" className="site-nav hidden md:block">
+        <NavLinks route={route} ctx={ctx} className="flex items-center gap-2" />
+      </nav>
+      <div className="flex items-center gap-2">
+        <button type="button" hidden data-theme-toggle="" className="sv-icon-btn site-icon-btn" aria-pressed="false" aria-label="Thème clair">
+          <Sun className="site-ink-dark w-5 h-5" aria-hidden />
+          <Moon className="site-ink-light w-5 h-5" aria-hidden />
+        </button>
+        {/* Enveloppe : la classe .site-cta fixe son propre display, qui l'emporterait sur `hidden` */}
+        <span className="hidden sm:inline-flex"><a href={SIGN_IN_PATH} className="site-cta site-cta-secondary whitespace-nowrap" data-track="sign_in">Se connecter</a></span>
+        <details className="site-menu md:hidden relative">
+          <summary className="sv-icon-btn site-icon-btn" aria-label="Menu">
+            <Menu className="w-5 h-5" aria-hidden />
+          </summary>
+          <nav aria-label="Navigation principale, petits écrans" className="site-nav site-nav-stack absolute right-0 top-14 z-20 w-64 rounded-lg border border-line bg-surface p-2 site-pop">
+            <NavLinks route={route} ctx={ctx} className="flex flex-col" />
+            <a href={SIGN_IN_PATH} className="site-nav-signin" data-track="sign_in">Se connecter</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+);
+
+export const PublicFooter: React.FC<{ ctx: SiteContext }> = ({ ctx }) => (
+  <footer className="site-footer">
+    <div className="site-wrap site-footer-grid">
+      <div>
+        <SiteLogo size={24} />
+        <p className="site-note mt-3"><span lang="en">{SITE_DESCRIPTOR}</span> · <span lang="en">{SITE_SIGNATURE}</span></p>
+        <p className="site-note mt-1" data-attribution>{DATA_ATTRIBUTION}</p>
+      </div>
+      <nav aria-label="Pages d'information" className="site-footer-nav">
+        <ul>
+          {navRoutes(ctx).map(r => <li key={r.path}><a className="site-link" href={r.path}>{r.nav}</a></li>)}
+          {legalRoutes().map(r => <li key={r.path}><a className="site-link" href={r.path}>{r.title.replace(' · Tessera', '')}</a></li>)}
+        </ul>
+      </nav>
+    </div>
+  </footer>
+);
+
+export const MarketingShell: React.FC<{ route: SiteRoute; ctx: SiteContext; children: React.ReactNode }> = ({ route, ctx, children }) => (
   <div className="site min-h-screen flex flex-col bg-canvas text-ink-2">
     <a href="#contenu" className="site-skip site-cta site-cta-secondary bg-canvas">Aller au contenu</a>
-    <header className="border-b border-line">
-      <div className="site-wrap flex items-center justify-between gap-4 py-4">
-        <a href="/" className="inline-flex items-center rounded-md" aria-label="Tessera, accueil">
-          <SiteLogo />
-        </a>
-        <nav aria-label="Navigation principale" className="site-nav hidden md:block">
-          <NavLinks route={route} ctx={ctx} className="flex items-center gap-6 text-[15px]" />
-        </nav>
-        <div className="flex items-center gap-2">
-          <button type="button" hidden data-theme-toggle="" className="sv-icon-btn w-10 h-10" aria-pressed="false" aria-label="Thème clair">
-            <Sun className="site-ink-dark w-4 h-4" aria-hidden />
-            <Moon className="site-ink-light w-4 h-4" aria-hidden />
-          </button>
-          {/* Enveloppe : la classe .site-cta fixe son propre display, qui l'emporterait sur `hidden` */}
-          <span className="hidden sm:inline-flex"><a href={SIGN_IN_PATH} className="site-cta site-cta-secondary whitespace-nowrap" data-track="sign_in">Se connecter</a></span>
-          <details className="site-menu md:hidden relative">
-            <summary className="sv-icon-btn w-10 h-10" aria-label="Menu">
-              <Menu className="w-5 h-5" aria-hidden />
-            </summary>
-            <nav aria-label="Navigation principale, petits écrans" className="site-nav absolute right-0 top-12 z-20 w-60 rounded-lg border border-line bg-surface p-2 site-pop">
-              <NavLinks route={route} ctx={ctx} className="flex flex-col text-[15px]" />
-              <a href={SIGN_IN_PATH} className="block mt-1 border-t border-line pt-3" data-track="sign_in">Se connecter</a>
-            </nav>
-          </details>
-        </div>
-      </div>
-    </header>
-
+    <PublicHeader route={route} ctx={ctx} />
     <main id="contenu" tabIndex={-1} className="flex-1 focus:outline-none">
       {route.draft && (
         <div className="site-wrap pt-8">
@@ -72,22 +95,7 @@ export const SiteLayout: React.FC<{ route: SiteRoute; ctx: SiteContext; children
       )}
       {children}
     </main>
-
-    <footer className="border-t border-line">
-      <div className="site-wrap py-10 grid gap-8 md:grid-cols-[1fr_auto]">
-        <div>
-          <SiteLogo size={24} />
-          <p className="site-note mt-3">{SITE_DESCRIPTOR} · {SITE_SIGNATURE}</p>
-          <p className="site-note mt-1" data-attribution>{DATA_ATTRIBUTION}</p>
-        </div>
-        <nav aria-label="Pages d'information" className="text-[13px]">
-          <ul className="flex flex-wrap gap-x-6 gap-y-2">
-            {navRoutes(ctx).map(r => <li key={r.path}><a className="site-link" href={r.path}>{r.nav}</a></li>)}
-            {legalRoutes().map(r => <li key={r.path}><a className="site-link" href={r.path}>{r.title.replace(' · Tessera', '')}</a></li>)}
-          </ul>
-        </nav>
-      </div>
-    </footer>
+    <PublicFooter ctx={ctx} />
   </div>
 );
 
