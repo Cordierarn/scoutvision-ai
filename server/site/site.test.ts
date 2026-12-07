@@ -257,9 +257,9 @@ describe('frontière du bundle du site', () => {
     return seen;
   };
 
-  it('site.ts n\'importe que le thème, les feuilles de style et l\'adaptateur de mesure', () => {
+  it('site.ts n\'importe que le thème, les feuilles de style, l\'adaptateur de mesure et le filtre de la FAQ', () => {
     const rootDir = path.resolve(__dirname, '../..');
     const files = [...graph(path.join(rootDir, 'site.ts'))].map(f => path.relative(rootDir, f)).sort();
-    expect(files).toEqual(['components/site/analytics.ts', 'components/site/routes.ts', 'site.ts', 'theme/theme.ts', 'theme/tokens.generated.ts']);
+    expect(files).toEqual(['components/site/analytics.ts', 'components/site/faqFilter.ts', 'components/site/routes.ts', 'site.ts', 'theme/theme.ts', 'theme/tokens.generated.ts']);
   });
 });
