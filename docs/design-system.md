@@ -67,9 +67,11 @@ a generated variable.
 - **Reduced motion.** The global rule in `styles/index.css` shortens time-based animations and transitions to
   0.01 ms with a single iteration (the loading spinner included): they still exist and jump to their end state. It
   does not reach scroll-driven animations, whose progress follows the scroll and ignores the duration. The public
-  pages therefore declare all their motion inside `@media (prefers-reduced-motion: no-preference)` instead, so that
-  under `reduce` no animation, transition or sticky element exists at all (see
-  [Public marketing pages](#public-marketing-pages-phase-5d-r)).
+  pages therefore declare their animations, scroll timelines and sticky text inside
+  `@media (prefers-reduced-motion: no-preference)`; their short transitions (button colours, the rotation of the FAQ
+  sign, transitions inherited from the `.sv-*` classes) are declared without condition and removed under `reduce` by
+  `transition-property: none` in `styles/site.css`. Under `reduce` no animation, transition or sticky element exists
+  at all (see [Public marketing pages](#public-marketing-pages-phase-5d-r)).
 
 ## Colour tokens
 
@@ -874,35 +876,46 @@ Direction "Evidence Assembly Room": the home page shows how a recruitment dossie
 from a statistic to a scouting report. Full report: [docs/phase-5d-r/final-report.md](phase-5d-r/final-report.md).
 
 - **One design system.** The public pages read the same brand tokens as the application (`--ts-*`, Tailwind token
-  classes); `styles/site.css` adds layout and a few site tokens derived from them (`--site-motion-*`,
+  classes); `styles/site.css` adds layout, two motion tokens derived from the brand (`--site-motion-assemble`,
+  `--site-motion-ease`) and a few site values (stagger 40 ms, offsets 12 and 32 px, depth 0.97,
   `--site-narrative-top`), never a colour value (`components/site/marketing.test.tsx`).
 - **Primitives** (`components/site/primitives.tsx`, server-rendered, no state, no effect): `EditorialHero`,
   `SectionTransition` (section with a seam, numbered eyebrow, optional 4 / 7-column split), `EvidenceFragment`,
   `ProofFrame`, `AnnotationMark` and `MetricAnnotation`, `ScrollNarrative` with `DossierProgress`,
-  `ProductViewport` (reconstructed module preview, always flagged "données fictives"), `OfferTag` (offer text from
+  `ProductViewport` (reconstructed module preview, flagged "données fictives" by default; the Need step reads
+  "Définition réelle du rôle · contraintes d'exemple", the role definition being the real one), `OfferTag` (offer text from
   the catalogue, dashed when withheld), `MotionBoundary`. Header, footer and shell: `PublicHeader`, `PublicFooter`,
   `MarketingShell` in `components/site/SiteLayout.tsx`. `ReducedMotionFallback` is deliberately not a component: the
   rendered markup *is* the fallback.
-- **Examples.** Every number on the public pages comes from `components/site/synthetic.ts`: one fictional named
+- **Examples.** Every example value on the public pages comes from `components/site/synthetic.ts` (a test rejects
+  ratings, percentiles or shares written in `home.tsx` and checks scout ratings, reliability levels, team style and
+  report bands against the application's definitions): one fictional named
   player ("Élian Torvel", Division A, 2025-26), the others "Candidat B" to "Candidat E", metric labels identical to
   `metricLabel`, and each figure says "fictif", "fictives" or "exemple" on screen. The role used in the hero is the
   real Regista definition (`DEFAULT_ROLE_PRESETS`), drawn with the application's own `buildTessellation`.
 - **Copper** marks the selected piece (2.5 px outline on one tile, the selected candidate's marker), the current
   step of the dossier thread and the primary action; it never codes a performance. Numbered annotation marks use a
   neutral rule. Data take percentile-tier and series tokens; series are also distinguished by shape (square, circle,
-  triangle). A missing value is a dashed outline with "N/D", never a zero-length bar.
+  triangle). A missing value is a dashed outline with "N/D" ("–" in the player database preview, as in the
+  application, with a hidden "donnée absente"), never a zero-length bar. Pass-network links use the tertiary ink, as
+  in the application's tab, at 3:1 or more on the preview background in both themes (tested).
 - **Pitch** only as a data support: the pass-network preview, with the direction of attack written, numbered nodes
   (never below 12 px on screen, never hidden) and a table of every drawn link, undirected and per match as in the
   Team analysis tab. No decorative pitch, ball or glow.
-- **Motion contract.** Transform only (`translate`, `scale`), never opacity on content, never layout properties.
+- **Motion contract.** Animations transform only (`translate`, `scale`), never opacity on content, never layout
+  properties, and apply only inside a `data-motion` zone (`MotionBoundary`, the hero dossier, `ScrollNarrative`;
+  every selector is tested). The FAQ sign's rotation and the button colour changes are short transitions, outside
+  this contract and removed under reduced motion.
   Load-time assembly of the hero dossier: 320 ms (`--ts-duration-emphasis`), 40 ms stagger. Scroll-linked entry of
   the signal chain cells and of each narrative figure: `animation-timeline: view()` / named `view-timeline`, inside
   `@supports (animation-timeline: view())`. From 1,024 × 720 px, the text of each narrative step is sticky while its
   (taller) figure scrolls by; below that, steps stack vertically with no pinning, no scroll snapping and no
   horizontal scroll. No loop, no canvas, no WebGL, no JavaScript animation, no dependency.
-- **Accessibility.** Every visualisation has a title, its population and season, a legend, and a text equivalent
-  (comparison room: a data table, the strip chart column is `aria-hidden` header included; pass network: a `role="img"`
-  SVG with a title plus a table of every drawn link). Controls are at least 44 × 44 px except links inside running text.
+- **Accessibility.** Every chart (hero dossier, proof bars, comparison strip, funnel, pass network) has a title, its
+  population and season (tested), a legend, and a text equivalent (comparison room: a data table, the strip chart
+  column is `aria-hidden` header included; pass network: a `role="img"` SVG with a title, a stroke legend and a table
+  of every drawn link; funnel: written counts). Controls are at least 44 × 44 px (the WCAG 2.5.5 size), links inside
+  a sentence excepted; a link alone in its block is measured (`.site-link-standalone`).
   FAQ search on "Démarrer": a native search field revealed by `site.ts`, result count in a `role="status"` region.
   The theme toggle is shown by the stylesheet from the first paint once `theme/boot.js` has set `data-theme` (hidden
   without script), so revealing it never shifts the header.

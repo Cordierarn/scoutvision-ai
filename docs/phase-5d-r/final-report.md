@@ -13,12 +13,14 @@ The production address is written `<prod>`.
 Phase 5D shipped server-rendered public pages (`/`, `/features`, `/pricing`, `/help`, legal drafts) with the brand
 tokens but a generic structure: a hero, a fictional profile card, feature lists, the plan comparison and a FAQ, with
 no motion. Phase 5D-R redesigns their visual and editorial language, the home page first, without touching what
-the pages promise: offers, prices, data rights, legal drafts, calls to action and indexing are unchanged.
+the pages promise: offers, prices, data rights, legal drafts and indexing are unchanged, and every call to action
+kept its target and `data-track` name. On the home page, the plan cards (`plan_selected`) and the "Comparatif
+détaillé" link now live only on `/pricing` (section 13).
 
 | Route | What changed |
 |---|---|
 | `/` | Rewritten in the order of the brief: header; hero "Evidence, assembled." with a fictional dossier assembling (profile tessellation of the real Regista role); 01 from signal to proof (one statistic gaining population, season, tier, reliability); 02 one sticky narrative in five steps (need → filtering → comparison → context → report); 03 comparison room (three fictional candidates, strip chart and data table); 04 recruitment work (catalogue functions only); 05 three reconstructed module previews (player database, similar players, pass network); 06 proof and governance (what is shown, what is withheld); 07 method on a fictional profile; final call to action (same links as before). The previous home also held the plan cards and the FAQ; the brief's order has no place for them, so they now live only on `/pricing` and `/help` (see section 13). |
-| `/features` | Same functions and offer lines, rebuilt on the shared primitives and grouped by step of the scouting work (offer tags read from the catalogue). |
+| `/features` | Same functions and offer tags, rebuilt on the shared primitives and grouped by step of the scouting work (offer tags read from the catalogue). Text changes: the "Ce que Tessera ne fait pas" list was rewritten (the missing-value promise narrowed as in the FAQ, the line "Le navigateur n'invente aucun chiffre" dropped, lines on observation and on data rights added), and the player database card says "percentiles par poste" instead of "par rôle". |
 | `/pricing` | Readability only: same comparison table generated from `planComparison.ts`, same cards, same wording, no price. |
 | `/help` | Structure and reading: sections on the primitives, and a FAQ search (native search field revealed by `site.ts`, count announced in a `role="status"` region, no match message). |
 | Header and footer | Shared `PublicHeader`, `PublicFooter`, `MarketingShell`; the footer logo reuses the header logo through `<use>`. |
@@ -30,8 +32,9 @@ A read-only audit (four readers and a critic, on `60e15f8`) mapped the render pi
 product capabilities that can be shown, and the tests and checks the redesign had to keep. Findings that shaped the
 work:
 
-- **Structure.** Pages are rendered by `renderToStaticMarkup` without hydration; `site.ts` is the only script, and
-  a test pins its imports. Anything new had to be CSS, SVG or a `data-*` attribute.
+- **Structure.** Pages are rendered by `renderToStaticMarkup` without hydration; `site.ts` is the only page module
+  (`theme/boot.js` only sets `data-theme` before the first paint), and a test pins its imports. Anything new had to
+  be CSS, SVG or a `data-*` attribute.
 - **Motion.** No animation, scroll timeline or sticky sequence on the public pages. The global reduced-motion rule in
   `styles/index.css` shortens durations but does not cancel `animation-timeline`, so scroll-driven animation had to
   be declared inside `@media (prefers-reduced-motion: no-preference)`; `check:site` requires zero animations under
@@ -53,12 +56,17 @@ build of `60e15f8`, served locally with throw-away credentials.
   `ProofFrame`, `AnnotationMark`, `MetricAnnotation`, `ScrollNarrative`, `DossierProgress`, `ProductViewport`,
   `OfferTag`, `MotionBoundary`, plus `siteNumberFormat` (`fr-FR` with U+00A0, inside the Latin-1 font subset).
   Server-rendered, no state, no effect. One stylesheet, `styles/site.css`, with no colour value.
-- **Examples** (`components/site/synthetic.ts`): every number on the public pages; one fictional named player, the
-  others "Candidat B" to "Candidat E"; labels from `metricLabel`; each figure flagged "fictif", "fictives" or
-  "exemple" on screen. The hero tessellation uses the real Regista preset and the application's `buildTessellation`.
+- **Examples** (`components/site/synthetic.ts`): every example value on the public pages (profile, signal chain,
+  scout ratings, reliability shares, team style, report table, funnel, similarity, comparison, pass network,
+  previews; a test rejects ratings, percentiles or shares written in `home.tsx` and checks them against the
+  application's definitions); one fictional named player, the others "Candidat B" to "Candidat E"; labels from
+  `metricLabel`; each figure flagged "fictif", "fictives" or "exemple" on screen. The hero tessellation uses the
+  real Regista preset and the application's `buildTessellation`.
 - **Motion** is a CSS layer on top of the final markup: hero assembly on load (320 ms, 40 ms stagger), scroll-linked
   entry of the signal chain and narrative figures inside `@supports (animation-timeline: view())`, sticky step text
-  from 1,024 × 720 px. Transform only, no loop, no opacity on content, nothing under reduced motion.
+  from 1,024 × 720 px. Transform only, no loop, no opacity on content, nothing under reduced motion. Animations and
+  the sticky text apply only inside a `data-motion` zone (a test checks every selector); the short transitions
+  (button colours, the rotation of the FAQ sign) are declared outside it and removed under reduced motion.
 - **Rendering cost.** On the home page, each section after the hero and each narrative step use
   `content-visibility: auto` with a reserved size (`auto 900px`, `auto 640px`): Chromium skips style and layout of
   the sections far from the viewport at load and on a theme change, and they stay in the accessibility tree,
@@ -69,7 +77,8 @@ build of `60e15f8`, served locally with throw-away credentials.
   in `components/site/faqFilter.ts` (pure functions; the bundle boundary test admits it explicitly).
 - **Weight.** `TesseraLogo` gains an optional `id`; `SiteLogo copy` draws the footer logo with `<use>`. Public pages
   are compressed once with Brotli (quality 11, `node:zlib`, off the main thread, per-route cache) next to gzip;
-  `acceptedEncoding` honours `q=0`. Robots and sitemap keep gzip.
+  `acceptedEncoding` honours `q=0`. Robots and sitemap never get Brotli (gzip above 1 KB; both are shorter and go
+  uncompressed).
 
 | Area | Files |
 |---|---|
@@ -111,19 +120,24 @@ this close to zero carry no signal; the absolute values stay far under the thres
 Measured on the build of `e2b6758`, the last code change of the phase.
 
 **Budgets.** LCP ≤ 2.5 s, CLS ≤ 0.1, performance ≥ 90 and no Lighthouse lab metric more than 10 % worse: met on
-every route (table above). INP has no field data; measured interactions stay under 64 to 88 ms with the CPU slowed
-four times (below). One supplementary measurement exceeds 10 %: the first paint of `/help` under 4× CPU (+12 %,
-about 24 ms, below).
+every route (table above). INP has no field data; measured interactions take 56 to 80 ms at the median (64 to 88 ms
+at worst) with the CPU slowed four times (below). Several supplementary measurements under 4× CPU exceed 10 %, all
+small in absolute terms (below): the first paint of `/help` (+12 %, about 24 ms), the theme toggle on `/` (72 → 80
+ms, +11 %) and `/help` (48 → 56 ms, +17 %), the blocking time at load on some routes (desktop `/` 50 → 71 ms; mobile
+`/features` 30 → 37 ms, `/pricing` 53 → 60 ms, `/help` 22 → 30 ms) and the scroll of the home page on desktop (two
+long tasks and 16 ms of blocking time, none before).
 
 **First round trip.** The redesigned home page first measured LCP 1,058 ms (+17 %) because its gzip document
-(18.4 KB) no longer fitted in the first simulated round trip (about 14 KB). Reusing the header logo in the footer and
-serving Brotli brought it back under one round trip without removing content
+(18.4 KB) no longer fitted in the first simulated round trip (about 14 KB). Serving Brotli brought it back under one
+round trip without removing content (13,031 B; Brotli's window spans the whole page, so it would give 12,952 B
+even with the footer logo drawn in full). Reusing the header logo in the footer cuts the gzip document by about
+2.8 KB (18.5 → 15.8 KB), which helps clients without Brotli but still leaves them above the first round trip
 ([decision](decisions.md#document-weight-and-compression)).
 
 | Home page document | HTML | gzip (level 9) | Brotli (quality 11) |
 |---|---|---|---|
 | Before (`60e15f8`) | 62,169 B | 13,105 B | — |
-| After | 74,114 B | 15,686 B | 12,965 B |
+| After | 74,443 B | 15,765 B | 13,031 B |
 
 | Initial load per entry (gzip) | Before | After | Delta |
 |---|---|---|---|
@@ -158,20 +172,26 @@ desktop, typing in the FAQ search on `/help`).
 | `/pricing` | 224 → 228 ms | +1.8 % (−3.4 to +13.0) | 236 → 244 ms | +3.4 % (−4.7 to +8.6) |
 | `/help` | 208 → 232 ms | **+11.5 %** (+1.8 to +19.6) | 200 → 224 ms | **+12.0 %** (0 to +22.9) |
 
+Blocking time at load in the same 25 runs (median, long tasks beyond 50 ms): desktop `/` 50 → 71 ms, `/features`
+29 → 28 ms, `/pricing` 41 → 44 ms, `/help` 19 → 19 ms; mobile `/` 70 → 65 ms, `/features` 30 → 37 ms, `/pricing`
+53 → 60 ms, `/help` 22 → 30 ms.
+
 - **`/help` stays about 24 ms (12 %) later under 4× CPU.** Its LCP is the repaint that follows the web-font swap
   (IBM Plex Sans Medium and SemiBold arrive after the first layout, in both builds). The rebuilt page lays out 253
   objects against 202, with more grid containers, so that relayout takes 12.9 ms against 5.3 ms in the trace; the
   first style and layout pass is shorter than the baseline's in the same trace (58 ms against 76 ms). Preloading the
-  two fonts did not change the result beyond noise (9 runs), and the deferred rendering is already off on this page. Lighthouse, the
-  reference lab measurement, shows no change on this route (904 → 905 ms); the absolute value stays a tenth of the
+  two fonts, tried on `3e9b991` (deferred rendering still on for this page), recovered 4 to 8 ms of the gap over 9
+  runs, within noise; it was not retried on the final build, where the deferred rendering is off on this page.
+  Lighthouse, the reference lab measurement, shows no change on this route (904 → 905 ms); the absolute value stays a tenth of the
   2.5 s budget. Left as a documented limit (section 14) rather than restructuring a validated layout late in the
   phase.
 - **Interaction** (final build, 9 runs): theme toggle, median and worst, `/` 72 → 80 ms (88), `/features` 56 → 56 ms
   (64), `/pricing` 64 → 64 ms (72), `/help` 48 → 56 ms (64); FAQ search 24 ms. All under the 200 ms INP budget.
-  Scrolling the whole home page: median two long tasks and 16 ms of blocking time on desktop, none on mobile.
+  Scrolling the whole home page: median two long tasks and 16 ms of blocking time on desktop, against none before;
+  none on mobile in either build.
 - **Reduced motion** (5 runs): the global rule of `styles/index.css` shortens transitions to 0.01 ms but leaves
-  `transition-property: all`, so on the baseline a theme toggle under reduced motion started one transition per
-  element. The public pages now run none (section 3).
+  `transition-property: all`, so on the baseline a theme toggle under reduced motion started a transition on every
+  changed property of every element (1,362 on a home page of 491 elements). The public pages now run none (section 3).
 
 | Route (desktop, theme toggle under reduced motion) | Baseline: transitions started, latency (worst) | Final |
 |---|---|---|
@@ -199,19 +219,24 @@ by `check:site` with `document.getAnimations()`); the animated properties are `t
   transition or sticky element under reduced motion on every route after scrolling the whole page, and no transition
   started by the theme toggle; in-page links of `/help` bring their target to the top of the view; animations on
   `transform` only and without loop; sticky narrative text on desktop only; FAQ search in the browser; every
-  control at least 44 × 44 px except links in running text (WCAG 2.5.8); footer logo and source line kept in their
-  column at 768, 900, 1,024 and 1,440 px.
+  control at least 44 × 44 px (the WCAG 2.5.5 size; 2.5.8 asks for 24 px), links inside a sentence excepted (a link
+  alone in its block is measured, which caught the home page's "Toutes les fonctionnalités" at 184 × 20 px, now
+  44 px high); footer logo and source line kept in their column at 768, 900, 1,024 and 1,440 px.
 - **Keyboard**: skip link first, same tab order as the visual order, visible focus on every stop, nothing obscured
   by the sticky text (WCAG 2.4.11).
 - **Zoom**: 200 % and 400 % (640 and 320 px CSS) without horizontal scroll on the four routes.
 - **Reduced motion**: same content, same links, same order; no animation, transition or sticky element, and the
   theme toggle starts no transition (checked on every route by `check:site` with `transitionrun` events; the previous
   pages started 265 to 1,362 per toggle, section 5).
-- **Visualisations**: each has a title, its population and season, a legend and a text equivalent (data table for
-  the comparison room, a table of every drawn link for the pass network, lists for the module previews). Series are
-  distinguished by shape as well as colour; a missing value is written "N/D" or "–" with a hidden "donnée absente".
-- **Contrast**: text ≥ 4.5:1 and non-text ≥ 3:1 from the tokens in both themes (axe colour-contrast rule, and the
-  brand accessibility table).
+- **Visualisations**: each chart (dossier tiles, proof bars, comparison strip, funnel, pass network) has a title, its
+  population and season (checked by a test), a legend and a text equivalent (data table for the comparison room, a
+  table of every drawn link for the pass network, written counts for the funnel); the module previews are lists and
+  tables. Series are distinguished by shape as well as colour; a missing value is written "N/D" ("–" in the player
+  database preview, as in the application) with a hidden "donnée absente".
+- **Contrast**: text ≥ 4.5:1 from the tokens in both themes (axe colour-contrast rule, and the brand accessibility
+  table); non-text ≥ 3:1 for controls, focus rings and data marks. The pass-network links used the context token
+  (2.9:1 dark, 2.1:1 light on the preview background); they now use the tertiary ink, as in the application's
+  pass-network tab (above 5:1), and a test computes the ratio of links and nodes from the generated tokens.
 - Not done: screen-reader test with a real assistive technology (none available in this environment); Firefox and
   WebKit (not installed).
 
@@ -220,12 +245,18 @@ by `check:site` with `document.getAnimations()`); the animated properties are `t
 - **No new asset**: no photo, club or competition logo, player or club name, video or third-party image. Icons are
   the existing `lucide-react` set; the logo is the existing Assembled T, static.
 - **Fictional data only**, from `synthetic.ts`, flagged on screen. The named example player is "Élian Torvel": the
-  name previously taken from the brand page template carries the surname of real players, two of them present in the
-  application's data. "Torvel" has no known namesake in football or in that data (checked on 7 December 2026 in the
-  application data and two public football databases). The brand template and existing tests keep their name.
+  name previously taken from the brand book and brand templates (`brand/guidelines/brand-book.html`, `brand/scripts/`,
+  `brand/templates/presentation/` and `report/`) carries the surname of real players, two of them present in the
+  application's data. "Torvel" is absent from that data (`public/data`, checked on 7 December 2026), and two web
+  searches the same day ("Torvel" with "footballer", and with "transfermarkt") returned no footballer of that name
+  among their results (Wikipedia, ESPN, FotMob, Sofascore, Soccerway, National-Football-Teams). The brand assets and
+  existing tests keep their name.
 - **No fabricated claim**: no testimonial, customer, adoption figure, accuracy figure, data coverage number, price or
-  certification. Offer lines come from `planComparison.ts` (`PLANS` and `pendingFeatures`); withheld functions are
-  "Pas encore ouvert aux offres" and never lead to an upgrade; owner functions are never named.
+  certification. Offer labels come from the catalogue (`PLANS`, and the `withheld` list the server computes with
+  `pendingFeatures`): `availability.ts` on the home page and `/features`, `planComparison.ts` on `/pricing`; withheld
+  functions read "Pas encore ouvert aux offres" (home, features) or "Pas encore ouvert" (pricing) and never lead to an
+  upgrade; owner functions are never named. The FAQ answer comparing Free and Pro is written by hand, unchanged
+  since phase 5D.
 - **Data attribution** unchanged in every footer (phase 5F line). The governance section names third-party providers,
   PitchAPI first, consistent with the data-rights register.
 
@@ -245,7 +276,7 @@ regressions), each finding checked by an independent sceptic. **21 findings conf
 
 | Rejected | Reason |
 |---|---|
-| "Le serveur décide" while entitlements default to off | Wording pre-dates the phase; true for the enforced production mode the pages describe |
+| "Le serveur décide" while entitlements default to off | The claim pre-dates the phase (`60e15f8`, card "Accès contrôlé par le serveur"); the heading "Le serveur décide" and its enumeration (file, row, field, AI call) are new wording of it; true for the enforced production mode the pages describe |
 | Population presented as a competition | The text says "niveau de compétition" explicitly |
 | "Tous les joueurs des saisons de votre offre" | Sentence unchanged since `60e15f8` |
 | Privacy draft: "aucune mesure d'audience active" | Unchanged legal draft, outside the scope |
@@ -253,19 +284,30 @@ regressions), each finding checked by an independent sceptic. **21 findings conf
 | Copper only on the best value | Prescribed by `brand/DESIGN.md` (outline on the selected tile only) |
 | Missing value without a mark in the strip chart | The chart is `aria-hidden` and its own table row says "N/D" |
 
-Each fix has a test that fails on the previous code (checked by restoring the previous files).
+Seven checks fail on the previous code (six in `aa71344`, a browser check in `d1c39ef`; checked by restoring the
+previous files). The wording fixes (hero, team style, blind evaluation, withheld functions), the minimum size of the
+network numbers and the comment fix have no dedicated test.
+
+A second verification pass on the finished work (five reviewers, each claim checked by a sceptic against the code,
+the logs and the rendered pages) confirmed 33 inaccuracies, mostly in this report and in the documentation, all
+corrected. Seven touched the pages and were fixed in code, each with a check that fails on the previous code:
+example values written in `home.tsx` instead of `synthetic.ts`; "N/D" without hidden text in the comparison room;
+season, population and stroke legend missing from the pass network and season from the funnel; "jamais zéro" left
+in the method caption; the narrative motion not bound to its `data-motion` zone; the standalone "Toutes les
+fonctionnalités" link at 20 px high, which the target check exempted as inline; pass-network links below 3:1. The
+sitemap's encoding is now asserted as well.
 
 ## 9. Pre-existing issues reported, not changed
 
 | Issue | Where | Why not changed |
 |---|---|---|
-| The FAQ answer on sources keeps the broad "une fonction qui dépend d'une source … reste fermée" | `components/site/sections.tsx` | Text validated in phase 5F; to align with the narrower home wording in a follow-up |
+| The FAQ answer on sources keeps the broad "une fonction qui dépend d'une source … reste fermée" | `components/site/sections.tsx` | Text from phase 5D (`0b2baf6`), unchanged since; to align with the narrower home wording in a follow-up |
 | Footer attribution "Données football : PitchAPI." | `utils/dataAttribution.ts` | Phase 5F decision, tested on every route |
-| The player card radar counts a missing value as 0 | `components/PlayerCard.tsx` | Frozen page; the public pages no longer claim a missing value is never replaced by zero (FAQ answer narrowed) |
+| The player card radar counts a missing value as 0 | `components/PlayerCard.tsx` | Frozen page; the public pages no longer claim a missing value is never zero (FAQ answer, `/features` list and the method caption narrowed; a test covers every route) |
 | Attribution comment cites `DR-PITCHAPI-TERMS` instead of `DR-PITCHAPI-STATS` | `utils/dataAttribution.ts:7` | Comment in a phase 5F file |
-| The global reduced-motion rule only shortens transitions (0.01 ms) and leaves `transition-property: all`, so a theme change under reduced motion starts one transition per element (1,362 on the previous home page, 464 ms under 4× CPU; section 5) | `styles/index.css` | Shared with the application and the sign-in pages; the public pages override it in `styles/site.css` (section 5), the application keeps it |
-| The brand template's example name is carried by real players | `brand/templates/web/`, tests | Brand asset; the public pages no longer use it |
-| "Le serveur décide" is true only with `TESSERA_ENTITLEMENTS=enforce` | public copy | Production configuration, not changed |
+| The global reduced-motion rule only shortens transitions (0.01 ms) and leaves `transition-property: all`, so a theme change under reduced motion starts a transition on every changed property of every element (1,362 on the previous home page, 464 ms under 4× CPU; section 5) | `styles/index.css` | Shared with the application and the sign-in pages; the public pages override it in `styles/site.css` (section 5), the application keeps it |
+| The brand's example name is carried by real players | `brand/guidelines/brand-book.html`, `brand/scripts/` (brandbook, charts, templates, viz), `brand/templates/presentation/` and `report/`, tests | Brand assets; the public pages no longer use it |
+| The server-side access claim is true only with `TESSERA_ENTITLEMENTS=enforce` (the claim pre-dates the phase; the heading "Le serveur décide" is new wording of it) | public copy | Production configuration, not changed |
 
 ## 10. Tests and CI
 
@@ -287,8 +329,11 @@ New or changed tests: `components/site/marketing.test.tsx` (labels identical to 
 flagged fictional, missing value per tile and per preview, one selection, complete narrative in order, no content
 hidden behind motion, calls to action unchanged, pitch only in the network preview, animations confined to guarded
 blocks and transform-only, no colour value, numbers never hidden, logo paths once per ink, no glyph outside the
-font subsets, similarity arithmetic, complete network, governance wording, FAQ filter); `server/site/site.test.ts`
-(home section order, Brotli and gzip negotiation, `q=0`, same ETag, robots and sitemap without Brotli).
+font subsets, similarity arithmetic, complete network, governance wording, FAQ filter, example values read from
+`synthetic.ts` and checked against the application's definitions, season and population of every chart, stroke
+legend of the network, contrast of the network marks, motion selectors inside `data-motion`, no "jamais zéro" on any
+route); `server/site/site.test.ts` (home section order, Brotli and gzip negotiation, `q=0`, same ETag, robots and
+sitemap without Brotli).
 
 ## 11. Risks
 

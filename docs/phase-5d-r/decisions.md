@@ -24,8 +24,9 @@ browser without support.
 | A + Motion 14.14.0, full entry | 29.2 KB | 1 (10 ms) | 1 (31 ms) | static, 0 animations | DOM order = visual order |
 | B. GSAP 3.15.1 + ScrollTrigger: pinned stage, layered figures | 45.5 KB | 1 (72 ms) | 0 | static, 0 animations | five stacked figures visible to assistive technology at once while pinned |
 
-Frame times (95th percentile) were 16.7–16.8 ms in every case: on this hardware none of the variants dropped frames,
-so the decision rests on weight, main-thread work, robustness without script and reading order.
+Frame times (95th percentile) were 16.7–16.8 ms in every case; only the Motion variants had frames above 33 ms
+(0.9 to 1.7 % of frames), the CSS-only and GSAP variants none. Frame rate does not separate the variants on this
+hardware, so the decision rests on weight, main-thread work, robustness without script and reading order.
 
 **Kept: A.** Zero script, nothing to load or hydrate, and the rendered markup is already the final state: without
 support for scroll-driven animations, or without CSS, the page reads the same. The shipped implementation is stricter
@@ -60,16 +61,22 @@ that conflicts with them, the brand rule won:
 The redesigned home page is longer than the previous one: about 85 KB of HTML (18.4 KB with gzip level 9) against
 62 KB (13.1 KB). Lighthouse simulates a mobile network where the first round trip carries about 14 KB; past that,
 the document needs a second round trip and first paint moves by one round trip (home page LCP 903 → 1,058 ms, +17 %,
-above the 10 % budget). Two changes bring it back under one round trip, without removing content:
+above the 10 % budget). Brotli brings it back under one round trip, without removing content; reusing the logo
+lightens the gzip document as well:
 
-- **The footer logo reuses the header logo** (`<use>` pointing at the header `<svg>`, `SiteLogo copy`). The
-  wordmark path weighs about 2.9 KB compressed per copy and the footer is too far from the header for gzip's 32 KB
-  window to share them. Same geometry, same inks, same accessible name. `TesseraLogo` gains an optional `id`.
 - **Brotli for public pages** (`server/site/service.ts`): the HTML of each page is compressed once with Brotli
   (quality 11, `node:zlib`, off the main thread, kept in the existing per-route cache) next to gzip, and served when
-  the browser accepts `br`. Robots and sitemap keep gzip. Same body, same ETag, `Vary: Accept-Encoding` unchanged.
-  Home page, final version: 74,114 B of HTML, 12,965 B with Brotli (15,686 B with gzip). No dependency, no
+  the browser accepts `br`. Robots and sitemap never get Brotli (gzip above 1 KB; both are shorter and go
+  uncompressed). Same body, same ETag, `Vary: Accept-Encoding` unchanged. Brotli's window spans the whole page, so
+  it alone is enough: the final home page with the footer logo drawn in full would weigh 12,952 B. No dependency, no
   configuration.
+- **The footer logo reuses the header logo** (`<use>` pointing at the header `<svg>`, `SiteLogo copy`). The
+  wordmark path weighs about 2.8 KB compressed per copy and the footer is too far from the header for gzip's 32 KB
+  window to share them: the final gzip document drops from 18.5 to 15.8 KB, which helps clients without Brotli but
+  still leaves them above the first round trip. Same geometry, same inks, same accessible name. `TesseraLogo` gains an
+  optional `id`.
+
+Home page, final version: 74,443 B of HTML, 13,031 B with Brotli (15,765 B with gzip).
 
 Rejected: trimming copy or sections to fit the window (the page order and content are the brief), inlining or
 splitting styles (the stylesheet is shared with the application), an external logo image (two extra requests, one

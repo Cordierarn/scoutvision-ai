@@ -9,7 +9,7 @@
 | Reflow (`check:site`) | 320, 640, 768, 1,024 and 1,600 px (320 and 640 px are the 400 % and 200 % zoom widths of a 1,280 px window) | no horizontal scroll, no clipped control |
 | Reduced motion (`check:site`, phase 5D-R, 2026-12-07) | every public route under `prefers-reduced-motion: reduce`, after scrolling the whole page | no animation, no perceptible transition, no sticky element, no transition started by the theme toggle |
 | Motion budget (`check:site`, phase 5D-R) | home page, desktop and mobile | animations on `transform` only, no infinite loop; sticky narrative text on desktop only |
-| Target size (`check:site`, phase 5D-R) | `/`, `/features`, `/pricing`, `/help`, desktop and mobile | every control at least 44 × 44 px, links inside running text excepted (WCAG 2.5.8 inline exception) |
+| Target size (`check:site`, phase 5D-R) | `/`, `/features`, `/pricing`, `/help`, desktop and mobile | every control at least 44 × 44 px (the WCAG 2.5.5 size; 2.5.8 asks for 24 px), links inside a sentence excepted; a link alone in its block is measured |
 | Lighthouse CI (`lighthouserc.json`) | four public URLs, three runs each | accessibility ≥ 0.95 asserted, all passed |
 | Unit tests | `components/ui` primitives, tables, dialogs (Vitest, Testing Library roles) | pass |
 
