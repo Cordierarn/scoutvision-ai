@@ -1,0 +1,274 @@
+# Phase 5D-R — public marketing experience refactor: final report
+
+Base commit `60e15f8` (main, after phase 5F). Direction "Evidence Assembly Room". Dependency, prototype and design
+decisions: [decisions.md](decisions.md). Visual and motion rules: [design-system.md](../design-system.md#public-marketing-pages-phase-5d-r).
+The production address is written `<prod>`.
+
+> **Merge and deployment evidence.** A file cannot contain the SHA of the merge commit that adds it. The PR number,
+> the CI results on the final commit and, if a merge is authorised, the merge SHA, the Heroku deployment status and
+> the public smoke test are recorded in the pull request and in the phase hand-over message.
+
+## 1. Context and scope
+
+Phase 5D shipped server-rendered public pages (`/`, `/features`, `/pricing`, `/help`, legal drafts) with the brand
+tokens but a generic structure: a hero, a fictional profile card, feature lists, the plan comparison and a FAQ, with
+no motion. Phase 5D-R redesigns their visual and editorial language, the home page first, without touching what
+the pages promise: offers, prices, data rights, legal drafts, calls to action and indexing are unchanged.
+
+| Route | What changed |
+|---|---|
+| `/` | Rewritten in the order of the brief: header; hero "Evidence, assembled." with a fictional dossier assembling (profile tessellation of the real Regista role); 01 from signal to proof (one statistic gaining population, season, tier, reliability); 02 one sticky narrative in five steps (need → filtering → comparison → context → report); 03 comparison room (three fictional candidates, strip chart and data table); 04 recruitment work (catalogue functions only); 05 three reconstructed module previews (player database, similar players, pass network); 06 proof and governance (what is shown, what is withheld); 07 method on a fictional profile; final call to action (same links as before). The previous home also held the plan cards and the FAQ; the brief's order has no place for them, so they now live only on `/pricing` and `/help` (see section 13). |
+| `/features` | Same functions and offer lines, rebuilt on the shared primitives and grouped by step of the scouting work (offer tags read from the catalogue). |
+| `/pricing` | Readability only: same comparison table generated from `planComparison.ts`, same cards, same wording, no price. |
+| `/help` | Structure and reading: sections on the primitives, and a FAQ search (native search field revealed by `site.ts`, count announced in a `role="status"` region, no match message). |
+| Header and footer | Shared `PublicHeader`, `PublicFooter`, `MarketingShell`; the footer logo reuses the header logo through `<use>`. |
+| Server | Public pages also served with Brotli when the browser accepts it (section 5). |
+
+## 2. Initial audit (read-only, before any change)
+
+A read-only audit (four readers and a critic, on `60e15f8`) mapped the render pipeline, the brand rules, the
+product capabilities that can be shown, and the tests and checks the redesign had to keep. Findings that shaped the
+work:
+
+- **Structure.** Pages are rendered by `renderToStaticMarkup` without hydration; `site.ts` is the only script, and
+  a test pins its imports. Anything new had to be CSS, SVG or a `data-*` attribute.
+- **Motion.** No animation, scroll timeline or sticky sequence on the public pages. The global reduced-motion rule in
+  `styles/index.css` shortens durations but does not cancel `animation-timeline`, so scroll-driven animation had to
+  be declared inside `@media (prefers-reduced-motion: no-preference)`; `check:site` requires zero animations under
+  reduce.
+- **Brand.** Copper never codes a performance (`brand/DESIGN.md`); an animated logo is not an approved variant
+  (`brand-book.html`). Both overrode literal readings of the brief (see [decisions.md](decisions.md#arbitrations-between-the-brief-and-the-brand-rules)).
+- **Claims.** The previous fictional profile used metrics the product does not measure or name ("Pressions
+  réussies", "Pertes évitées", "Ballons récupérés", "xG + xA par 90"). The redesign uses only `metricLabel` labels.
+- **Checks.** `check:site` covered 320, 640, 768, 1,024 and 1,600 px on two routes only, and had no check for
+  reduced motion per route, sticky elements, target size or the footer layout. These were added (section 6).
+- **Pre-existing issues outside the scope** are listed in section 9.
+
+Baseline measurements of the four routes (Lighthouse, screenshots, keyboard order, links) were taken on a production
+build of `60e15f8`, served locally with throw-away credentials.
+
+## 3. Architecture
+
+- **Primitives** (`components/site/primitives.tsx`): `EditorialHero`, `SectionTransition`, `EvidenceFragment`,
+  `ProofFrame`, `AnnotationMark`, `MetricAnnotation`, `ScrollNarrative`, `DossierProgress`, `ProductViewport`,
+  `OfferTag`, `MotionBoundary`, plus `siteNumberFormat` (`fr-FR` with U+00A0, inside the Latin-1 font subset).
+  Server-rendered, no state, no effect. One stylesheet, `styles/site.css`, with no colour value.
+- **Examples** (`components/site/synthetic.ts`): every number on the public pages; one fictional named player, the
+  others "Candidat B" to "Candidat E"; labels from `metricLabel`; each figure flagged "fictif", "fictives" or
+  "exemple" on screen. The hero tessellation uses the real Regista preset and the application's `buildTessellation`.
+- **Motion** is a CSS layer on top of the final markup: hero assembly on load (320 ms, 40 ms stagger), scroll-linked
+  entry of the signal chain and narrative figures inside `@supports (animation-timeline: view())`, sticky step text
+  from 1,024 × 720 px. Transform only, no loop, no opacity on content, nothing under reduced motion.
+- **Module split.** `availability()` moved to `components/site/availability.ts` (move only, re-exported), FAQ search
+  in `components/site/faqFilter.ts` (pure functions; the bundle boundary test admits it explicitly).
+- **Weight.** `TesseraLogo` gains an optional `id`; `SiteLogo copy` draws the footer logo with `<use>`. Public pages
+  are compressed once with Brotli (quality 11, `node:zlib`, off the main thread, per-route cache) next to gzip;
+  `acceptedEncoding` honours `q=0`. Robots and sitemap keep gzip.
+
+| Area | Files |
+|---|---|
+| Pages | `components/site/{home,primitives,SiteLayout,pages,sections}.tsx`, `components/site/{synthetic,availability,faqFilter,routes}.ts`, `components/brand/TesseraLogo.tsx`, `styles/site.css`, `site.ts` |
+| Server | `server/site/service.ts` |
+| Quality | `scripts/site_quality.mjs` |
+| Tests | `components/site/marketing.test.tsx` (new), `server/site/site.test.ts`, `components/site/planComparison.test.tsx` |
+| Docs | `docs/phase-5d-r/*`, `docs/design-system.md`, `docs/launch/accessibility.md`, `docs/phase-5d/{final-report,dependency-decisions}.md`, `docs/roadmap.md`, `CLAUDE.md`, `.claude/skills/frontend-quality/SKILL.md` |
+
+## 4. Prototypes and dependencies
+
+Three throw-away variants were measured outside the repository: CSS only, CSS + Motion 14.14.0, GSAP 3.15.1 +
+ScrollTrigger. **Kept: CSS only. No dependency added, removed or upgraded**; `package.json` and `package-lock.json`
+are unchanged, so there is no licence delta and no removal test to run. Measurements and reasons:
+[decisions.md](decisions.md#prototypes-throw-away-outside-the-repository).
+
+## 5. Performance
+
+Lab data only: no field data (CrUX) exists for these pages and none is claimed. Lighthouse 13.6.0 through
+`@lhci/cli` 0.16.1, mobile preset (simulated throttling), production build served locally, **median of 5 runs** per route,
+same machine and same configuration for both builds.
+
+| Route | Build | Perf. | A11y | Best pr. | SEO | FCP | LCP | CLS | TBT | Transfer | Document |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `/` | before | 100 | 100 | 100 | 100 | 903 ms | 903 ms | 0.0007 | 0 ms | 136,615 B | 13,997 B |
+| `/` | after | 100 | 100 | 100 | 100 | 905 ms | 905 ms | 0.0005 | 0 ms | 140,606 B | 13,815 B |
+| `/features` | before | 100 | 100 | 100 | 100 | 906 ms | 906 ms | 0.0006 | 0 ms | 130,928 B | 8,310 B |
+| `/features` | after | 100 | 100 | 100 | 100 | 905 ms | 905 ms | 0.0001 | 0 ms | 133,935 B | 7,144 B |
+| `/pricing` | before | 100 | 100 | 100 | 100 | 904 ms | 904 ms | 0 | 3 ms | 133,088 B | 10,470 B |
+| `/pricing` | after | 100 | 100 | 100 | 100 | 903 ms | 903 ms | 0 | 0 ms | 133,202 B | 6,411 B |
+| `/help` | before | 100 | 100 | 100 | 100 | 906 ms | 906 ms | 0 | 3 ms | 130,634 B | 8,016 B |
+| `/help` | after | 100 | 100 | 100 | 100 | 904 ms | 904 ms | 0 | 9 ms | 133,502 B | 6,711 B |
+
+SEO 100 because both builds were measured with indexing on, as in the CI job; with the default (indexing off) the
+`is-crawlable` audit fails on purpose. LCP, FCP and Speed Index move by at most 2 ms (+0.2 %); CLS is lower or equal
+on every route. **TBT on `/help`** (median 3 → 9 ms) is noise at this scale: the five runs give 0, 2, 3, 48 and
+92 ms before, 0, 0, 9, 12 and 14 ms after. Relative budgets on values this close to zero (TBT in single
+milliseconds, CLS below 0.001) carry no signal; the absolute values stay far under the thresholds (TBT 200 ms,
+CLS 0.1).
+
+**Budgets.** LCP ≤ 2.5 s, CLS ≤ 0.1, performance ≥ 90 and no lab metric more than 10 % worse: met on every route
+(table above). INP cannot be measured in the lab; its proxy, total blocking time, stays at a few milliseconds, and no
+interaction on the public pages runs more than the FAQ filter.
+
+**First round trip.** The redesigned home page first measured LCP 1,058 ms (+17 %) because its gzip document
+(18.4 KB) no longer fitted in the first simulated round trip (about 14 KB). Reusing the header logo in the footer and
+serving Brotli brought it back under one round trip without removing content
+([decision](decisions.md#document-weight-and-compression)).
+
+| Home page document | HTML | gzip (level 9) | Brotli (quality 11) |
+|---|---|---|---|
+| Before (`60e15f8`) | 62,169 B | 13,105 B | — |
+| After | 74,114 B | 15,686 B | 12,925 B |
+
+| Initial load per entry (gzip) | Before | After | Delta |
+|---|---|---|---|
+| `site.html` JS (`site.js`, shared chunk) | 3,002 B | 3,388 B | +386 B (budget +30 KB) |
+| `site.html` CSS (shared stylesheet + `site.css`) | 18,465 B | 22,208 B | +3,743 B |
+| `index.html` (application) JS / CSS | 467,837 / 17,507 B | 467,845 / 17,362 B | +8 / −145 B |
+| `login.html` JS / CSS | 93,658 / 17,507 B | 93,663 / 17,362 B | +5 / −145 B |
+
+Total transfer of the home page in Lighthouse: 136,615 → 140,606 B (+3,991 B; budget +150 KB). Fonts unchanged (92 KB, Latin-1 subsets
+only: a test rejects any glyph outside them, which had cost two extra font files and a CLS of 0.070 during the
+work). Server bundle `dist-server/production.js`: 289,766 → 349,074 B (page components).
+
+**CPU 4× throttling** (Chromium, Playwright): repeated measurement in progress, results added in a follow-up commit.
+
+**Header shift.** The theme toggle was rendered `hidden` and revealed by `site.ts`, a module that runs after the
+first paint, which moved the sign-in link and menu by 52 px (header CLS 0.0006 before the phase, 0.0008 with the
+redesigned header). `theme/boot.js`, the blocking script of the head, always sets `data-theme` before the first
+paint, so the stylesheet now shows the toggle from the first paint and hides it only without script.
+
+**Motion cost.** No script animation, no `requestAnimationFrame`, no canvas or WebGL, no infinite animation (checked
+by `check:site` with `document.getAnimations()`); the animated properties are `transform` only.
+
+## 6. Accessibility
+
+- **axe-core 4.14.1** (WCAG 2.0, 2.1, 2.2 A and AA tags) on 7 routes × desktop and mobile × dark and light:
+  **0 violations**.
+- **`npm run check:site`: 302 checks passed, 0 failed** (273 before the phase). New checks: no animation,
+  transition or sticky element under reduced motion on every route after scrolling the whole page; animations on
+  `transform` only and without loop; sticky narrative text on desktop only; FAQ search in the browser; every
+  control at least 44 × 44 px except links in running text (WCAG 2.5.8); footer logo and source line kept in their
+  column at 768, 900, 1,024 and 1,440 px.
+- **Keyboard**: skip link first, same tab order as the visual order, visible focus on every stop, nothing obscured
+  by the sticky text (WCAG 2.4.11).
+- **Zoom**: 200 % and 400 % (640 and 320 px CSS) without horizontal scroll on the four routes.
+- **Reduced motion**: same content, same links, same order; no animation, transition or sticky element.
+- **Visualisations**: each has a title, its population and season, a legend and a text equivalent (data table for
+  the comparison room, a table of every drawn link for the pass network, lists for the module previews). Series are
+  distinguished by shape as well as colour; a missing value is written "N/D" or "–" with a hidden "donnée absente".
+- **Contrast**: text ≥ 4.5:1 and non-text ≥ 3:1 from the tokens in both themes (axe colour-contrast rule, and the
+  brand accessibility table).
+- Not done: screen-reader test with a real assistive technology (none available in this environment); Firefox and
+  WebKit (not installed).
+
+## 7. Content and rights
+
+- **No new asset**: no photo, club or competition logo, player or club name, video or third-party image. Icons are
+  the existing `lucide-react` set; the logo is the existing Assembled T, static.
+- **Fictional data only**, from `synthetic.ts`, flagged on screen. The named example player is "Élian Torvel": the
+  name previously taken from the brand page template carries the surname of real players, two of them present in the
+  application's data. "Torvel" has no known namesake in football or in that data (checked on 7 December 2026 in the
+  application data and two public football databases). The brand template and existing tests keep their name.
+- **No fabricated claim**: no testimonial, customer, adoption figure, accuracy figure, data coverage number, price or
+  certification. Offer lines come from `planComparison.ts` (`PLANS` and `pendingFeatures`); withheld functions are
+  "Pas encore ouvert aux offres" and never lead to an upgrade; owner functions are never named.
+- **Data attribution** unchanged in every footer (phase 5F line). The governance section names third-party providers,
+  PitchAPI first, consistent with the data-rights register.
+
+## 8. Adversarial review
+
+Five reviewers (truthfulness against the application code, accessibility, brand and rights, CSS and motion,
+regressions), each finding checked by an independent sceptic. **21 findings confirmed, all fixed**
+(commits `d1c39ef`, `aa71344`); 7 rejected.
+
+| Axis | Confirmed and fixed |
+|---|---|
+| Truthfulness | Hero and signal chain overstated reliability ("chaque chiffre arrive avec sa fiabilité"): now limited to per-90 values on the player card · player-database preview showed a percentile per cell and filters the module does not have: now the module's real value format, "Milieu central" and "Minutes jouées" chips · pass network shown as directed season totals: now undirected, per match, as in the Team analysis tab · fictional similarity score (86) impossible given the gaps shown: 88, with a test · team style rule misstated: no style under five matches, a trend from five to nine, observed from ten · blind evaluation: hidden until the first overall rating or until revealed |
+| Accessibility | Pass-network node numbers below 12 px and hidden under 480 px: never hidden, at least 12.6 px from 320 to 1,600 px · comparison room: chart column header exposed while its cells were hidden: whole column hidden · `aria-label` on a `<p>`: visually hidden text instead |
+| Brand and rights | "Une source nommée" attributed all data to PitchAPI: third-party providers, PitchAPI first · "Fermé tant que le droit n'est pas confirmé" too broad: functions the offer catalogue ties to a source whose redistribution right is not confirmed (home and features) · copper annotation marks: neutral rule · node numbers (same as above) · list showed 4 of 8 links: every drawn link |
+| CSS and motion | Footer logo column crushed to 0 px between 768 and about 860 px: minimum 15rem, with a browser check · "N/D" in primary ink (equal specificity, site stylesheet last): tertiary ink · node numbers hidden under 480 px · comparison markers stretched from 1,024 px (`max-height` with `preserveAspectRatio="none"`): aspect ratio 1 · motion contract described wrongly in comments (the text is sticky, not the figure) |
+| Regressions | "No content hidden behind motion" test cut the narrative after step 4: balanced-tag extraction, step 5 asserted · "Missing value: N/D, never zero" test passed on the tessellation regardless and skipped the table: now per tile and per preview |
+
+| Rejected | Reason |
+|---|---|
+| "Le serveur décide" while entitlements default to off | Wording pre-dates the phase; true for the enforced production mode the pages describe |
+| Population presented as a competition | The text says "niveau de compétition" explicitly |
+| "Tous les joueurs des saisons de votre offre" | Sentence unchanged since `60e15f8` |
+| Privacy draft: "aucune mesure d'audience active" | Unchanged legal draft, outside the scope |
+| Pass-network alternative text incomplete | The title is accurate; the list was completed anyway under the brand finding |
+| Copper only on the best value | Prescribed by `brand/DESIGN.md` (outline on the selected tile only) |
+| Missing value without a mark in the strip chart | The chart is `aria-hidden` and its own table row says "N/D" |
+
+Each fix has a test that fails on the previous code (checked by restoring the previous files).
+
+## 9. Pre-existing issues reported, not changed
+
+| Issue | Where | Why not changed |
+|---|---|---|
+| The FAQ answer on sources keeps the broad "une fonction qui dépend d'une source … reste fermée" | `components/site/sections.tsx` | Text validated in phase 5F; to align with the narrower home wording in a follow-up |
+| Footer attribution "Données football : PitchAPI." | `utils/dataAttribution.ts` | Phase 5F decision, tested on every route |
+| The player card radar counts a missing value as 0 | `components/PlayerCard.tsx` | Frozen page; the public pages no longer claim a missing value is never replaced by zero (FAQ answer narrowed) |
+| Attribution comment cites `DR-PITCHAPI-TERMS` instead of `DR-PITCHAPI-STATS` | `utils/dataAttribution.ts:7` | Comment in a phase 5F file |
+| The brand template's example name is carried by real players | `brand/templates/web/`, tests | Brand asset; the public pages no longer use it |
+| "Le serveur décide" is true only with `TESSERA_ENTITLEMENTS=enforce` | public copy | Production configuration, not changed |
+
+## 10. Tests and CI
+
+| Command | Result |
+|---|---|
+| `npx tsc --noEmit -p .` | pass |
+| `npm test` | full run after the final measurements, result added in a follow-up commit |
+| `npm run test:data` | 343 tests, OK |
+| `npm run check:site` (local production build) | 302 passed, 0 failed |
+| Lighthouse CI (local, CI assertions) | all assertions passed (section 5) |
+
+New or changed tests: `components/site/marketing.test.tsx` (labels identical to the application, every figure
+flagged fictional, missing value per tile and per preview, one selection, complete narrative in order, no content
+hidden behind motion, calls to action unchanged, pitch only in the network preview, animations confined to guarded
+blocks and transform-only, no colour value, numbers never hidden, logo paths once per ink, no glyph outside the
+font subsets, similarity arithmetic, complete network, governance wording, FAQ filter); `server/site/site.test.ts`
+(home section order, Brotli and gzip negotiation, `q=0`, same ETag, robots and sitemap without Brotli).
+
+## 11. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Browsers without scroll-driven animations (Firefox without flag, older Safari) | The rendered markup is the final state; those browsers show the page without the scroll-linked entries. Sticky text uses `position: sticky`, supported everywhere |
+| Checked in Chromium only | Firefox and WebKit not installed here; layout uses grid, sticky and SVG features available in all current engines |
+| Brotli adds work on the first request per route after a deploy | Done once per route, asynchronously in the thread pool, kept in the existing cache; gzip remains for clients without `br` |
+| Copy accuracy drifts from the application | `marketing.test.tsx` binds labels, examples and offers to the application code and catalogue |
+
+## 12. Rollback
+
+Revert the merge commit and redeploy. No configuration, Config Var, migration, data or secret is involved; the
+previous pages and gzip-only responses come back with the revert.
+
+## 13. Unchanged
+
+Prices (none published), offers and entitlements (`server/entitlements/` untouched, `ENTITLEMENTS_VERSION`
+unchanged), data rights (`docs/launch/data-rights.json`, `TESSERA_DATA_RIGHTS` unset), Stripe and billing
+(`server/billing/` untouched, live mode still refused), Supabase project, schema and migrations, webhooks, football
+models and pipeline, AI prompts, launch gates, legal drafts (still "Projet, non validé"), indexing (`noindex` unless
+`TESSERA_SITE_INDEXING=on`), analytics (no provider), Heroku configuration.
+
+**Calls to action.** Every link kept on the home page has the same target and the same `data-track` name (hero and
+final "Voir les offres" `primary_cta` and "Se connecter" `sign_in`, header and footer navigation); the other routes
+keep exactly the same tracked links. Two things left the home page with sections the brief's order does not include:
+the two plan cards ("Se connecter (offre Free)" and "(offre Pro)", `plan_selected`, both to `/login`) with the
+"Comparatif détaillé" link, and the eight-question FAQ. The plan cards are unchanged on `/pricing`; the FAQ keeps the same
+eight questions on `/help`, with one answer narrowed: "Que se passe-t-il quand une valeur manque ?" no longer says a
+missing value is never replaced by zero, because the player card radar does exactly that (section 9); it now says
+what the code guarantees (shown as "–" or "N/D", never matching a bounded filter). The home page links to both
+pages. With no analytics provider configured, no event is lost today; if the owner wants the plan cards
+back on the home page, they fit between the governance section and the final call to action. `npm run check:launch` still returns 1 as expected.
+
+## 14. Limits
+
+- Lab measurements on one machine; no field data.
+- Chromium only; no screen-reader session.
+- The sticky narrative starts at 1,024 × 720 px; smaller or shorter windows get the stacked version by design.
+
+## 15. Screenshots
+
+`screenshots/` holds the redesigned home page (desktop 1,440 × 900 and mobile 390 × 844, dark and light), the
+narrative and the comparison room, at device pixel ratio 1. Every figure in them is fictional. Screenshots of the
+previous pages: [`../phase-5d/screenshots/after-*`](../phase-5d/screenshots/).
