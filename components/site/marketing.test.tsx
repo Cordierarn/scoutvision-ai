@@ -1,0 +1,185 @@
+/**
+ * Pages publiques, phase 5D-R (« Evidence Assembly Room ») : intégrité des exemples, du récit et du mouvement.
+ *
+ * - Les exemples sont fictifs et le disent, avec les libellés de l'application (jamais un libellé inventé).
+ * - Le balisage rendu par le serveur est l'état final complet : le mouvement n'est qu'une couche CSS ajoutée sous
+ *   `prefers-reduced-motion: no-preference`, jamais une condition pour lire un contenu, un chiffre ou un appel.
+ * - Le terrain n'apparaît que comme support de données (aperçu du réseau de passes).
+ */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { metricLabel } from '../../utils/labels';
+import { pendingFeatures } from '../../server/entitlements/plans';
+import { renderSitePage } from '../../server/site/render';
+import { SITE_ROUTES } from './routes';
+import { FEATURE_BLOCKS, FEATURE_STAGES } from './pages';
+import { faqCountText, faqMatches, normalizeText } from './faqFilter';
+import {
+  COMPARISON_CANDIDATES, COMPARISON_ROWS, EXAMPLE_LABELS, FICTIONAL_PROFILE, TABLE_EXAMPLE, WATCHLIST_EXAMPLE,
+} from './synthetic';
+import type { SiteContext } from './context';
+
+const ctx: SiteContext = { contactEmail: null, signUpOpen: false, withheld: pendingFeatures([]) };
+const page = (p: string) => renderSitePage(SITE_ROUTES.find(r => r.path === p)!, ctx);
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const home = page('/');
+
+describe('exemples fictifs', () => {
+  it('chaque libellé de métrique est celui de l\'application', () => {
+    for (const [key, label] of Object.entries(EXAMPLE_LABELS)) expect(label, key).toBe(metricLabel(key));
+  });
+
+  it('noms : un seul joueur fictif nommé, les autres sont des « Candidat X »', () => {
+    const names = [
+      FICTIONAL_PROFILE.name,
+      ...COMPARISON_CANDIDATES.map(c => c.name),
+      ...TABLE_EXAMPLE.map(r => r.name),
+      ...WATCHLIST_EXAMPLE.map(r => r.name),
+    ];
+    names.forEach(n => expect(n === FICTIONAL_PROFILE.name || /^Candidat [A-Z]$/.test(n), n).toBe(true));
+  });
+
+  it('chaque figure de l\'accueil dit qu\'elle est fictive ou un exemple', () => {
+    const figures = [...home.matchAll(/<figure\b[\s\S]*?<\/figure>/g)].map(m => m[0]);
+    expect(figures.length).toBeGreaterThanOrEqual(10);
+    figures.forEach(f => expect(text(f), f.slice(0, 120)).toMatch(/fictif|fictive|exemple/i));
+  });
+
+  it('valeur absente : « N/D », jamais zéro, dans la tessellation, la salle de comparaison et le tableau', () => {
+    expect(FICTIONAL_PROFILE.percentiles['Accurate long passes, %']).toBeNull();
+    expect(home).toMatch(/data-missing[^>]*>[\s\S]*?N\/D/);
+    const room = home.slice(home.indexOf('class="site-room"'), home.indexOf('</figure>', home.indexOf('class="site-room"')));
+    const missing = COMPARISON_ROWS.flatMap(r => Object.values(r.values)).filter(v => v === null).length;
+    expect(missing).toBeGreaterThan(0);
+    expect(room.match(/site-nd/g)?.length).toBe(missing);
+    expect(text(room)).not.toMatch(/\bP0\b/);
+  });
+
+  it('salle de comparaison : un tableau de données lisible sans le graphique ; graphique masqué aux lecteurs d\'écran', () => {
+    const room = home.slice(home.indexOf('class="site-room"'), home.indexOf('</figure>', home.indexOf('class="site-room"')));
+    expect(room).toContain('<table');
+    COMPARISON_ROWS.forEach(r => expect(room).toContain(EXAMPLE_LABELS[r.metric]));
+    expect([...room.matchAll(/<td class="site-room-strip"[^>]*>/g)].every(m => m[0].includes('aria-hidden="true"'))).toBe(true);
+    expect(text(room)).toMatch(/sélectionné/);
+  });
+
+  it('une seule pièce sélectionnée (contour cuivre) dans le dossier d\'accueil', () => {
+    const dossier = home.slice(home.indexOf('class="site-dossier"'), home.indexOf('</figure>', home.indexOf('class="site-dossier"')));
+    expect(dossier.match(/data-selected/g)?.length).toBe(1);
+  });
+});
+
+describe('récit et état final', () => {
+  it('séquence : cinq étapes dans l\'ordre besoin, filtrage, comparaison, contexte, rapport, chacune avec sa pièce', () => {
+    const narr = home.slice(home.indexOf('class="site-narr"'), home.indexOf('</section>', home.indexOf('class="site-narr"')));
+    const titles = [...narr.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g)].map(m => text(m[1]).trim().split(' :')[0]);
+    expect(titles).toEqual(['Besoin', 'Filtrage', 'Comparaison', 'Contexte', 'Rapport']);
+    expect(narr.match(/class="site-narr-fig"/g)?.length).toBe(5);
+    [1, 2, 3, 4, 5].forEach(i => expect(text(narr)).toContain(`Pièce ${i} sur 5`));
+  });
+
+  it('aucun contenu caché derrière le mouvement : ni attribut hidden, ni style d\'opacité dans les zones animées', () => {
+    const zones = [...home.matchAll(/<(\w+)[^>]*data-motion="[^"]+"[^>]*>/g)];
+    expect(zones.length).toBeGreaterThanOrEqual(3);
+    expect(home).not.toMatch(/style="[^"]*opacity/);
+    const motionHtml = zones.map(z => home.slice(z.index, home.indexOf(`</${z[1]}>`, z.index)));
+    motionHtml.forEach(h => expect(h).not.toMatch(/\shidden(=|\s|>)/));
+  });
+
+  it('appels à l\'action : les mêmes liens qu\'avant (offres, connexion), en tête et en fin de page', () => {
+    expect(home.match(/href="\/pricing"[^>]*class="site-cta site-cta-primary/g)?.length ?? home.match(/class="site-cta site-cta-primary[^"]*"[^>]*href="\/pricing"/g)?.length).toBe(2);
+    const hero = home.slice(home.indexOf('id="accroche"'), home.indexOf('id="signal-titre"'));
+    const final = home.slice(home.indexOf('id="fin-titre"'));
+    [hero, final].forEach(part => {
+      expect(part).toContain('href="/pricing"');
+      expect(part).toContain('href="/login"');
+    });
+  });
+
+  it('terrain : seulement comme support de données, dans l\'aperçu du réseau de passes', () => {
+    for (const r of SITE_ROUTES) {
+      const html = renderSitePage(r, ctx);
+      const pitches = html.match(/class="site-pitch"/g)?.length ?? 0;
+      expect(pitches, r.path).toBe(r.path === '/' ? 1 : 0);
+    }
+    const preview = home.slice(home.indexOf('id="apercu-reseau"'));
+    expect(preview.indexOf('class="site-pitch"')).toBeGreaterThan(0);
+    expect(preview).toMatch(/Sens d(?:'|&#x27;)attaque/);
+  });
+});
+
+describe('feuille de style du site', () => {
+  const css = readFileSync(path.resolve(__dirname, '../../styles/site.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  /** Corps du bloc @media qui commence à `start` (accolades équilibrées) */
+  const blockAt = (start: number) => {
+    let depth = 0;
+    for (let i = css.indexOf('{', start); i < css.length; i++) {
+      if (css[i] === '{') depth++;
+      if (css[i] === '}' && --depth === 0) return [start, i + 1] as const;
+    }
+    throw new Error('bloc non fermé');
+  };
+
+  it('toute animation est déclarée sous prefers-reduced-motion: no-preference ; les timelines sous @supports', () => {
+    const gated = [...css.matchAll(/@media \(prefers-reduced-motion: no-preference\)/g)].map(m => blockAt(m.index!));
+    expect(gated.length).toBeGreaterThan(0);
+    const inGated = (i: number) => gated.some(([a, b]) => i > a && i < b);
+    const decls = [...css.matchAll(/(?:^|[;{\s])(animation(?:-[a-z]+)?|view-timeline(?:-[a-z]+)?|scroll-timeline(?:-[a-z]+)?)\s*:/gm)];
+    expect(decls.length).toBeGreaterThan(0);
+    decls.forEach(m => expect(inGated(m.index!), `${m[1]} hors du bloc gardé`).toBe(true));
+    const supports = [...css.matchAll(/@supports \(animation-timeline: view\(\)\)/g)].map(m => blockAt(m.index!));
+    [...css.matchAll(/animation-timeline\s*:/g)].forEach(m => expect(supports.some(([a, b]) => m.index! > a && m.index! < b)).toBe(true));
+  });
+
+  it('images clés : transform seulement (jamais l\'opacité, la taille ou la position)', () => {
+    const frames = [...css.matchAll(/@keyframes [\w-]+/g)].map(m => css.slice(...blockAt(m.index!)));
+    expect(frames.length).toBeGreaterThan(0);
+    frames.forEach(f => {
+      const props = [...f.matchAll(/([a-z-]+)\s*:/g)].map(m => m[1]);
+      props.forEach(p => expect(['transform', 'translate', 'scale'], f.slice(0, 40)).toContain(p));
+    });
+  });
+
+  it('aucune couleur écrite : seulement des variables de la marque', () => {
+    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+    expect(css).not.toMatch(/rgba?\(\s*\d/);
+    expect(css).not.toMatch(/hsla?\(/);
+  });
+});
+
+describe('page Fonctionnalités', () => {
+  it('chaque bloc de fonction figure une fois et une seule dans les étapes', () => {
+    const staged = FEATURE_STAGES.flatMap(s => s.features);
+    expect([...staged].sort()).toEqual(FEATURE_BLOCKS.map(b => b.feature).sort());
+    expect(new Set(staged).size).toBe(staged.length);
+  });
+});
+
+describe('recherche dans la FAQ', () => {
+  it('sans accents, sans casse, guillemets et apostrophes neutres', () => {
+    expect(normalizeText('  D’où   viennent « les » DONNÉES ? ')).toBe('d ou viennent les donnees ?');
+  });
+
+  it('tous les mots doivent figurer ; une recherche vide garde tout', () => {
+    expect(faqMatches('Que se passe-t-il quand une valeur manque ?', 'VALEUR manque')).toBe(true);
+    expect(faqMatches('Que se passe-t-il quand une valeur manque ?', 'valeur prix')).toBe(false);
+    expect(faqMatches('Combien coûte l\'offre Pro ?', 'coute')).toBe(true);
+    expect(faqMatches('Quoi que ce soit', '   ')).toBe(true);
+  });
+
+  it('décompte : vide sans recherche, accordé en nombre', () => {
+    expect(faqCountText(8, 8, '')).toBe('');
+    expect(faqCountText(1, 8, 'x')).toBe('1 question sur 8');
+    expect(faqCountText(0, 8, 'x')).toBe('0 question sur 8');
+    expect(faqCountText(3, 8, 'x')).toBe('3 questions sur 8');
+  });
+
+  it('page Démarrer : champ masqué tant que le script ne l\'a pas révélé, lié à son décompte', () => {
+    const help = page('/help');
+    expect(help).toMatch(/<div[^>]*data-faq-search[^>]*hidden/);
+    expect(help).toMatch(/<label[^>]*for="faq-recherche"/);
+    expect(help).toMatch(/id="faq-recherche"[^>]*aria-describedby="faq-compte"|aria-describedby="faq-compte"[^>]*id="faq-recherche"/);
+    expect(help).toMatch(/id="faq-compte"[^>]*role="status"|role="status"[^>]*id="faq-compte"/);
+  });
+});

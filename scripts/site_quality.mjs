@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
  * Tessera - contrôle des pages publiques dans un vrai navigateur (Chromium, Playwright) : accessibilité (axe,
- * WCAG 2.2 AA), clavier, mouvement réduit, thèmes, mise en page de 320 à 1 600 px, métadonnées, robots.txt et
- * sitemap.xml, décalages de mise en page mesurés (CLS de laboratoire, pas de données de terrain).
+ * WCAG 2.2 AA), clavier, cibles de 44 × 44 px, mouvement réduit (sur chaque route : ni animation ni élément collé),
+ * séquence de l'accueil (texte collé sur grand écran seulement, transform seulement, aucune boucle), recherche de la
+ * FAQ, thèmes, mise en page de 320 à 1 600 px, métadonnées, robots.txt et sitemap.xml, décalages de mise en page
+ * mesurés (CLS de laboratoire, pas de données de terrain).
  *
  *   npm run build && npm start                      # ou toute instance servant les pages publiques
  *   npm run check:site -- http://localhost:10000 [--json rapport.json]
@@ -171,14 +173,80 @@ for (const width of [320, 640, 768, 1024, 1600]) {
   await ctx.close();
 }
 
-// ----- Mouvement réduit -----
-{
-  const { ctx, page } = await open('/', { reducedMotion: 'reduce' });
-  const durations = await page.evaluate(() => [...document.querySelectorAll('.site-cta, .site-faq-sign')].map(e => getComputedStyle(e).transitionDuration));
-  check('motion', 'mouvement réduit : aucune transition perceptible (≤ 1 ms)', durations.length > 0 && durations.every(d => d.split(',').every(x => parseFloat(x) <= 0.001)), [...new Set(durations)].join(' '));
-  const animated = await page.evaluate(() => document.getAnimations().length);
-  check('motion', 'aucune animation en cours', animated === 0, String(animated));
+// ----- Mouvement réduit : sur chaque route, ni transition, ni animation, ni élément collé (phase 5D-R) -----
+const scrollThrough = page => page.evaluate(async () => {
+  const h = document.documentElement.scrollHeight;
+  for (let y = 0; y <= h; y += innerHeight) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 30)); }
+});
+for (const path of ROUTES) {
+  const { ctx, page } = await open(path, { reducedMotion: 'reduce' });
+  await scrollThrough(page);
+  const s = await page.evaluate(() => ({
+    durations: [...document.querySelectorAll('.site-cta, .site-faq-sign')].map(e => getComputedStyle(e).transitionDuration),
+    animations: document.getAnimations().length,
+    sticky: [...document.querySelectorAll('main *')].filter(e => getComputedStyle(e).position === 'sticky').length,
+  }));
+  check('motion', `${path} mouvement réduit : aucune transition perceptible (≤ 1 ms)`, s.durations.length > 0 && s.durations.every(d => d.split(',').every(x => parseFloat(x) <= 0.001)), [...new Set(s.durations)].join(' '));
+  check('motion', `${path} mouvement réduit : aucune animation, aucun élément collé`, s.animations === 0 && s.sticky === 0, `${s.animations} animation(s), ${s.sticky} élément(s) collé(s)`);
   await ctx.close();
+}
+
+// ----- Séquence de l'accueil : texte collé sur grand écran seulement, transform seulement, aucune boucle -----
+for (const [device, viewport] of Object.entries(VIEWPORTS)) {
+  const { ctx, page } = await open('/', { viewport });
+  await scrollThrough(page);
+  const s = await page.evaluate(() => {
+    const allowed = new Set(['offset', 'computedOffset', 'easing', 'composite', 'transform', 'translate', 'scale']);
+    const anims = document.getAnimations();
+    return {
+      steps: document.querySelectorAll('.site-narr-step').length,
+      sticky: [...document.querySelectorAll('.site-narr-text')].filter(e => getComputedStyle(e).position === 'sticky').length,
+      infinite: anims.filter(a => a.effect?.getTiming().iterations === Infinity).length,
+      otherProps: [...new Set(anims.flatMap(a => (a.effect?.getKeyframes() ?? []).flatMap(k => Object.keys(k))).filter(k => !allowed.has(k)))],
+    };
+  });
+  const pinned = device === 'desktop' ? s.steps : 0;
+  check('motion', `/ ${device} : cinq étapes, ${pinned} texte(s) collé(s)`, s.steps === 5 && s.sticky === pinned, `${s.steps} étapes, ${s.sticky} collé(s)`);
+  check('motion', `/ ${device} : animations en transform seulement, aucune boucle`, s.infinite === 0 && s.otherProps.length === 0, `${s.infinite} boucle(s) ${s.otherProps.join(' ')}`);
+  await ctx.close();
+}
+
+// ----- Recherche dans la FAQ (Démarrer) : sans accents ni casse, décompte annoncé, message si rien -----
+{
+  const { ctx, page } = await open('/help');
+  const total = await page.locator('[data-faq-item]').count();
+  const read = () => page.evaluate(() => ({
+    shown: [...document.querySelectorAll('[data-faq-item]')].filter(e => !e.hidden).length,
+    count: document.querySelector('[data-faq-count]')?.textContent ?? '',
+    empty: document.querySelector('[data-faq-empty]')?.hidden === false,
+  }));
+  const visible = await page.isVisible('#faq-recherche');
+  await page.fill('#faq-recherche', 'VALEUR manque');
+  await page.waitForTimeout(500);
+  const some = await read();
+  await page.fill('#faq-recherche', 'zzzz');
+  await page.waitForTimeout(500);
+  const none = await read();
+  await page.fill('#faq-recherche', '');
+  await page.waitForTimeout(500);
+  const all = await read();
+  check('keyboard', '/help recherche dans la FAQ : champ révélé, filtre, décompte et message', visible && some.shown >= 1 && some.shown < total && some.count.endsWith(`sur ${total}`) && !some.empty
+    && none.shown === 0 && none.empty && all.shown === total && all.count === '' && !all.empty, JSON.stringify({ total, some, none, all }));
+  await ctx.close();
+}
+
+// ----- Cibles : tout contrôle qui n'est pas un lien dans le texte mesure au moins 44 × 44 px -----
+for (const path of ['/', '/features', '/pricing', '/help']) {
+  for (const [device, viewport] of Object.entries(VIEWPORTS)) {
+    const { ctx, page } = await open(path, { viewport });
+    const small = await page.evaluate(() => [...document.querySelectorAll('a, button, summary, input, select')]
+      .filter(e => getComputedStyle(e).display !== 'inline' && !e.classList.contains('site-skip'))
+      .map(e => ({ e, r: e.getBoundingClientRect() }))
+      .filter(({ r }) => r.width > 0 && (r.width < 44 || r.height < 44))
+      .map(({ e, r }) => `${e.tagName.toLowerCase()} « ${(e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 30)} » ${Math.round(r.width)}×${Math.round(r.height)}`));
+    check('keyboard', `${path} ${device} : cibles d'au moins 44 × 44 px`, small.length === 0, small.slice(0, 4).join(' | '));
+    await ctx.close();
+  }
 }
 
 // ----- robots.txt et sitemap.xml -----
