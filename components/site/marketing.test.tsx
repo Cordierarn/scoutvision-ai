@@ -148,6 +148,24 @@ describe('feuille de style du site', () => {
   });
 });
 
+describe('polices', () => {
+  it('aucun glyphe hors du sous-ensemble Latin-1 des polices : pas de fichier de police chargé en plus, ni de texte recomposé', () => {
+    const fonts = readFileSync(path.resolve(__dirname, '../../styles/fonts.css'), 'utf8');
+    const block = fonts.split('@font-face').find(b => /Latin1\.woff2/.test(b) && /unicode-range/.test(b))!;
+    const ranges = block.match(/unicode-range:\s*([^;]+);/)![1].split(',').map(r => {
+      const [a, b] = r.trim().replace(/^U\+/, '').split('-');
+      return [parseInt(a, 16), parseInt(b ?? a, 16)] as const;
+    });
+    const inLatin1 = (c: string) => c.charCodeAt(0) < 0x20 || ranges.some(([a, b]) => c.charCodeAt(0) >= a && c.charCodeAt(0) <= b);
+    for (const r of SITE_ROUTES) {
+      const html = renderSitePage(r, { ...ctx, contactEmail: 'contact@exemple.test' });
+      const body = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<svg[\s\S]*?<\/svg>/g, '');
+      const outside = [...new Set([...text(body)].filter(c => !inLatin1(c)))].map(c => `U+${c.charCodeAt(0).toString(16).toUpperCase()}`);
+      expect(outside, r.path).toEqual([]);
+    }
+  });
+});
+
 describe('page Fonctionnalités', () => {
   it('chaque bloc de fonction figure une fois et une seule dans les étapes', () => {
     const staged = FEATURE_STAGES.flatMap(s => s.features);

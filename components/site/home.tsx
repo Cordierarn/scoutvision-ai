@@ -13,7 +13,7 @@
  * seuils) sont celles de l'application. Le terrain n'apparaît que comme support de données (réseau de passes).
  */
 import React from 'react';
-import { Bot, Database, EyeOff, FileText, LockKeyhole, Scale, ShieldCheck, SquareDashed } from 'lucide-react';
+import { ArrowRight, Bot, Database, EyeOff, FileText, LockKeyhole, Scale, ShieldCheck, SquareDashed } from 'lucide-react';
 import type { CustomerFeatureId } from '../../server/entitlements/plans';
 import { DEFAULT_ROLE_PRESETS, ROLE_CATEGORIES } from '../../utils/rolePresets';
 import { buildTessellation } from '../player/profileTessellation.ts';
@@ -25,7 +25,7 @@ import { ProductProof, accessCta, withheldSentence } from './sections';
 import { Cta } from './SiteLayout';
 import {
   DossierProgress, EditorialHero, EvidenceFragment, MetricAnnotation, MotionBoundary, OfferTag,
-  ProductViewport, ScrollNarrative, SectionTransition, assembleVars,
+  ProductViewport, ScrollNarrative, SectionTransition, assembleVars, siteNumberFormat,
 } from './primitives';
 import {
   COMPARISON_CANDIDATES, COMPARISON_ROWS, EXAMPLE_CONSTRAINTS, EXAMPLE_LABELS, FICTIONAL_PROFILE, FUNNEL_EXAMPLE,
@@ -33,8 +33,8 @@ import {
 } from './synthetic';
 import { SITE_SIGNATURE } from './routes';
 
-const fr = new Intl.NumberFormat('fr-FR');
-const fr1 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fr = siteNumberFormat();
+const fr1 = siteNumberFormat({ minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const pctShare = (v: number) => `${fr.format(Math.round(v * 100))} %`;
 
 const DOSSIER_STEPS = ['Besoin', 'Filtrage', 'Comparaison', 'Contexte', 'Rapport'];
@@ -457,7 +457,7 @@ const NetworkPreview: React.FC = () => {
   return (
     <ProductViewport id="apercu-reseau" path="Équipes" module="Analyse d'équipe · réseau de passes"
       caption="Positions moyennes des titulaires et liaisons les plus fréquentes, sur un terrain de 105 × 68 m. Équipe et valeurs fictives.">
-      <p className="site-note site-attack">Sens d'attaque : vers la droite <span aria-hidden="true">→</span></p>
+      <p className="site-note site-attack">Sens d'attaque : vers la droite <ArrowRight className="site-attack-arrow" aria-hidden /></p>
       <svg viewBox="-2 -2 109 72" className="site-pitch" role="img" aria-labelledby="reseau-alt">
         <title id="reseau-alt">Réseau de passes fictif : onze titulaires numérotés, liaisons les plus fréquentes détaillées dans la liste qui suit.</title>
         <g className="site-pitch-lines">

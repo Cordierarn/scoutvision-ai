@@ -20,6 +20,16 @@
  */
 import React from 'react';
 
+/**
+ * Nombres au format fr-FR avec l'espace insécable U+00A0 comme séparateur de milliers. Intl écrit une espace fine
+ * (U+202F), absente du sous-ensemble Latin-1 des polices (styles/fonts.css) : elle ferait charger deux fichiers de
+ * plus (≈ 20 Ko) après le premier affichage, et recomposer le texte déjà peint.
+ */
+export function siteNumberFormat(options?: Intl.NumberFormatOptions): { format: (n: number) => string } {
+  const f = new Intl.NumberFormat('fr-FR', options);
+  return { format: (n: number) => f.format(n).replace(/\u202f/g, '\u00a0') };
+}
+
 /** Familles de mouvement de styles/site.css (rien d'autre n'est animé) */
 export type MotionKind = 'assemble' | 'narrative';
 

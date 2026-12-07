@@ -11,7 +11,7 @@
 import React from 'react';
 import { Check, Minus, Plus } from 'lucide-react';
 import { PERCENTILE_TIERS, percentileTier } from '../../theme/percentile';
-import { AnnotationMark, ProofFrame } from './primitives';
+import { AnnotationMark, ProofFrame, siteNumberFormat } from './primitives';
 import { EXAMPLE_LABELS, FICTIONAL_PROFILE, type ExampleMetric } from './synthetic';
 import { CUSTOMER_FEATURES, PLANS, type PlanId } from '../../server/entitlements/plans';
 import type { SiteContext } from './context';
@@ -35,6 +35,8 @@ export const PROOF_ROWS: { family: string; metric: ExampleMetric }[] = [
   { family: 'Duels', metric: 'Ground duels won, %' },
   { family: 'Duels', metric: 'Aerial duels won, %' },
 ];
+
+const fr = siteNumberFormat();
 
 /** Barre de percentile de la marque : piste, repères des quartiles, barre et valeur ; absente : pointillé et N/D */
 export const PercentileBar: React.FC<{ pct: number | null }> = ({ pct }) => {
@@ -69,8 +71,8 @@ export const ProductProof: React.FC<{ annotated?: boolean }> = ({ annotated = fa
       id="preuve-titre"
       title={p.name}
       flag="Profil fictif"
-      meta={<>{p.positionLabel} · {p.competition} · {p.season} · {p.minutes.toLocaleString('fr-FR')} minutes{annotated && <AnnotationMark n={1} />}</>}
-      caption={<>Profil fictif : nom, compétition et valeurs inventés pour l'exemple. Percentiles par 90 minutes ou en taux, parmi {p.population.toLocaleString('fr-FR')} {p.populationLabel} du même niveau de compétition, saison {p.season}. Une valeur absente reste « N/D », jamais zéro.</>}
+      meta={<>{p.positionLabel} · {p.competition} · {p.season} · {fr.format(p.minutes)} minutes{annotated && <AnnotationMark n={1} />}</>}
+      caption={<>Profil fictif : nom, compétition et valeurs inventés pour l'exemple. Percentiles par 90 minutes ou en taux, parmi {fr.format(p.population)} {p.populationLabel} du même niveau de compétition, saison {p.season}. Une valeur absente reste « N/D », jamais zéro.</>}
     >
       <table className="site-proof-table">
         <caption className="sr-only">Percentiles du profil fictif, par famille d'actions</caption>
