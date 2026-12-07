@@ -439,7 +439,8 @@ body.site-body { overflow: auto; overflow-x: clip; }
 
 /* Mouvement réduit : aucune transition sur les pages publiques. La règle globale de styles/index.css ramène leur durée
    à 0,01 ms sans les supprimer ; la propriété par défaut étant all, un changement de thème en lançait une sur chaque
-   élément (bascule de thème mesurée à 616 ms sous CPU ×4 avant la phase, 128 ms avec cette règle). */
+   élément (bascule de thème mesurée à 616 ms sous CPU ×4 avant la phase, 128 ms avec cette règle). La racine et le
+   corps comptent aussi : cette feuille n'est chargée que par les pages publiques. */
 @media (prefers-reduced-motion: reduce) {
-  .site *, .site *::before, .site *::after { transition-property: none !important; }
+  :root, body, .site, .site *, .site *::before, .site *::after { transition-property: none !important; }
 }

@@ -213,7 +213,7 @@ describe('feuille de style du site', () => {
 
   it('mouvement réduit : aucune transition sur les pages publiques (la règle globale ne fait que les raccourcir)', () => {
     const reduce = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\)/g)].map(m => css.slice(...blockAt(m.index!)));
-    expect(reduce.some(b => /\.site \*, \.site \*::before, \.site \*::after\s*\{\s*transition-property:\s*none !important/.test(b))).toBe(true);
+    expect(reduce.some(b => /:root, body, \.site, \.site \*, \.site \*::before, \.site \*::after\s*\{\s*transition-property:\s*none !important/.test(b))).toBe(true);
   });
 
   it('bascule de thème : visible dès le premier rendu avec script (aucun décalage de l\'en-tête), masquée sans script', () => {
