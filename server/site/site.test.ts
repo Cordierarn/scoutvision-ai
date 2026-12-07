@@ -163,8 +163,12 @@ describe('pages publiques servies par le garde', () => {
     expect(await br.text()).toBe(await plain.text());
     const refused = await fetch(`${base}/`, { headers: { 'Accept-Encoding': 'br;q=0, gzip' } });
     expect(refused.headers.get('content-encoding')).toBe('gzip');
-    // robots.txt et sitemap.xml gardent gzip (et rien sous 1 Ko)
-    expect((await fetch(`${base}/robots.txt`, { headers: { 'Accept-Encoding': 'br' } })).headers.get('content-encoding')).toBeNull();
+    // robots.txt et sitemap.xml : jamais Brotli (gzip au-delà de 1 Ko ; tous deux plus courts, donc envoyés tels quels)
+    for (const file of ['/robots.txt', '/sitemap.xml']) {
+      const res = await fetch(`${base}${file}`, { headers: { 'Accept-Encoding': 'br, gzip' } });
+      expect(res.status, file).toBe(200);
+      expect(res.headers.get('content-encoding'), file).toBeNull();
+    }
   });
 
   it('négociation de l\'encodage', () => {
