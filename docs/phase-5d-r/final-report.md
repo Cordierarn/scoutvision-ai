@@ -94,20 +94,18 @@ same machine and same configuration for both builds.
 | Route | Build | Perf. | A11y | Best pr. | SEO | FCP | LCP | CLS | TBT | Transfer | Document |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | `/` | before | 100 | 100 | 100 | 100 | 903 ms | 903 ms | 0.0007 | 0 ms | 136,615 B | 13,997 B |
-| `/` | after | 100 | 100 | 100 | 100 | 905 ms | 905 ms | 0.0005 | 0 ms | 140,606 B | 13,815 B |
+| `/` | after | 100 | 100 | 100 | 100 | 906 ms | 906 ms | 0.0005 | 0 ms | 140,727 B | 13,867 B |
 | `/features` | before | 100 | 100 | 100 | 100 | 906 ms | 906 ms | 0.0006 | 0 ms | 130,928 B | 8,310 B |
-| `/features` | after | 100 | 100 | 100 | 100 | 905 ms | 905 ms | 0.0001 | 0 ms | 133,935 B | 7,144 B |
+| `/features` | after | 100 | 100 | 100 | 100 | 905 ms | 905 ms | 0.0001 | 0 ms | 133,974 B | 7,114 B |
 | `/pricing` | before | 100 | 100 | 100 | 100 | 904 ms | 904 ms | 0 | 3 ms | 133,088 B | 10,470 B |
-| `/pricing` | after | 100 | 100 | 100 | 100 | 903 ms | 903 ms | 0 | 0 ms | 133,202 B | 6,411 B |
+| `/pricing` | after | 100 | 100 | 100 | 100 | 902 ms | 902 ms | 0 | 0 ms | 133,302 B | 6,442 B |
 | `/help` | before | 100 | 100 | 100 | 100 | 906 ms | 906 ms | 0 | 3 ms | 130,634 B | 8,016 B |
-| `/help` | after | 100 | 100 | 100 | 100 | 904 ms | 904 ms | 0 | 9 ms | 133,502 B | 6,711 B |
+| `/help` | after | 100 | 100 | 100 | 100 | 904 ms | 904 ms | 0 | 0 ms | 133,564 B | 6,704 B |
 
 SEO 100 because both builds were measured with indexing on, as in the CI job; with the default (indexing off) the
-`is-crawlable` audit fails on purpose. LCP, FCP and Speed Index move by at most 2 ms (+0.2 %); CLS is lower or equal
-on every route. **TBT on `/help`** (median 3 → 9 ms) is noise at this scale: the five runs give 0, 2, 3, 48 and
-92 ms before, 0, 0, 9, 12 and 14 ms after. Relative budgets on values this close to zero (TBT in single
-milliseconds, CLS below 0.001) carry no signal; the absolute values stay far under the thresholds (TBT 200 ms,
-CLS 0.1).
+`is-crawlable` audit fails on purpose. LCP, FCP and Speed Index move by at most 3 ms (+0.3 %); CLS and TBT are lower
+or equal on every route (the baseline's 3 ms of TBT on `/pricing` and `/help` come from one or two of the five runs:
+0, 2, 3, 48 and 92 ms on `/help`). Measured on the final build (`3e9b991`).
 
 **Budgets.** LCP ≤ 2.5 s, CLS ≤ 0.1, performance ≥ 90 and no lab metric more than 10 % worse: met on every route
 (table above). INP cannot be measured in the lab; its proxy, total blocking time, stays at a few milliseconds, and no
@@ -121,18 +119,18 @@ serving Brotli brought it back under one round trip without removing content
 | Home page document | HTML | gzip (level 9) | Brotli (quality 11) |
 |---|---|---|---|
 | Before (`60e15f8`) | 62,169 B | 13,105 B | — |
-| After | 74,114 B | 15,686 B | 12,925 B |
+| After | 74,114 B | 15,685 B | 12,977 B |
 
 | Initial load per entry (gzip) | Before | After | Delta |
 |---|---|---|---|
-| `site.html` JS (`site.js`, shared chunk) | 3,002 B | 3,388 B | +386 B (budget +30 KB) |
-| `site.html` CSS (shared stylesheet + `site.css`) | 18,465 B | 22,208 B | +3,743 B |
+| `site.html` JS (`site.js`, shared chunk) | 3,002 B | 3,384 B | +382 B (budget +30 KB) |
+| `site.html` CSS (shared stylesheet + `site.css`) | 18,465 B | 22,286 B | +3,821 B |
 | `index.html` (application) JS / CSS | 467,837 / 17,507 B | 467,845 / 17,362 B | +8 / −145 B |
 | `login.html` JS / CSS | 93,658 / 17,507 B | 93,663 / 17,362 B | +5 / −145 B |
 
-Total transfer of the home page in Lighthouse: 136,615 → 140,606 B (+3,991 B; budget +150 KB). Fonts unchanged (92 KB, Latin-1 subsets
+Total transfer of the home page in Lighthouse: 136,615 → 140,727 B (+4,112 B; budget +150 KB). Fonts unchanged (92 KB, Latin-1 subsets
 only: a test rejects any glyph outside them, which had cost two extra font files and a CLS of 0.070 during the
-work). Server bundle `dist-server/production.js`: 289,766 → 349,074 B (page components).
+work). Server bundle `dist-server/production.js`: 289,766 → 349,060 B (page components).
 
 **CPU 4× throttling** (Chromium, Playwright): repeated measurement in progress, results added in a follow-up commit.
 

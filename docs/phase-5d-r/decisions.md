@@ -68,7 +68,7 @@ above the 10 % budget). Two changes bring it back under one round trip, without 
 - **Brotli for public pages** (`server/site/service.ts`): the HTML of each page is compressed once with Brotli
   (quality 11, `node:zlib`, off the main thread, kept in the existing per-route cache) next to gzip, and served when
   the browser accepts `br`. Robots and sitemap keep gzip. Same body, same ETag, `Vary: Accept-Encoding` unchanged.
-  Home page, final version: 74,114 B of HTML, 12,925 B with Brotli (15,686 B with gzip). No dependency, no
+  Home page, final version: 74,114 B of HTML, 12,977 B with Brotli (15,685 B with gzip). No dependency, no
   configuration.
 
 Rejected: trimming copy or sections to fit the window (the page order and content are the brief), inlining or
