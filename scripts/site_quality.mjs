@@ -72,6 +72,11 @@ for (const path of ROUTES) {
       console.log(`${v.length ? 'ÉCHEC' : 'OK   '}  [axe] ${id} : ${v.length ? v.join(', ') : `0 violation (${axe.passes.length} règles respectées)`}`);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       check('layout', `${id} sans défilement horizontal`, overflow <= 0, `${overflow} px`);
+      // Plage de nombres insécable (server/site/typography.ts) : dans le fil du texte ; élément d'une boîte flex ou
+      // grille, elle prendrait l'écart de la boîte (« Élian Torvel ·  2025-26 »)
+      const flexRanges = await page.evaluate(() => [...document.querySelectorAll('.site-nobr')]
+        .filter(s => /flex|grid/.test(getComputedStyle(s.parentElement).display)).map(s => s.parentElement.textContent.trim().slice(0, 40)));
+      check('layout', `${id} plages de nombres dans le fil du texte`, flexRanges.length === 0, flexRanges.join(' | '));
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await page.waitForTimeout(150);
       const cls = await page.evaluate(() => window.__cls);

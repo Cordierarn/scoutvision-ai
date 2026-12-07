@@ -221,7 +221,8 @@ describe('contenu des pages', () => {
     for (const r of SITE_ROUTES) {
       const html = renderSitePage(r, ctx);
       expect(html, r.path).toContain('data-attribution');
-      expect(html, r.path).toContain('Données football : PitchAPI. Photos et logos : propriété de leurs titulaires.');
+      // Espaces insécables de la typographie française (server/site/typography.ts) : même texte à l'écran
+      expect(html.replace(/\u00a0/g, ' '), r.path).toContain('Données football : PitchAPI. Photos et logos : propriété de leurs titulaires.');
     }
   });
 

@@ -45,6 +45,11 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-eyebrow { font: var(--ts-type-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ts-color-text-tertiary); }
 .site-index { font-variant-numeric: tabular-nums; color: var(--ts-color-text-secondary); padding-right: 10px; margin-right: 10px; border-right: 1px solid var(--ts-color-border-strong); }
 .site-num { text-align: right; font-variant-numeric: tabular-nums lining-nums; }
+/* Coupures : titres équilibrés (pas de mot seul en dernière ligne d'un titre), paragraphes sans veuve, là où le
+   navigateur le permet ; ailleurs, coupure ordinaire. Plages de nombres insécables (server/site/typography.ts) */
+:is(.site-display, .site-h2, .site-h3, .site-proof-title) { text-wrap: balance; }
+:is(.site-lead, .site-text, .site-note) { text-wrap: pretty; }
+.site-nobr { white-space: nowrap; }
 .site-icon { width: 20px; height: 20px; stroke-width: 1.5; color: var(--ts-color-text-secondary); flex-shrink: 0; }
 
 /* ---------- Sections : couture en haut, bandes de surface ---------- */

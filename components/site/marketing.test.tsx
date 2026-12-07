@@ -184,7 +184,7 @@ describe('exemples fictifs', () => {
   it('salle de comparaison : un tableau de données lisible sans le graphique ; graphique masqué aux lecteurs d\'écran', () => {
     const room = home.slice(home.indexOf('class="site-room"'), home.indexOf('</figure>', home.indexOf('class="site-room"')));
     expect(room).toContain('<table');
-    COMPARISON_ROWS.forEach(r => expect(room).toContain(EXAMPLE_LABELS[r.metric]));
+    COMPARISON_ROWS.forEach(r => expect(text(room)).toContain(EXAMPLE_LABELS[r.metric]));
     expect([...room.matchAll(/<td class="site-room-strip"[^>]*>/g)].every(m => m[0].includes('aria-hidden="true"'))).toBe(true);
     // La colonne du graphique est masquée en entier : en-tête compris, aucune colonne annoncée sans données
     expect(room).toMatch(/<th class="site-room-strip-h" aria-hidden="true">/);
