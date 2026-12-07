@@ -9,16 +9,20 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { metricLabel } from '../../utils/labels';
+import { metricLabel, styleLabel } from '../../utils/labels';
+import { RATING_BANDS, RATING_LABELS, UNMEASURED_DIMENSIONS, ratingForPercentile } from '../../utils/observationGrid';
+import { reliabilityLevel } from '../../utils/reliability';
+import type { CriterionRating } from '../../types/scoutReport';
 import { pendingFeatures } from '../../server/entitlements/plans';
 import { renderSitePage } from '../../server/site/render';
 import { SITE_ROUTES } from './routes';
 import { FEATURE_BLOCKS, FEATURE_STAGES } from './pages';
 import { faqCountText, faqMatches, normalizeText } from './faqFilter';
 import {
-  COMPARISON_CANDIDATES, COMPARISON_ROWS, EXAMPLE_LABELS, FICTIONAL_PROFILE, NETWORK_EXAMPLE, SIMILARITY_EXAMPLE, TABLE_EXAMPLE,
-  WATCHLIST_EXAMPLE,
+  COMPARISON_CANDIDATES, COMPARISON_ROWS, EXAMPLE_LABELS, FICTIONAL_PROFILE, NETWORK_EXAMPLE, RELIABILITY_EXAMPLE, REPORT_EXAMPLE,
+  SCOUT_OBSERVATION, SIGNAL_EXAMPLE, SIMILARITY_EXAMPLE, TABLE_EXAMPLE, TEAM_STYLE_EXAMPLE, WATCHLIST_EXAMPLE,
 } from './synthetic';
+import type { ExampleMetric } from './synthetic';
 import { PROOF_ROWS } from './sections';
 import type { SiteContext } from './context';
 import { LOGO_WORDMARK } from '../brand/logo.generated';
@@ -77,6 +81,33 @@ describe('exemples fictifs', () => {
 
   it('chaque libellé de métrique est celui de l\'application', () => {
     for (const [key, label] of Object.entries(EXAMPLE_LABELS)) expect(label, key).toBe(metricLabel(key));
+  });
+
+  it('observation, fiabilité, style et rapport : définitions de l\'application, valeurs lues dans synthetic.ts', () => {
+    const unmeasured = UNMEASURED_DIMENSIONS.map(d => d.label);
+    // Grille d'observation : dimension non mesurée et libellé de la note
+    expect(unmeasured).toContain(SCOUT_OBSERVATION.dimension);
+    expect(SCOUT_OBSERVATION.ratingLabel).toBe(RATING_LABELS[SCOUT_OBSERVATION.rating as CriterionRating].toLowerCase());
+    // Fiabilité : niveau selon les seuils de l'application ; la première est celle de la chaîne du signal
+    RELIABILITY_EXAMPLE.forEach(r => expect(r.level, r.metric).toBe(reliabilityLevel(r.share / 100)));
+    expect(RELIABILITY_EXAMPLE[0].share).toBe(SIGNAL_EXAMPLE.reliability);
+    // Style : une clé de style du pipeline, que l'application sait nommer
+    expect(styleLabel(TEAM_STYLE_EXAMPLE)).not.toBe(TEAM_STYLE_EXAMPLE);
+    // Rapport : bande de la grille d'observation pour un critère mesuré ; une dimension non mesurée n'a pas de percentile
+    REPORT_EXAMPLE.forEach(r => {
+      if (r.criterion in EXAMPLE_LABELS) {
+        const pct = FICTIONAL_PROFILE.percentiles[r.criterion as ExampleMetric];
+        expect(pct, r.criterion).not.toBeNull();
+        const [lo, hi] = RATING_BANDS[ratingForPercentile(pct!)];
+        expect(r.band, r.criterion).toBe(`${lo}-${hi}`);
+      } else {
+        expect(unmeasured).toContain(r.criterion);
+        expect(r.band).toBeNull();
+      }
+    });
+    // Aucune note, aucun percentile ni aucune part écrits en dur dans l'accueil : tout vient de synthetic.ts
+    const src = readFileSync(path.resolve(__dirname, 'home.tsx'), 'utf8');
+    expect(src).not.toMatch(/\b\d sur 5\b|\bP[1-9]\d{0,2}\b|\b\d{1,3} % ·/);
   });
 
   it('noms : un seul joueur fictif nommé, les autres sont des « Candidat X »', () => {

@@ -17,7 +17,7 @@ import { ArrowRight, Bot, Database, EyeOff, FileText, LockKeyhole, Scale, Shield
 import type { CustomerFeatureId } from '../../server/entitlements/plans';
 import { DEFAULT_ROLE_PRESETS, ROLE_CATEGORIES } from '../../utils/rolePresets';
 import { buildTessellation } from '../player/profileTessellation.ts';
-import { metricLabel } from '../../utils/labels';
+import { metricLabel, styleLabel } from '../../utils/labels';
 import { PERCENTILE_TIERS, percentileTier } from '../../theme/percentile';
 import type { SiteContext } from './context';
 import { availability } from './availability';
@@ -29,7 +29,8 @@ import {
 } from './primitives';
 import {
   COMPARISON_CANDIDATES, COMPARISON_ROWS, EXAMPLE_CONSTRAINTS, EXAMPLE_LABELS, FICTIONAL_PROFILE, FUNNEL_EXAMPLE,
-  NETWORK_EXAMPLE, SIGNAL_EXAMPLE, SIMILARITY_EXAMPLE, TABLE_EXAMPLE, WATCHLIST_EXAMPLE, fictionalPlayer,
+  NETWORK_EXAMPLE, RELIABILITY_EXAMPLE, REPORT_EXAMPLE, SCOUT_OBSERVATION, SIGNAL_EXAMPLE, SIMILARITY_EXAMPLE,
+  TABLE_EXAMPLE, TABLE_EXAMPLE_FILTERS, TEAM_STYLE_EXAMPLE, WATCHLIST_EXAMPLE, fictionalPlayer,
 } from './synthetic';
 import { SITE_SIGNATURE } from './routes';
 
@@ -96,7 +97,7 @@ const HeroDossier: React.FC = () => {
           {fr.format(p.minutes)} minutes, soit environ {p.fullMatches} matchs complets
         </EvidenceFragment>
         <EvidenceFragment kind="Observation du scout" span={7} order={order++} from="left">
-          Vidéo · Orientation avant réception : 4 sur 5 (au-dessus)
+          {SCOUT_OBSERVATION.source} · {SCOUT_OBSERVATION.dimension} : {SCOUT_OBSERVATION.rating} sur 5 ({SCOUT_OBSERVATION.ratingLabel})
         </EvidenceFragment>
         <EvidenceFragment kind="Statut" span={5} order={order++} from="right">
           À observer en direct avant toute conclusion
@@ -232,14 +233,13 @@ const ContextFigure: React.FC<{ ctx: SiteContext }> = ({ ctx }) => {
           <dd>
             <p className="site-note">{fr.format(p.minutes)} minutes, soit environ {p.fullMatches} matchs complets.</p>
             <ul>
-              <li><span>{EXAMPLE_LABELS['Progressive passes per 90']}</span><span className="site-vp-num">88 % · fiable</span></li>
-              <li><span>{EXAMPLE_LABELS['Switches per 90']}</span><span className="site-vp-num">61 % · moyenne</span></li>
+              {RELIABILITY_EXAMPLE.map(r => <li key={r.metric}><span>{EXAMPLE_LABELS[r.metric]}</span><span className="site-vp-num">{r.share} % · {r.level}</span></li>)}
             </ul>
           </dd>
         </div>
         <div>
           <dt>Équipe</dt>
-          <dd>Style observé : construction patiente (nommé à partir de dix matchs) · {EXAMPLE_LABELS['Pass share, %']} : P{p.percentiles['Pass share, %']}</dd>
+          <dd>Style observé : {styleLabel(TEAM_STYLE_EXAMPLE).toLowerCase()} (nommé à partir de dix matchs) · {EXAMPLE_LABELS['Pass share, %']} : P{p.percentiles['Pass share, %']}</dd>
         </div>
         <div data-withheld>
           <dt>Projection dans votre équipe</dt>
@@ -261,9 +261,16 @@ const ReportFigure: React.FC<{ ctx: SiteContext }> = ({ ctx }) => {
         <caption className="sr-only">Écart entre la note du scout et la bande de percentile (exemple fictif)</caption>
         <thead><tr><th scope="col">Critère du rôle</th><th scope="col">Note du scout</th><th scope="col">Percentile</th></tr></thead>
         <tbody>
-          <tr><th scope="row">{EXAMPLE_LABELS['Progressive passes per 90']}</th><td>4 sur 5</td><td>P91 (bande 80-100)</td></tr>
-          <tr><th scope="row">{EXAMPLE_LABELS['Passes per 90']}</th><td>3 sur 5</td><td>P82 (bande 80-100)</td></tr>
-          <tr><th scope="row">Orientation avant réception</th><td>4 sur 5</td><td>non mesurée</td></tr>
+          {REPORT_EXAMPLE.map(r => {
+            const measured = r.criterion in EXAMPLE_LABELS ? r.criterion as keyof typeof EXAMPLE_LABELS : null;
+            return (
+              <tr key={r.criterion}>
+                <th scope="row">{measured ? EXAMPLE_LABELS[measured] : r.criterion}</th>
+                <td>{r.rating} sur 5</td>
+                <td>{measured ? `P${p.percentiles[measured]} (bande ${r.band})` : 'non mesurée'}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       <p className="site-vp-tags">
@@ -427,8 +434,8 @@ const Workflow: React.FC<{ ctx: SiteContext }> = ({ ctx }) => (
 
 const TablePreview: React.FC = () => (
   <ProductViewport id="apercu-base" path="Analyse" module="Base joueurs" className="site-vp-wide"
-    caption="Saison 2025-26, tri par passes progressives par 90, décroissant. Données fictives.">
-    <p className="site-chips"><span className="sr-only">Filtres actifs : </span><span>Milieu central</span><span>Minutes jouées : 900 au moins</span></p>
+    caption={`Saison ${TABLE_EXAMPLE_FILTERS.season}, tri par passes progressives par 90, décroissant. Données fictives.`}>
+    <p className="site-chips"><span className="sr-only">Filtres actifs : </span><span>{TABLE_EXAMPLE_FILTERS.position}</span><span>Minutes jouées : {fr.format(TABLE_EXAMPLE_FILTERS.minMinutes)} au moins</span></p>
     <table className="site-vp-table site-vp-table-data">
       <caption className="sr-only">Extrait fictif de la Base joueurs</caption>
       <thead>

@@ -90,6 +90,39 @@ export const SIGNAL_EXAMPLE = {
 };
 
 // ============================================
+// DOSSIER D'ACCUEIL ET RÉCIT
+// ============================================
+
+/**
+ * Observation du scout versée au dossier : dimension non mesurée et note de 1 à 5 de la grille d'observation
+ * (utils/observationGrid.ts, UNMEASURED_DIMENSIONS et RATING_LABELS ; libellés vérifiés par marketing.test.tsx)
+ */
+export const SCOUT_OBSERVATION = { source: 'Vidéo', dimension: 'Orientation avant réception', rating: 4, ratingLabel: 'au-dessus' };
+
+/**
+ * Fiabilité de deux métriques du profil fictif, en part de signal (minutes / (minutes + k)) ; niveau selon les seuils
+ * de utils/reliability.ts (vérifié par marketing.test.tsx). La première est celle de la chaîne du signal.
+ */
+export const RELIABILITY_EXAMPLE: { metric: ExampleMetric; share: number; level: 'fiable' | 'moyenne' | 'faible' }[] = [
+  { metric: 'Progressive passes per 90', share: SIGNAL_EXAMPLE.reliability, level: 'fiable' },
+  { metric: 'Switches per 90', share: 61, level: 'moyenne' },
+];
+
+/** Style de jeu observé de l'équipe fictive : clé d'un style du pipeline, libellé par utils/labels.ts (styleLabel) */
+export const TEAM_STYLE_EXAMPLE = 'Patient build-up';
+
+/**
+ * Rapport de scouting : notes fictives du scout (1 à 5) sur deux critères du rôle et une dimension non mesurée ; le
+ * percentile est lu dans le profil fictif, la bande est celle de utils/observationGrid.ts (RATING_BANDS,
+ * ratingForPercentile ; vérifiée par marketing.test.tsx)
+ */
+export const REPORT_EXAMPLE: { criterion: ExampleMetric | 'Orientation avant réception'; rating: number; band: string | null }[] = [
+  { criterion: 'Progressive passes per 90', rating: 4, band: '80-100' },
+  { criterion: 'Passes per 90', rating: 3, band: '80-100' },
+  { criterion: 'Orientation avant réception', rating: 4, band: null },
+];
+
+// ============================================
 // CHASSEUR DE PÉPITES
 // ============================================
 
@@ -166,6 +199,9 @@ export const TABLE_EXAMPLE = [
   { name: 'Candidat C', position: 'Milieu central', minutes: 1320, value: 5.63 },
   { name: 'Candidat E', position: 'Milieu central', minutes: 940, value: null },
 ];
+
+/** Filtres actifs de l'aperçu de la Base joueurs (saison : celle du profil fictif) */
+export const TABLE_EXAMPLE_FILTERS = { season: FICTIONAL_PROFILE.season, position: FICTIONAL_PROFILE.positionLabel, minMinutes: 900 };
 
 /**
  * Réseau de passes d'une équipe fictive : postes moyens sur un terrain de 105 × 68 (attaque vers la droite),
