@@ -199,6 +199,23 @@ describe('feuille de style du site', () => {
     expect(css).not.toMatch(/\.site-room-strip svg\s*\{[^}]*max-height/);
   });
 
+  it('rendu différé : sections et étapes en content-visibility auto, sans rien que le confinement couperait', () => {
+    expect(css).toMatch(/\.site-section\s*\{[^}]*content-visibility:\s*auto;[^}]*contain-intrinsic-size:\s*auto \d+px/);
+    expect(css).toMatch(/\.site-narr-step\s*\{[^}]*content-visibility:\s*auto;[^}]*contain-intrinsic-size:\s*auto \d+px/);
+    // L'entrée d'une pièce reste dans la marge intérieure de son étape
+    const far = Number(css.match(/--site-motion-offset-far:\s*(\d+)px/)![1]);
+    const pad = Number(css.match(/\.site-narr-step\s*\{[^}]*padding-block:\s*(\d+)px/)![1]);
+    expect(far).toBeLessThan(pad);
+    // Ni compteur ni élément fixe dans les sections (le lien d'évitement est hors de main)
+    expect(css).not.toMatch(/counter-(reset|increment)/);
+    expect([...css.matchAll(/([^{}]+)\{[^}]*position:\s*fixed/g)].map(m => m[1].trim())).toEqual(['.site-skip']);
+  });
+
+  it('mouvement réduit : aucune transition sur les pages publiques (la règle globale ne fait que les raccourcir)', () => {
+    const reduce = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\)/g)].map(m => css.slice(...blockAt(m.index!)));
+    expect(reduce.some(b => /\.site \*, \.site \*::before, \.site \*::after\s*\{\s*transition-property:\s*none !important/.test(b))).toBe(true);
+  });
+
   it('bascule de thème : visible dès le premier rendu avec script (aucun décalage de l\'en-tête), masquée sans script', () => {
     for (const r of SITE_ROUTES) {
       const button = renderSitePage(r, ctx).match(/<button[^>]*data-theme-toggle[^>]*>/)?.[0];

@@ -188,6 +188,30 @@ for (const path of ROUTES) {
   }));
   check('motion', `${path} mouvement réduit : aucune transition perceptible (≤ 1 ms)`, s.durations.length > 0 && s.durations.every(d => d.split(',').every(x => parseFloat(x) <= 0.001)), [...new Set(s.durations)].join(' '));
   check('motion', `${path} mouvement réduit : aucune animation, aucun élément collé`, s.animations === 0 && s.sticky === 0, `${s.animations} animation(s), ${s.sticky} élément(s) collé(s)`);
+  // La règle globale de styles/index.css raccourcit les transitions sans les supprimer : changer de thème en lançait
+  // une sur chaque élément (propriété par défaut all). Les pages publiques n'en lancent aucune.
+  const runs = await page.evaluate(async () => {
+    let n = 0;
+    const count = () => { n++; };
+    document.addEventListener('transitionrun', count, true);
+    document.querySelector('[data-theme-toggle]')?.click();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    document.removeEventListener('transitionrun', count, true);
+    return n;
+  });
+  check('motion', `${path} mouvement réduit : la bascule de thème ne lance aucune transition`, runs === 0, `${runs} transition(s)`);
+  await ctx.close();
+}
+
+// ----- Ancres internes : la cible arrive en haut de la vue malgré le rendu différé des sections -----
+{
+  const { ctx, page } = await open('/help', { viewport: VIEWPORTS.desktop });
+  for (const id of ['faq-titre', 'etapes-titre']) {
+    await page.click(`main a[href="#${id}"]`);
+    await page.waitForTimeout(300);
+    const top = await page.evaluate(i => Math.round(document.getElementById(i).getBoundingClientRect().top), id);
+    check('layout', `/help ancre #${id} : cible en haut de la vue (0 à 160 px)`, top >= 0 && top <= 160, `${top} px`);
+  }
   await ctx.close();
 }
 

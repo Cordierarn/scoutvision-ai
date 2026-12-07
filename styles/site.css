@@ -50,6 +50,11 @@ body.site-body { overflow: auto; overflow-x: clip; }
 /* ---------- Sections : couture en haut, bandes de surface ---------- */
 .site-section { border-top: 1px solid var(--ts-color-border-subtle); padding-block: 64px; }
 @media (min-width: 1024px) { .site-section { padding-block: 96px; } }
+/* Rendu différé hors écran : le navigateur ne calcule ni styles ni mise en page d'une section éloignée de la vue
+   (contenu toujours présent pour l'accessibilité, la recherche et le clavier). L'accueil pèse plus de mille éléments :
+   sans cela, sous CPU ×4, le premier affichage reculait de 264 à 331 ms et le changement de thème de 104 à 176 ms.
+   Rien ne déborde d'une section (aucun élément fixe, aucun compteur) : le confinement ne coupe rien. */
+.site-section { content-visibility: auto; contain-intrinsic-size: auto 900px; }
 .site-tone-surface { background: var(--ts-color-bg-surface); }
 .site-sec-head { display: grid; gap: 14px; max-width: 46rem; }
 .site-sec-body { margin-top: 40px; }
@@ -208,6 +213,9 @@ body.site-body { overflow: auto; overflow-x: clip; }
 /* ---------- Séquence de défilement (une seule) ---------- */
 .site-narr { display: grid; gap: 64px; list-style: none; margin: 0; padding: 0; }
 .site-narr-step { display: grid; gap: 24px; }
+/* Chaque étape aussi : la séquence commence dans la marge de proximité du premier écran sur grand écran. La pièce
+   entre d'au plus --site-motion-offset-far (32 px), dans la marge intérieure de l'étape (56 px) : rien n'est coupé */
+.site-narr-step { content-visibility: auto; contain-intrinsic-size: auto 640px; }
 .site-narr-text { display: grid; gap: 12px; align-content: start; }
 .site-narr-title { margin: 0; }
 .site-narr-copy p { margin: 0; }
@@ -429,6 +437,9 @@ body.site-body { overflow: auto; overflow-x: clip; }
   from { transform: scale(0.4); }
 }
 
+/* Mouvement réduit : aucune transition sur les pages publiques. La règle globale de styles/index.css ramène leur durée
+   à 0,01 ms sans les supprimer ; la propriété par défaut étant all, un changement de thème en lançait une sur chaque
+   élément (bascule de thème mesurée à 616 ms sous CPU ×4 avant la phase, 128 ms avec cette règle). */
 @media (prefers-reduced-motion: reduce) {
-  .site-cta, .site-faq summary .site-faq-sign { transition: none; }
+  .site *, .site *::before, .site *::after { transition-property: none !important; }
 }
