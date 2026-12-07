@@ -129,8 +129,9 @@ export const REPORT_EXAMPLE: { criterion: ExampleMetric | 'Orientation avant ré
 /** Contraintes d'exemple (la définition du rôle, elle, est lue dans rolePresets.json) */
 export const EXAMPLE_CONSTRAINTS = ['Âge : 23 ans au plus', 'Temps de jeu : 900 minutes au moins'];
 
-/** Entonnoir du Chasseur : libellés de components/Prospects.tsx, effectifs fictifs */
+/** Entonnoir du Chasseur : libellés de components/Prospects.tsx, effectifs fictifs, saison du profil fictif */
 export const FUNNEL_EXAMPLE = {
+  season: FICTIONAL_PROFILE.season,
   steps: [
     { label: 'joueurs', n: 1240 },
     { label: 'compatibles avec le poste', n: 312 },
@@ -206,9 +207,11 @@ export const TABLE_EXAMPLE_FILTERS = { season: FICTIONAL_PROFILE.season, positio
 /**
  * Réseau de passes d'une équipe fictive : postes moyens sur un terrain de 105 × 68 (attaque vers la droite),
  * liaisons les plus fréquentes, non orientées (passes dans les deux sens additionnées) et par match, comme l'onglet
- * Réseau de passes de l'Analyse d'équipe
+ * Réseau de passes de l'Analyse d'équipe ; population : les matchs de l'équipe qui ont un réseau, sur une saison
  */
 export const NETWORK_EXAMPLE = {
+  season: FICTIONAL_PROFILE.season,
+  matches: 17,
   nodes: [
     { n: 1, x: 6, y: 34 }, { n: 2, x: 30, y: 60 }, { n: 4, x: 24, y: 44 }, { n: 5, x: 24, y: 24 }, { n: 3, x: 31, y: 8 },
     { n: 6, x: 42, y: 35 }, { n: 8, x: 56, y: 47 }, { n: 10, x: 61, y: 24 }, { n: 7, x: 77, y: 58 }, { n: 11, x: 79, y: 11 },

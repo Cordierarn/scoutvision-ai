@@ -180,7 +180,8 @@ const FilterFigure: React.FC = () => {
   const f = FUNNEL_EXAMPLE;
   const max = f.steps[0].n;
   return (
-    <ProductViewport id="seq-filtrage" path="Analyse" module="Chasseur de pépites · entonnoir">
+    <ProductViewport id="seq-filtrage" path="Analyse" module="Chasseur de pépites · entonnoir"
+      caption={`Saison ${f.season}. Effectifs fictifs.`}>
       <DossierProgress steps={DOSSIER_STEPS} current={1} />
       <ol className="site-funnel">
         {f.steps.map((s, i) => (
@@ -461,10 +462,12 @@ const TablePreview: React.FC = () => (
 const NODE = new Map(NETWORK_EXAMPLE.nodes.map(n => [n.n, n]));
 
 const NetworkPreview: React.FC = () => {
-  const max = Math.max(...NETWORK_EXAMPLE.links.map(l => l.passes));
+  const net = NETWORK_EXAMPLE;
+  const max = Math.max(...net.links.map(l => l.passes));
+  const min = Math.min(...net.links.map(l => l.passes));
   return (
     <ProductViewport id="apercu-reseau" path="Équipes" module="Analyse d'équipe · réseau de passes"
-      caption="Positions moyennes des titulaires et liaisons les plus fréquentes, passes dans les deux sens additionnées, par match, sur un terrain de 105 × 68 m. Équipe et valeurs fictives.">
+      caption={`Saison ${net.season}, ${fr.format(net.matches)} matchs de l'équipe avec un réseau de passes. Positions moyennes des titulaires et liaisons les plus fréquentes, passes dans les deux sens additionnées, par match, sur un terrain de 105 × 68 m. Trait : de ${fr1.format(min)} à ${fr1.format(max)} passes par match entre deux joueurs, plus épais quand elles sont plus nombreuses. Équipe et valeurs fictives.`}>
       <p className="site-note site-attack">Sens d'attaque : vers la droite <ArrowRight className="site-attack-arrow" aria-hidden /></p>
       <svg viewBox="-2 -2 109 72" className="site-pitch" role="img" aria-labelledby="reseau-alt">
         <title id="reseau-alt">Réseau de passes fictif : onze titulaires numérotés et huit liaisons, détaillées dans la liste qui suit.</title>

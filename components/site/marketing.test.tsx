@@ -71,6 +71,26 @@ describe('exemples fictifs', () => {
     expect(net).toContain('Passes par match');
     expect(text(net)).not.toMatch(/\d vers \d/);
     expect(net.match(/class="site-net-num"/g)?.length).toBe(NETWORK_EXAMPLE.nodes.length);
+    // Légende de l'épaisseur : extrêmes dessinés, en passes par match, comme networkLegend dans l'application
+    const passes = NETWORK_EXAMPLE.links.map(l => l.passes);
+    const d1 = (v: number) => v.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    expect(text(net)).toContain(`Trait : de ${d1(Math.min(...passes))} à ${d1(Math.max(...passes))} passes par match entre deux joueurs`);
+  });
+
+  it('visualisations : chacune dit sa saison et sa population (dossier, preuve, salle, entonnoir, réseau de passes)', () => {
+    const season = `aison ${FICTIONAL_PROFILE.season}`;
+    const figures: [string, RegExp][] = [
+      ['class="site-dossier"', new RegExp(`${FICTIONAL_PROFILE.population} ${FICTIONAL_PROFILE.populationLabel}`)],
+      ['id="preuve-titre"', new RegExp(`${FICTIONAL_PROFILE.population} ${FICTIONAL_PROFILE.populationLabel}`)],
+      ['class="site-room"', new RegExp(FICTIONAL_PROFILE.populationLabel)],
+      ['id="seq-filtrage"', /\d joueurs/],
+      ['id="apercu-reseau"', new RegExp(`${NETWORK_EXAMPLE.matches} matchs`)],
+    ];
+    for (const [marker, population] of figures) {
+      const fig = text(between(home, marker, '</figure>'));
+      expect(fig, marker).toContain(season);
+      expect(fig, marker).toMatch(population);
+    }
   });
 
   it('gouvernance : les données viennent de fournisseurs tiers, pas d\'une seule source', () => {
