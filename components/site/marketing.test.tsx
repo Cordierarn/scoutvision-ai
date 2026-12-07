@@ -199,6 +199,17 @@ describe('feuille de style du site', () => {
     expect(css).not.toMatch(/\.site-room-strip svg\s*\{[^}]*max-height/);
   });
 
+  it('bascule de thème : visible dès le premier rendu avec script (aucun décalage de l\'en-tête), masquée sans script', () => {
+    for (const r of SITE_ROUTES) {
+      const button = renderSitePage(r, ctx).match(/<button[^>]*data-theme-toggle[^>]*>/)?.[0];
+      expect(button, r.path).toBeDefined();
+      expect(button, r.path).not.toMatch(/\shidden[\s=>]/);
+    }
+    // theme/boot.js, script bloquant, pose toujours data-theme avant le premier rendu
+    expect(readFileSync(path.resolve(__dirname, '../../theme/boot.js'), 'utf8')).toMatch(/setAttribute\('data-theme', theme\)/);
+    expect(css).toMatch(/:root:not\(\[data-theme\]\) \[data-theme-toggle\][^{]*\{\s*display:\s*none/);
+  });
+
   it('toute animation est déclarée sous prefers-reduced-motion: no-preference ; les timelines sous @supports', () => {
     const gated = [...css.matchAll(/@media \(prefers-reduced-motion: no-preference\)/g)].map(m => blockAt(m.index!));
     expect(gated.length).toBeGreaterThan(0);

@@ -94,8 +94,10 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-nav-stack a { display: flex; padding: 0 12px; }
 .site-nav .site-nav-signin { margin-top: 4px; border-top: 1px solid var(--ts-color-border-subtle); border-radius: 0; color: var(--ts-color-text-primary); }
 
-/* Bascule de thème, recherche : masquées tant que site.ts ne les a pas révélées (la classe ne doit pas l'emporter) */
-[data-theme-toggle][hidden], [data-faq-search][hidden] { display: none; }
+/* Bascule de thème : affichée dès le premier rendu si theme/boot.js (script bloquant de l'en-tête) a posé data-theme,
+   masquée sans script, où elle n'aurait aucun effet ; la révéler depuis site.ts décalait l'en-tête (CLS).
+   Recherche : masquée tant que site.ts ne l'a pas révélée (la classe ne doit pas l'emporter) */
+:root:not([data-theme]) [data-theme-toggle], [data-faq-search][hidden] { display: none; }
 
 /* Menu des petits écrans : <details>, sans script */
 .site-menu > summary { list-style: none; cursor: pointer; }

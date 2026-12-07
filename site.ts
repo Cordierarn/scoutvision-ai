@@ -24,7 +24,7 @@ const analytics = analyticsFromDocument(document, {
 });
 const path = window.location.pathname;
 
-// ----- Thème : bouton masqué sans script, révélé ici -----
+// ----- Thème : bouton affiché par la feuille du site dès que theme/boot.js a posé data-theme (aucun décalage ici) -----
 const toggles = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]'));
 const syncToggles = () => {
   const light = currentTheme() === 'light';
@@ -33,10 +33,7 @@ const syncToggles = () => {
     b.title = light ? 'Passer au thème sombre' : 'Passer au thème clair';
   });
 };
-toggles.forEach(b => {
-  b.hidden = false;
-  b.addEventListener('click', () => toggleTheme());
-});
+toggles.forEach(b => b.addEventListener('click', () => toggleTheme()));
 syncToggles();
 // Changement ici ou dans un autre onglet (application ou site)
 subscribeTheme(syncToggles);

@@ -62,7 +62,9 @@ export const PublicHeader: React.FC<{ route: SiteRoute; ctx: SiteContext }> = ({
         <NavLinks route={route} ctx={ctx} className="flex items-center gap-2" />
       </nav>
       <div className="flex items-center gap-2">
-        <button type="button" hidden data-theme-toggle="" className="sv-icon-btn site-icon-btn" aria-pressed="false" aria-label="Thème clair">
+        {/* Pas d'attribut hidden : la feuille du site l'affiche dès le premier rendu quand theme/boot.js a posé
+            data-theme, et le masque sans script ; le révéler depuis site.ts décalait l'en-tête */}
+        <button type="button" data-theme-toggle="" className="sv-icon-btn site-icon-btn" aria-pressed="false" aria-label="Thème clair">
           <Sun className="site-ink-dark w-5 h-5" aria-hidden />
           <Moon className="site-ink-light w-5 h-5" aria-hidden />
         </button>
