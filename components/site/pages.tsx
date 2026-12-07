@@ -8,21 +8,17 @@
  */
 import React from 'react';
 import { BookOpenCheck, ClipboardList, FileText, GitCompareArrows, ListChecks, LockKeyhole, Network, Search, ShieldCheck, Sparkles, Table2, Users } from 'lucide-react';
-import { PLANS, type CustomerFeatureId } from '../../server/entitlements/plans';
+import type { CustomerFeatureId } from '../../server/entitlements/plans';
+import { availability } from './availability';
 import type { SiteContext } from './context';
 import { Faq, PlanCards, PlanTable, ProductProof, accessCta } from './sections';
 import { Cta, SiteLayout } from './SiteLayout';
 import { SITE_DESCRIPTOR, SITE_SIGNATURE, type SitePath, type SiteRoute } from './routes';
 
-type Icon = React.FC<{ className?: string; 'aria-hidden'?: boolean }>;
+// Déplacée dans ./availability (importée par l'accueil sans dépendance circulaire), réexportée ici
+export { availability };
 
-/** Offres qui comprennent une fonction, d'après le catalogue ; « Pas encore ouvert » si le serveur la retient */
-export function availability(feature: CustomerFeatureId, ctx: SiteContext): string {
-  if (ctx.withheld.includes(feature)) return 'Pas encore ouvert aux offres';
-  const free = PLANS.free.features[feature];
-  const pro = PLANS.pro.features[feature];
-  return free && pro ? 'Free et Pro' : pro ? 'Pro' : free ? 'Free' : 'Aucune offre';
-}
+type Icon = React.FC<{ className?: string; 'aria-hidden'?: boolean }>;
 
 const Section: React.FC<{ id: string; eyebrow?: string; title: string; intro?: React.ReactNode; children?: React.ReactNode }> = ({ id, eyebrow, title, intro, children }) => (
   <section className="site-section" aria-labelledby={`${id}-titre`}>
