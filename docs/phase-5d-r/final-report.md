@@ -103,24 +103,28 @@ same machine and same configuration for both builds.
 
 | Route | Build | Perf. | A11y | Best pr. | SEO | FCP | LCP | CLS | TBT | Transfer | Document |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `/` | before | 100 | 100 | 100 | 100 | 903 ms | 903 ms | 0.0007 | 0 ms | 136,615 B | 13,997 B |
-| `/` | after | 100 | 100 | 100 | 100 | 904 ms | 904 ms | 0.0005 | 0 ms | 140,719 B | 13,855 B |
-| `/features` | before | 100 | 100 | 100 | 100 | 906 ms | 906 ms | 0.0006 | 0 ms | 130,928 B | 8,310 B |
-| `/features` | after | 100 | 100 | 100 | 100 | 907 ms | 907 ms | 0.0001 | 0 ms | 134,007 B | 7,143 B |
-| `/pricing` | before | 100 | 100 | 100 | 100 | 904 ms | 904 ms | 0 | 3 ms | 133,088 B | 10,470 B |
-| `/pricing` | after | 100 | 100 | 100 | 100 | 903 ms | 903 ms | 0 | 0 ms | 133,284 B | 6,420 B |
-| `/help` | before | 100 | 100 | 100 | 100 | 906 ms | 906 ms | 0 | 3 ms | 130,634 B | 8,016 B |
-| `/help` | after | 100 | 100 | 100 | 100 | 905 ms | 905 ms | 0 | 12 ms | 133,585 B | 6,721 B |
+| `/` | before | 100 | 100 | 100 | 100 | 902 ms | 902 ms | 0.0001 | 1 ms | 136,615 B | 13,997 B |
+| `/` | after | 100 | 100 | 100 | 100 | 906 ms | 906 ms | 0.0005 | 0 ms | 140,805 B | 13,921 B |
+| `/features` | before | 100 | 100 | 100 | 100 | 902 ms | 902 ms | 0 | 0 ms | 130,928 B | 8,310 B |
+| `/features` | after | 100 | 100 | 100 | 100 | 903 ms | 903 ms | 0.0001 | 0 ms | 133,982 B | 7,098 B |
+| `/pricing` | before | 100 | 100 | 100 | 100 | 902 ms | 902 ms | 0.0006 | 0 ms | 133,088 B | 10,470 B |
+| `/pricing` | after | 100 | 100 | 100 | 100 | 904 ms | 904 ms | 0 | 0 ms | 133,286 B | 6,402 B |
+| `/help` | before | 100 | 100 | 100 | 100 | 902 ms | 902 ms | 0 | 0 ms | 130,634 B | 8,016 B |
+| `/help` | after | 100 | 100 | 100 | 100 | 904 ms | 904 ms | 0 | 7 ms | 133,586 B | 6,702 B |
 
 SEO 100 because both builds were measured with indexing on, as in the CI job; with the default (indexing off) the
-`is-crawlable` audit fails on purpose. LCP, FCP and Speed Index move by at most 1 ms (+0.1 %); CLS is lower or equal
-on every route. **TBT on `/help`** (median 3 → 12 ms) is noise at this scale: the five runs give 0, 2, 3, 48 and 92 ms
-before, 0, 12, 12, 13 and 35 ms after (an earlier run of the same code gave a median of 0). Relative budgets on values
-this close to zero carry no signal; the absolute values stay far under the thresholds (TBT 200 ms, CLS 0.1).
-Measured on the build of `e2b6758`, the last code change of the phase.
+`is-crawlable` audit fails on purpose. LCP, FCP and Speed Index move by at most 4 ms (+0.4 %). Two values close to
+zero move further in relative terms, both noise at this scale: **TBT on `/help`** (median 0 → 7 ms; runs 0, 0, 0, 0
+and 10 ms before, 0, 3, 7, 10 and 19 ms after) and **CLS on `/`** (0.0001 → 0.0005; the baseline runs alternate
+between 0.0001 and 0.0007, and an earlier pair of runs gave 0.0007 before and 0.0005 after). Earlier runs on
+intermediate builds gave a TBT median of 9 ms on `/help` for the first version, 0 ms on `3e9b991` and 12 ms on
+`e2b6758` (runs 0, 12, 12, 13 and 35 ms against 3 ms for the baseline then). Relative budgets on values this close to
+zero carry no signal; the absolute values stay far under the thresholds (TBT 200 ms, CLS 0.1). Both builds measured
+in the same session, on the final code.
 
-**Budgets.** LCP ≤ 2.5 s, CLS ≤ 0.1, performance ≥ 90 and no Lighthouse lab metric more than 10 % worse: met on
-every route (table above). INP has no field data; measured interactions take 56 to 80 ms at the median (64 to 88 ms
+**Budgets.** LCP ≤ 2.5 s, CLS ≤ 0.1 and performance ≥ 90: met on every route. No Lighthouse lab metric more than
+10 % worse: met on every route for performance, LCP, FCP, Speed Index and transfer; TBT on `/help` (0 → 7 ms) and CLS
+on `/` (0.0001 → 0.0005) are the exceptions, relative changes on values close to zero (see above). INP has no field data; measured interactions take 56 to 80 ms at the median (64 to 88 ms
 at worst) with the CPU slowed four times (below). Several supplementary measurements under 4× CPU exceed 10 %, all
 small in absolute terms (below): the first paint of `/help` (+12 %, about 24 ms), the theme toggle on `/` (72 → 80
 ms, +11 %) and `/help` (48 → 56 ms, +17 %), the blocking time at load on some routes (desktop `/` 50 → 71 ms; mobile
@@ -146,7 +150,7 @@ even with the footer logo drawn in full). Reusing the header logo in the footer 
 | `index.html` (application) JS / CSS | 467,837 / 17,507 B | 467,845 / 17,362 B | +8 / −145 B |
 | `login.html` JS / CSS | 93,658 / 17,507 B | 93,663 / 17,362 B | +5 / −145 B |
 
-Total transfer of the home page in Lighthouse: 136,615 → 140,719 B (+4,104 B; budget +150 KB). Fonts unchanged (92 KB, Latin-1 subsets
+Total transfer of the home page in Lighthouse: 136,615 → 140,805 B (+4,190 B; budget +150 KB). Fonts unchanged (92 KB, Latin-1 subsets
 only: a test rejects any glyph outside them, which had cost two extra font files and a CLS of 0.070 during the
 work). Server bundle `dist-server/production.js`: 289,766 → 349,060 B (page components).
 
@@ -182,8 +186,8 @@ Blocking time at load in the same 25 runs (median, long tasks beyond 50 ms): des
   first style and layout pass is shorter than the baseline's in the same trace (58 ms against 76 ms). Preloading the
   two fonts, tried on `3e9b991` (deferred rendering still on for this page), recovered 4 to 8 ms of the gap over 9
   runs, within noise; it was not retried on the final build, where the deferred rendering is off on this page.
-  Lighthouse, the reference lab measurement, shows no change on this route (904 → 905 ms); the absolute value stays a tenth of the
-  2.5 s budget. Left as a documented limit (section 14) rather than restructuring a validated layout late in the
+  Lighthouse, the reference lab measurement, shows no meaningful change on this route (902 → 904 ms, +0.2 %); the
+  absolute value stays a tenth of the 2.5 s budget. Left as a documented limit (section 14) rather than restructuring a validated layout late in the
   phase.
 - **Interaction** (final build, 9 runs): theme toggle, median and worst, `/` 72 → 80 ms (88), `/features` 56 → 56 ms
   (64), `/pricing` 64 → 64 ms (72), `/help` 48 → 56 ms (64); FAQ search 24 ms. All under the 200 ms INP budget.
