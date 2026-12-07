@@ -199,8 +199,12 @@ describe('feuille de style du site', () => {
     expect(css).not.toMatch(/\.site-room-strip svg\s*\{[^}]*max-height/);
   });
 
-  it('rendu différé : sections et étapes en content-visibility auto, sans rien que le confinement couperait', () => {
-    expect(css).toMatch(/\.site-section\s*\{[^}]*content-visibility:\s*auto;[^}]*contain-intrinsic-size:\s*auto \d+px/);
+  it('rendu différé : sections de l\'accueil et étapes en content-visibility auto, sans rien que le confinement couperait', () => {
+    expect(css).toMatch(/\.site-hero-home ~ \.site-section\s*\{[^}]*content-visibility:\s*auto;[^}]*contain-intrinsic-size:\s*auto \d+px/);
+    // Pas sur les pages courtes : toutes leurs sections sont dans la marge de proximité, le rendu différé n'y
+    // ajoute qu'une passe de style et de mise en page avant le premier affichage
+    expect([...css.matchAll(/([^{}]+)\{[^}]*content-visibility/g)].map(m => m[1].trim().split('\n').pop())).toEqual(['.site-hero-home ~ .site-section', '.site-narr-step']);
+    for (const r of SITE_ROUTES) expect(renderSitePage(r, ctx).includes('site-hero-home'), r.path).toBe(r.path === '/');
     expect(css).toMatch(/\.site-narr-step\s*\{[^}]*content-visibility:\s*auto;[^}]*contain-intrinsic-size:\s*auto \d+px/);
     // L'entrée d'une pièce reste dans la marge intérieure de son étape
     const far = Number(css.match(/--site-motion-offset-far:\s*(\d+)px/)![1]);

@@ -59,9 +59,10 @@ build of `60e15f8`, served locally with throw-away credentials.
 - **Motion** is a CSS layer on top of the final markup: hero assembly on load (320 ms, 40 ms stagger), scroll-linked
   entry of the signal chain and narrative figures inside `@supports (animation-timeline: view())`, sticky step text
   from 1,024 × 720 px. Transform only, no loop, no opacity on content, nothing under reduced motion.
-- **Rendering cost.** Each `.site-section` and each narrative step uses `content-visibility: auto` with a reserved
-  size (`auto 900px`, `auto 640px`): Chromium skips style and layout of the sections far from the viewport at load
-  and on a theme change, and they stay in the accessibility tree, find-in-page and the tab order. Under reduced motion
+- **Rendering cost.** On the home page, each section after the hero and each narrative step use
+  `content-visibility: auto` with a reserved size (`auto 900px`, `auto 640px`): Chromium skips style and layout of
+  the sections far from the viewport at load and on a theme change, and they stay in the accessibility tree,
+  find-in-page and the tab order. The short pages do without it (section 5). Under reduced motion
   `styles/site.css` sets `transition-property: none` on the root, the body, `.site` and everything inside it
   (section 5).
 - **Module split.** `availability()` moved to `components/site/availability.ts` (move only, re-exported), FAQ search

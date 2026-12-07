@@ -50,11 +50,14 @@ body.site-body { overflow: auto; overflow-x: clip; }
 /* ---------- Sections : couture en haut, bandes de surface ---------- */
 .site-section { border-top: 1px solid var(--ts-color-border-subtle); padding-block: 64px; }
 @media (min-width: 1024px) { .site-section { padding-block: 96px; } }
-/* Rendu différé hors écran : le navigateur ne calcule ni styles ni mise en page d'une section éloignée de la vue
-   (contenu toujours présent pour l'accessibilité, la recherche et le clavier). L'accueil pèse plus de mille éléments :
-   sans cela, sous CPU ×4, le premier affichage reculait de 264 à 331 ms et le changement de thème de 104 à 176 ms.
+/* Rendu différé hors écran, sur l'accueil seulement (sections qui suivent son ouverture) : le navigateur ne calcule
+   ni styles ni mise en page d'une section éloignée de la vue (contenu toujours présent pour l'accessibilité, la
+   recherche et le clavier). L'accueil pèse plus de mille éléments : sans cela, sous CPU ×4, le premier affichage
+   reculait de 264 à 331 ms et le changement de thème de 104 à 176 ms. Une page courte n'y gagne rien : toutes ses
+   sections tombent dans la marge de proximité du navigateur, qui les déverrouille aussitôt, au prix d'une passe de
+   style et de mise en page de plus avant le premier affichage (mesuré sur /features, /pricing et /help).
    Rien ne déborde d'une section (aucun élément fixe, aucun compteur) : le confinement ne coupe rien. */
-.site-section { content-visibility: auto; contain-intrinsic-size: auto 900px; }
+.site-hero-home ~ .site-section { content-visibility: auto; contain-intrinsic-size: auto 900px; }
 .site-tone-surface { background: var(--ts-color-bg-surface); }
 .site-sec-head { display: grid; gap: 14px; max-width: 46rem; }
 .site-sec-body { margin-top: 40px; }

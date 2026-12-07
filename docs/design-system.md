@@ -909,9 +909,11 @@ from a statistic to a scouting report. Full report: [docs/phase-5d-r/final-repor
 - **Checks.** `npm run check:site` verifies, in Chromium, no animation, transition or sticky element under reduced
   motion on every route, transform-only and loop-free animations, sticky text on desktop only, the FAQ search, and
   target sizes. Firefox and WebKit are not installed in this environment and were not checked.
-- **Rendering cost.** `.site-section` and each narrative step use `content-visibility: auto` (reserved size
-  `auto 900px` and `auto 640px`): a section far from the viewport costs no style or layout at load or on a theme
-  change, and stays in the accessibility tree, find-in-page and the tab order. Nothing may overflow a section (no
+- **Rendering cost.** On the home page, the sections after the hero (`.site-hero-home ~ .site-section`) and each
+  narrative step use `content-visibility: auto` (reserved size `auto 900px` and `auto 640px`): a section far from the
+  viewport costs no style or layout at load or on a theme change, and stays in the accessibility tree, find-in-page
+  and the tab order. Not on the short pages: all their sections sit within Chromium's proximity margin and are
+  unlocked at once, so it only adds a style and layout pass before the first paint. Nothing may overflow a section (no
   fixed element, no counter) and a piece's entry offset (32 px) stays inside its step's padding (56 px). Under
   reduced motion the public pages run no transition at all (`transition-property: none` on the root, the body, `.site`
   and everything inside it): the global rule of `styles/index.css` only shortens transitions to 0.01 ms, and with the
