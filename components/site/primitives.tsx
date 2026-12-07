@@ -8,9 +8,12 @@
  * Contrat du mouvement (MotionBoundary, ReducedMotionFallback) :
  * - le balisage rendu est l'état final, complet et lisible : sans script, sans « scroll timeline » ou en mouvement
  *   réduit, rien ne bouge et rien ne manque ;
- * - le mouvement est une couche CSS ajoutée sur `data-motion`, seulement sous
- *   `@media (prefers-reduced-motion: no-preference)` (et `@supports (animation-timeline: view())` pour ce qui suit
- *   le défilement) ; il ne déplace que `transform`, jamais la mise en page, et ne fait jamais disparaître un chiffre ;
+ * - animations et élément collé forment une couche CSS qui ne s'applique que dans une zone `data-motion`
+ *   (MotionBoundary, dossier d'accueil, ScrollNarrative ; vérifié par components/site/marketing.test.tsx), seulement
+ *   sous `@media (prefers-reduced-motion: no-preference)` (et `@supports (animation-timeline: view())` pour ce qui
+ *   suit le défilement) ; elle ne déplace que `transform`, jamais la mise en page, et ne fait jamais disparaître un
+ *   chiffre ; les transitions courtes (couleurs des boutons, signe de la FAQ) sont déclarées à part et supprimées en
+ *   mouvement réduit (styles/site.css) ;
  * - ReducedMotionFallback n'est donc pas un composant : la version sans mouvement est ce balisage même, dans le
  *   même ordre, avec les mêmes liens (test : components/site/marketing.test.tsx). Une copie séparée du contenu
  *   doublerait la lecture des lecteurs d'écran.
@@ -34,7 +37,7 @@ export function siteNumberFormat(options?: Intl.NumberFormatOptions): { format: 
 /** Familles de mouvement de styles/site.css (rien d'autre n'est animé) */
 export type MotionKind = 'assemble' | 'narrative';
 
-/** Enveloppe qui autorise une famille de mouvement sur son contenu ; sans elle, rien ne bouge */
+/** Enveloppe qui autorise une famille de mouvement sur son contenu ; hors d'une zone `data-motion`, rien n'est animé */
 export const MotionBoundary: React.FC<{ motion: MotionKind; className?: string; children: React.ReactNode }> = ({ motion, className, children }) => (
   <div data-motion={motion} className={className}>{children}</div>
 );

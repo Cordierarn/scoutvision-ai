@@ -405,7 +405,7 @@ body.site-body { overflow: auto; overflow-x: clip; }
 
   /* Le texte de l'étape reste en vue pendant que sa pièce, plus haute, défile à côté */
   @media (min-width: 1024px) and (min-height: 720px) {
-    .site-narr-text { position: sticky; top: var(--site-narrative-top); }
+    [data-motion="narrative"] .site-narr-text { position: sticky; top: var(--site-narrative-top); }
   }
 
   @supports (animation-timeline: view()) {
@@ -415,13 +415,13 @@ body.site-body { overflow: auto; overflow-x: clip; }
       animation-range: entry 0% entry 70%;
     }
     @media (min-width: 1024px) and (min-height: 720px) {
-      .site-narr-step { view-timeline: --site-step block; }
-      .site-narr-fig {
+      [data-motion="narrative"] .site-narr-step { view-timeline: --site-step block; }
+      [data-motion="narrative"] .site-narr-fig {
         animation: site-narr-in linear both;
         animation-timeline: --site-step;
         animation-range: entry 0% entry 45%;
       }
-      .site-narr-fig .site-progress-tiles li[data-state="current"] {
+      [data-motion="narrative"] .site-narr-fig .site-progress-tiles li[data-state="current"] {
         animation: site-piece-in linear both;
         animation-timeline: --site-step;
         animation-range: entry 25% entry 75%;

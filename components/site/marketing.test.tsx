@@ -299,6 +299,13 @@ describe('feuille de style du site', () => {
     decls.forEach(m => expect(inGated(m.index!), `${m[1]} hors du bloc gardé`).toBe(true));
     const supports = [...css.matchAll(/@supports \(animation-timeline: view\(\)\)/g)].map(m => blockAt(m.index!));
     [...css.matchAll(/animation-timeline\s*:/g)].forEach(m => expect(supports.some(([a, b]) => m.index! > a && m.index! < b)).toBe(true));
+    // Contrat de primitives.tsx : le mouvement ne s'applique que dans une zone data-motion (assemble ou narrative)
+    const selectorOf = (i: number) => {
+      const open = css.lastIndexOf('{', i);
+      return css.slice(Math.max(css.lastIndexOf('}', open - 1), css.lastIndexOf('{', open - 1)) + 1, open).trim();
+    };
+    const moving = [...decls, ...css.matchAll(/position:\s*sticky/g)];
+    moving.forEach(m => expect(selectorOf(m.index!), m[0]).toMatch(/\[data-motion="(?:assemble|narrative)"\]/));
   });
 
   it('images clés : transform seulement (jamais l\'opacité, la taille ou la position)', () => {
