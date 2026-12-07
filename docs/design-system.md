@@ -909,6 +909,13 @@ from a statistic to a scouting report. Full report: [docs/phase-5d-r/final-repor
 - **Checks.** `npm run check:site` verifies, in Chromium, no animation, transition or sticky element under reduced
   motion on every route, transform-only and loop-free animations, sticky text on desktop only, the FAQ search, and
   target sizes. Firefox and WebKit are not installed in this environment and were not checked.
+- **Rendering cost.** `.site-section` and each narrative step use `content-visibility: auto` (reserved size
+  `auto 900px` and `auto 640px`): a section far from the viewport costs no style or layout at load or on a theme
+  change, and stays in the accessibility tree, find-in-page and the tab order. Nothing may overflow a section (no
+  fixed element, no counter) and a piece's entry offset (32 px) stays inside its step's padding (56 px). Under
+  reduced motion the public pages run no transition at all (`.site *` `transition-property: none`): the global rule of
+  `styles/index.css` only shortens transitions to 0.01 ms, and with the default property `all` a theme change started
+  one on every element. Measured under 4× CPU throttling: [final report](phase-5d-r/final-report.md#performance).
 - **Weight.** The footer logo reuses the header logo through `<use>` (`SiteLogo copy`) instead of repeating its paths,
   and public pages are served with Brotli when the browser accepts it (`server/site/service.ts`), so the home page
   fits in the first network round trip ([decision](phase-5d-r/decisions.md#document-weight-and-compression)).

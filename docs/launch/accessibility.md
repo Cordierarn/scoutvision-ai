@@ -7,7 +7,7 @@
 | axe-core, WCAG 2.0/2.1/2.2 A and AA rules (`npm run check:site`) | public pages `/`, `/features`, `/pricing`, `/help`, `/legal`, `/privacy`, `/terms` (desktop and mobile viewports); dark and light themes — the sign-in and account pages are not in this run | 0 violations |
 | Keyboard (`check:site`) | skip link first, visible focus, menu open and close with Escape, no trap | pass |
 | Reflow (`check:site`) | 320, 640, 768, 1,024 and 1,600 px (320 and 640 px are the 400 % and 200 % zoom widths of a 1,280 px window) | no horizontal scroll, no clipped control |
-| Reduced motion (`check:site`, phase 5D-R, 2026-12-07) | every public route under `prefers-reduced-motion: reduce`, after scrolling the whole page | no animation, no perceptible transition, no sticky element |
+| Reduced motion (`check:site`, phase 5D-R, 2026-12-07) | every public route under `prefers-reduced-motion: reduce`, after scrolling the whole page | no animation, no perceptible transition, no sticky element, no transition started by the theme toggle |
 | Motion budget (`check:site`, phase 5D-R) | home page, desktop and mobile | animations on `transform` only, no infinite loop; sticky narrative text on desktop only |
 | Target size (`check:site`, phase 5D-R) | `/`, `/features`, `/pricing`, `/help`, desktop and mobile | every control at least 44 × 44 px, links inside running text excepted (WCAG 2.5.8 inline exception) |
 | Lighthouse CI (`lighthouserc.json`) | four public URLs, three runs each | accessibility ≥ 0.95 asserted, all passed |
