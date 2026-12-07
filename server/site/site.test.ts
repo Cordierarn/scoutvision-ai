@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { AccountIdentity, AccountService } from '../account/service';
 import { pendingFeatures } from '../entitlements/plans';
 import { createPrivateServer, publicAssetsFromManifest, requestOrigin } from '../privateServer';
-import { composePage, contactEmailFrom, createSiteService, type SiteConfig } from './service';
+import { acceptedEncoding, composePage, contactEmailFrom, createSiteService, type SiteConfig } from './service';
 import { renderSitePage } from './render';
 import { SITE_ROUTES } from '../../components/site/routes';
 
@@ -150,6 +150,32 @@ describe('pages publiques servies par le garde', () => {
     expect((await get(base, '/features', { 'If-None-Match': etag })).status).toBe(304);
     const gz = await fetch(`${base}/features`, { headers: { 'Accept-Encoding': 'gzip' } });
     expect(gz.headers.get('content-encoding')).toBe('gzip');
+  });
+
+  it('compression : Brotli pour les pages si le navigateur l\'accepte, gzip sinon ; même contenu, même ETag', async () => {
+    const base = await start();
+    const plain = await fetch(`${base}/`, { headers: { 'Accept-Encoding': 'identity' } });
+    expect(plain.headers.get('content-encoding')).toBeNull();
+    const br = await fetch(`${base}/`, { headers: { 'Accept-Encoding': 'gzip, deflate, br' } });
+    expect(br.headers.get('content-encoding')).toBe('br');
+    expect(br.headers.get('etag')).toBe(plain.headers.get('etag'));
+    expect(br.headers.get('vary')).toContain('Accept-Encoding');
+    expect(await br.text()).toBe(await plain.text());
+    const refused = await fetch(`${base}/`, { headers: { 'Accept-Encoding': 'br;q=0, gzip' } });
+    expect(refused.headers.get('content-encoding')).toBe('gzip');
+    // robots.txt et sitemap.xml gardent gzip (et rien sous 1 Ko)
+    expect((await fetch(`${base}/robots.txt`, { headers: { 'Accept-Encoding': 'br' } })).headers.get('content-encoding')).toBeNull();
+  });
+
+  it('négociation de l\'encodage', () => {
+    expect(acceptedEncoding('gzip, deflate, br, zstd', true)).toBe('br');
+    expect(acceptedEncoding('gzip, deflate, br, zstd', false)).toBe('gzip');
+    expect(acceptedEncoding('BR;q=0.5', true)).toBe('br');
+    expect(acceptedEncoding('br;q=0, gzip;q=1', true)).toBe('gzip');
+    expect(acceptedEncoding('gzip;q=0', true)).toBeNull();
+    expect(acceptedEncoding(['deflate', 'gzip'], true)).toBe('gzip');
+    expect(acceptedEncoding(undefined, true)).toBeNull();
+    expect(acceptedEncoding('', true)).toBeNull();
   });
 
   it('robots.txt et sitemap.xml publics ; page Contact seulement avec une adresse publiée', async () => {
