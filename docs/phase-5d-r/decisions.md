@@ -57,8 +57,8 @@ that conflicts with them, the brand rule won:
 
 ## Document weight and compression
 
-The redesigned home page is longer than the previous one: 85,063 B of HTML (18,383 B with gzip level 9) against
-61,942 B (13,105 B). Lighthouse simulates a mobile network where the first round trip carries about 14 KB; past that,
+The redesigned home page is longer than the previous one: about 85 KB of HTML (18.4 KB with gzip level 9) against
+62 KB (13.1 KB). Lighthouse simulates a mobile network where the first round trip carries about 14 KB; past that,
 the document needs a second round trip and first paint moves by one round trip (home page LCP 903 → 1,058 ms, +17 %,
 above the 10 % budget). Two changes bring it back under one round trip, without removing content:
 
@@ -68,7 +68,8 @@ above the 10 % budget). Two changes bring it back under one round trip, without 
 - **Brotli for public pages** (`server/site/service.ts`): the HTML of each page is compressed once with Brotli
   (quality 11, `node:zlib`, off the main thread, kept in the existing per-route cache) next to gzip, and served when
   the browser accepts `br`. Robots and sitemap keep gzip. Same body, same ETag, `Vary: Accept-Encoding` unchanged.
-  Home page: 73,775 B of HTML, 12,874 B with Brotli (15,635 B with gzip). No dependency, no configuration.
+  Home page, final version: 74,114 B of HTML, 12,925 B with Brotli (15,686 B with gzip). No dependency, no
+  configuration.
 
 Rejected: trimming copy or sections to fit the window (the page order and content are the brief), inlining or
 splitting styles (the stylesheet is shared with the application), an external logo image (two extra requests, one

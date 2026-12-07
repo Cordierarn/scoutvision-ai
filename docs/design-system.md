@@ -888,11 +888,12 @@ from a statistic to a scouting report. Full report: [docs/phase-5d-r/final-repor
   `metricLabel`, and each figure says "fictif", "fictives" or "exemple" on screen. The role used in the hero is the
   real Regista definition (`DEFAULT_ROLE_PRESETS`), drawn with the application's own `buildTessellation`.
 - **Copper** marks the selected piece (2.5 px outline on one tile, the selected candidate's marker), the current
-  step of the dossier thread and the primary action; it never codes a performance. Data take percentile-tier and
-  series tokens; series are also distinguished by shape (square, circle, triangle). A missing value is a dashed
-  outline with "N/D", never a zero-length bar.
-- **Pitch** only as a data support: the pass-network preview, with the direction of attack written and a table of
-  the main links. No decorative pitch, ball or glow.
+  step of the dossier thread and the primary action; it never codes a performance. Numbered annotation marks use a
+  neutral rule. Data take percentile-tier and series tokens; series are also distinguished by shape (square, circle,
+  triangle). A missing value is a dashed outline with "N/D", never a zero-length bar.
+- **Pitch** only as a data support: the pass-network preview, with the direction of attack written, numbered nodes
+  (never below 12 px on screen, never hidden) and a table of every drawn link, undirected and per match as in the
+  Team analysis tab. No decorative pitch, ball or glow.
 - **Motion contract.** Transform only (`translate`, `scale`), never opacity on content, never layout properties.
   Load-time assembly of the hero dossier: 320 ms (`--ts-duration-emphasis`), 40 ms stagger. Scroll-linked entry of
   the signal chain cells and of each narrative figure: `animation-timeline: view()` / named `view-timeline`, inside
@@ -900,9 +901,11 @@ from a statistic to a scouting report. Full report: [docs/phase-5d-r/final-repor
   (taller) figure scrolls by; below that, steps stack vertically with no pinning, no scroll snapping and no
   horizontal scroll. No loop, no canvas, no WebGL, no JavaScript animation, no dependency.
 - **Accessibility.** Every visualisation has a title, its population and season, a legend, and a text equivalent
-  (comparison room: a data table, the strip chart is `aria-hidden`; pass network: a `role="img"` SVG with a title
-  plus a table of the main links). Controls are at least 44 × 44 px except links inside running text. FAQ search on
-  "Démarrer": a native search field revealed by `site.ts`, result count in a `role="status"` region.
+  (comparison room: a data table, the strip chart column is `aria-hidden` header included; pass network: a `role="img"`
+  SVG with a title plus a table of every drawn link). Controls are at least 44 × 44 px except links inside running text.
+  FAQ search on "Démarrer": a native search field revealed by `site.ts`, result count in a `role="status"` region.
+  The theme toggle is shown by the stylesheet from the first paint once `theme/boot.js` has set `data-theme` (hidden
+  without script), so revealing it never shifts the header.
 - **Checks.** `npm run check:site` verifies, in Chromium, no animation, transition or sticky element under reduced
   motion on every route, transform-only and loop-free animations, sticky text on desktop only, the FAQ search, and
   target sizes. Firefox and WebKit are not installed in this environment and were not checked.
