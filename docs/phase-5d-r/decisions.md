@@ -97,7 +97,8 @@ stylesheet: its Tailwind base sets 51 `--tw-*` custom properties on every elemen
 markup (`SITE_CONTENT`: `site.html`, `site.ts`, `components/site/`, `components/brand/`, `server/site/`) and
 `experimental.optimizeUniversalDefaults`, which sets the `--tw-*` defaults only on the elements whose utilities read
 them (in the current markup `.transform`, `.filter` and `.tabular-nums`). `site.ts` imports it instead of
-`styles/index.css`; the application keeps `tailwind.config.js` and its stylesheet unchanged (same file hash).
+`styles/index.css`; the application keeps `tailwind.config.js`; its stylesheet was unchanged by this fix (same file
+hash at `4c3aae8`) and has since gained one unused rule, `.text-wrap { text-wrap: wrap }` (12 B gzip).
 
 | Measure (production builds) | Previous version | Final |
 |---|---|---|
@@ -138,7 +139,7 @@ comes once per session.
   pixel-identical, no measurable gain.
 - Deferred rendering (`content-visibility: auto`) of the later steps and of the method section of `/features`, on
   small screens only or at every width: within the noise over 40 passes (at desktop width the small-screen variant
-  adds only a rule that does not apply at that width, yet measured 4 ms apart from the final build), and contrary to
+  adds only a rule that does not apply at that width, yet measured 4 ms apart from the build of the time (`4c3aae8`)), and contrary to
   the rule that short pages do without it.
 - `optimizeUniversalDefaults` for the application as well: out of scope (the application's pages are frozen, and its
   stylesheet would change for every page).
@@ -271,6 +272,21 @@ card pair at 320 and 330 px in the table below; the desktop fixes were measured 
 Rejected by the sceptics, with the reason, in the table below: a "·" ending a line inside an enumeration, a short
 second line in step 4, text columns aligned to the top of a taller figure.
 
+**Final verification.** The screenshots, recordings and figures of `ed06b9b` went through the same four reviews.
+Confirmed and fixed in `ca19da7`, each with a test: the "Pièce du dossier" label of the fifth signal chain cell on two
+lines from 1,024 to 1,072 px (cells now have 16 px of inline padding and 8 px either side of the index rule from
+1,024 px; `check:site` checks every label on one line at 1,024 and 1,440 px); "105 × 68 m" split across two lines in
+the pass network caption at several widths (now non-breaking, and the pattern joined the forbidden breaks of
+`check:site`); the comparison room title ending a line on "les", "du" or "de" (each now tied to the next word). In
+the review material: a demo caption that ran past the right edge of the frame, a chapter label that still described
+the cells moving (only their content moves), three before / after pairs shown about 10 % larger than captured, one
+caption that read as if every label wrapped, and five figures or wordings of the report. The random generator of the
+A/B script (a floating-point linear congruential generator with a period of 10,466 draws) was replaced by mulberry32
+and the published intervals recomputed (section 5 of the report). Rejected, with the reason in the table below: a
+short word ending a line in preview labels and in a tile label. Also rejected: a caption counting the rows of the
+preview bar rather than its lines of text (its sense is right), and "s'allume" for the progress tile that grows from
+a dot (the wording of the code and of this document).
+
 **Not changed, with the reason.**
 
 | Observation | Reason |
@@ -285,6 +301,8 @@ second line in step 4, text columns aligned to the top of a taller figure.
 | Page height changes while scrolling the home page | Deferred rendering (`content-visibility: auto`) replaces the reserved size by the real height of each section as it renders; no visible shift (lab CLS after scrolling the whole page: 0.0001 on desktop, 0.0004 on mobile) |
 | Section 05: the two preview columns now end at the same height, leaving space inside the shorter frame | Preferred to frames of different heights side by side |
 | A long parenthesis or a list inside a sentence can wrap ("(ajustées à la possession)", "Taille, / pied fort et date de naissance") | Ordinary line breaking of running text; only short groups whose parts make no sense apart are kept together |
+| A preview label or breadcrumb ending a line on a short word at narrow widths ("contraintes / d'exemple", "réseau de / passes" from 320 to 340 px) | Labels, not headings: the rule that ties an article to its noun applies to headings; nothing is cut or overlaps |
+| Tile label "Part des passes de / l'équipe, %" | Label from `metricLabel`, shared with the application; ordinary wrapping in a fixed-width tile |
 
 ## Measurements kept for the decision
 

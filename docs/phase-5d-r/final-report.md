@@ -147,30 +147,32 @@ than before); the exceptions are the two values close to zero above. INP has no 
 also loaded in Chromium through Playwright with `Emulation.setCPUThrottlingRate` 4, the three builds loaded in
 rotation (order reversed every other pass); LCP from `PerformanceObserver`, blocking time from long tasks beyond
 50 ms. Median of 60 passes per route, device and build; difference with "before" and its 90 % bootstrap interval
-(2,000 resamples, fixed seed).
+(2,000 resamples, mulberry32 generator, fixed seed).
 
 | Route | Device | Before | Previous version | Final | Final vs before (90 % interval) |
 |---|---|---|---|---|---|
 | `/` | desktop | 216 ms | 214 ms (−0.9 %) | 206 ms | −4.6 % (−5.6 to +3.8) |
 | `/features` | desktop | 180 ms | 190 ms (+5.6 %) | 182 ms | +1.1 % (−2.2 to +6.8) |
-| `/pricing` | desktop | 188 ms | 200 ms (+6.4 %) | 192 ms | +2.1 % (−5.0 to +4.3) |
+| `/pricing` | desktop | 188 ms | 200 ms (+6.4 %) | 192 ms | +2.1 % (−4.2 to +4.3) |
 | `/help` | desktop | 180 ms | 184 ms (+2.2 %) | 180 ms | 0.0 % (−3.2 to +3.4) |
 | `/` | mobile | 216 ms | 208 ms (−3.7 %) | 212 ms | −1.9 % (−3.6 to +1.9) |
 | `/features` | mobile | 176 ms | 190 ms (+8.0 %) | 182 ms | +3.4 % (0.0 to +6.8) |
 | `/pricing` | mobile | 192 ms | 194 ms (+1.0 %) | 186 ms | −3.1 % (−6.1 to 0.0) |
-| `/help` | mobile | 176 ms | 176 ms (0.0 %) | 180 ms | +2.3 % (0.0 to +8.3) |
+| `/help` | mobile | 176 ms | 176 ms (0.0 %) | 180 ms | +2.3 % (0.0 to +8.2) |
 
 Blocking time at load (median; before → previous version → final): desktop `/` 39 → 41 → 38 ms, `/features`
 6 → 14 → 15 ms, `/pricing` 29 → 30 → 23 ms, `/help` 0 → 9 → 7 ms; mobile `/` 44 → 37 → 42 ms, `/features`
 7 → 22 → 10 ms, `/pricing` 26 → 31 → 19 ms, `/help` 4 → 10 → 8 ms.
 
 Read against the 10 % budget: the final median is within budget on every route and device, and so is the upper bound
-of every 90 % interval (+8.3 % at most, mobile `/help`). It is faster than before on three of the eight pairs, equal
+of every 90 % interval (+8.2 % at most, mobile `/help`). It is faster than before on three of the eight pairs, equal
 on desktop `/help`, and 1.1 to 3.4 % slower on the four others (desktop `/features` and `/pricing`, mobile
 `/features` and `/help`), with intervals that all include zero (mobile `/features` and `/help` at their lower bound).
 LCP values come in steps of a few milliseconds, so the resampled differences are lumpy and a median can sit near one
-end of its interval (desktop `/`); a recomputation with another seed and 4,000 resamples gives the final build's bounds
-within 0.8 point. The previous version stays within budget at the median in this series, but the upper bound of its
+end of its interval (desktop `/`); with 60 other seeds the final build's bounds move by 1.3 points at most. These intervals
+replace the ones first published, computed by a measurement script whose random generator was faulty (floating-point
+arithmetic, a period of 10,466 draws): two bounds moved, by 0.8 point at most (desktop `/pricing` lower bound −5.0 →
+−4.2 %). The previous version stays within budget at the median in this series, but the upper bound of its
 interval is above 10 % on three pairs (desktop `/features` and `/pricing`, mobile `/features`). At about 200 ms one
 series moves by several percent from the next: the previous version gave desktop `/features` +9.2 %, +13.5 % and
 +5.6 % in the last three series, and mobile `/features` +4.5 %, +12.5 %, +8.2 %, +11.7 % and +8.0 % in five.
@@ -203,8 +205,8 @@ and 40 ms (56).
   `content-visibility: auto` on the home sections after the hero and on each narrative step. The short pages do
   without it: all their sections sit within Chromium's proximity margin and are unlocked at once, so it only added a
   style and layout pass before the first paint (trace: 106 then 232 objects laid out).
-- **Short pages, previous version.** Under 4× CPU `/features` and `/help` painted later than before (table above)
-  and the blocking time of `/features` doubled. The public pages loaded the application's stylesheet, whose Tailwind
+- **Short pages, previous version.** Under 4× CPU `/features` (both devices) and `/help` on desktop painted later
+  than before (table above; `/help` mobile +10.6 % in the first series after the regression) and the blocking time of `/features` doubled. The public pages loaded the application's stylesheet, whose Tailwind
   base sets 51 `--tw-*` custom properties on every element and pseudo-element (`*, ::before, ::after`), and the
   rebuilt pages have more elements (`/features` 234 → 285); removing that one rule from the previous version cut
   style recalculation before the first paint of `/features` from 35.6 to 27.4 ms in one experiment.
@@ -223,7 +225,8 @@ and 40 ms (56).
   open FAQ item, keyboard focus) compared byte for byte between the previous version and `4c3aae8`, no difference;
   the 15 of the home page were taken with its deferred sections forced to render in both builds
   (`content-visibility: visible`), because a full-page capture leaves the sections outside the window unpainted. The
-  application keeps `tailwind.config.js` and its stylesheet, unchanged (same file hash).
+  application keeps `tailwind.config.js`, and its stylesheet was unchanged by this fix (same file hash at `4c3aae8`;
+  it has since gained one unused rule of 12 B, see the initial load table below).
   `components/site/siteStylesheet.test.ts` compiles the same stylesheet with the markup rendered on every public route
   as its only content and fails if any rule this produces is missing from the shipped one (a file that produces public
   markup missing from `SITE_CONTENT`; a non-regression case checks that an application primitive and an
@@ -432,6 +435,15 @@ points of the demo recording (a 0.3 s hold on a state a visitor never sees, a ca
 stagger, a pause on a tile not fully grown) and thirteen figures or wordings of this report, the pull request and the
 review page. Three observations were rejected with the reason ([decisions.md](decisions.md#visual-review-before-merge)).
 
+**Final verification.** The screenshots, recordings and figures of `ed06b9b` went through the same four reviews and
+sceptics. Confirmed and fixed in `ca19da7`, each with a test: the "Pièce du dossier" label of the fifth signal chain
+cell on two lines from 1,024 to 1,072 px, "105 × 68 m" split across two lines in the pass network caption, and the
+comparison room title ending a line on "les", "du" or "de". Also corrected: a demo caption that ran past the frame,
+a chapter label of the review page that described the old cell animation, three before / after pairs shown about
+10 % larger than captured, one caption, five figures or wordings of this report and the pull request, and the random
+generator of the A/B script, whose intervals were recomputed (section 5). Four observations were rejected with the
+reason ([decisions.md](decisions.md#visual-review-before-merge)).
+
 ## 9. Pre-existing issues reported, not changed
 
 | Issue | Where | Why not changed |
@@ -522,7 +534,7 @@ pages. With no analytics provider configured, no event is lost today. The owner 
 - Lab measurements on one machine; no field data.
 - Under 4× CPU throttling, the final build paints 1.1 to 3.4 % later than before at the median on four of the eight
   route and device pairs (desktop `/features` and `/pricing`, mobile `/features` and `/help`, the last with the
-  highest upper bound, +8.3 %); every interval stays under the 10 % budget and includes zero, and one series differs
+  highest upper bound, +8.2 %); every interval stays under the 10 % budget and includes zero, and one series differs
   from the next by several percent. Layout before the first paint of `/features` still takes about 8 ms more than
   before (more grid containers, and `text-wrap` on desktop). Lighthouse is faster on every route; its TBT is 10 ms on
   `/help` against 0 before (threshold 200 ms), and one run of five measured 232 ms on `/` (median 0 ms; ten more runs: 0 to
