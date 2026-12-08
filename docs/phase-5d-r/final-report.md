@@ -382,7 +382,7 @@ the final state:
 |---|---|---|
 | Percentile bars crushed to 7 px at 320 px (proof card) | Under 640 px the tier moves under the value | bar 91 px at 320 px, 127 px at 390 px |
 | Two pairs of hero tiles crossing each other on their way in | Each tile enters from the side it ends on; a tile entering from above moves 6 px, not 12 (it covered its label) | no tile touches another tile or a label at any of 241 frames, at 35 widths |
-| Colon, `%` and `?` starting a line; offer tag separated from its label | French typography at render; `OfferPair` | no breakable space before them on any public route (test); none starting a line at 320, 390, 1,024 and 1,440 px |
+| Colon, `%` and `?` starting a line; offer tag separated from its label | French typography at render; `OfferPair` | no breakable space before them on any public route (test); no punctuation starting a line from 320 to 1,600 px; an offer tag starts a line only under its own label, in the step 4 context card at 320 and 330 px |
 | A season split at its hyphen ("2025-" / "26") | Number ranges kept on one line | 0 split at 320, 390, 1,024 and 1,440 px (19 before, punctuation and "par 90" splits included) |
 | Hero fragment gutter shifted by 6.5 px between its two rows | One piece per row, then two of equal width from a 448 px container (first fix: widths 7 / 5, which split "4 / sur 5" at 1,440 px and the longest label at other widths) | one gutter, labels on one line, at 35 widths from 320 to 1,600 px |
 | Neighbouring preview cards with title bars of different heights (content shifted by 24 px) | Title bar always on two lines | 0 px |
@@ -405,6 +405,20 @@ gutter in the similarity preview. All are fixed in `8d8d231` and `d557102`, list
 [decisions.md](decisions.md#visual-review-before-merge). A sweep of the home page at 35 widths from 320 to 1,600 px in
 both themes finds none of them; the same sweep on `4c3aae8` reports each one that existed there. Its essential checks
 are in `check:site` (section 6).
+
+**Third verification.** The screenshots and recordings of `d557102` went through the same four reviews and sceptics.
+Confirmed and fixed in `efb2912`, `bc61db1` and `ed06b9b`, each with a test: comparison markers of close values
+touching (now about 4 px apart), the strip's "0" read with the "C" header, the footer logo 11 px above its links and
+uneven gaps between them, two hero pieces ending on a lone word, the step 4 offer tag alone under a long label, the
+spacing of the "Besoin" card, the baselines of the "Du repérage au dossier" rows, a "·" alone at the end of a line
+between two offer pairs, five headings ending a line on an article, annotation mark 1 alone on a line, the narrative
+steps repeating their number in the style of the section numbers, and unequal value columns in the comparison room
+from 320 to 335 px. One of these fixes (the gap between two offer pairs) put the step 3 note on two lines at
+1,024 px, which made the step text taller and let its progress tile move 16 px after the text stopped sticking at
+1,024 × 720; `check:site` caught it and `ed06b9b` fixed it. Also corrected: six before / after captions, three
+points of the demo recording (a 0.3 s hold on a state a visitor never sees, a caption overstating the signal chain
+stagger, a pause on a tile not fully grown) and thirteen figures or wordings of this report, the pull request and the
+review page. Three observations were rejected with the reason ([decisions.md](decisions.md#visual-review-before-merge)).
 
 ## 9. Pre-existing issues reported, not changed
 
@@ -502,8 +516,14 @@ pages. With no analytics provider configured, no event is lost today. The owner 
   database preview at 320 px (the module's real columns, nothing cut), a page height that grows while the deferred sections render
   (no visible shift), space inside the shorter frame of section 05 now that both columns end level, a long
   parenthesis or list that wraps inside a sentence, and the longest criterion of the report preview on three lines at
-  320 px now that "(bande 80-100)" stays whole ([decisions.md](decisions.md#visual-review-before-merge)).
-- The sticky narrative starts at 1,024 × 720 px; smaller or shorter windows get the stacked version by design.
+  320 px now that "(bande 80-100)" stays whole; after the third verification, a "·" at the end of a line inside an
+  enumeration (by rule), text columns aligned to the top of a taller figure (the step text sticks in normal motion),
+  and the offer tag under "Recrutement :" in the step 4 context card at 320 and 330 px
+  ([decisions.md](decisions.md#visual-review-before-merge)).
+- The sticky narrative starts at 1,024 × 720 px; smaller or shorter windows get the stacked version by design. The
+  shortest stuck phase is that of step 3 at 1,024 × 720 px, a few pixels longer than the 80 px tile animation: its
+  offer note holds on one line there with 3 px to spare. Longer offer labels from the catalogue would put it on two lines and let the
+  tile finish up to about 20 px after the text stops sticking; `check:site` fails in that case.
 
 ## 15. Screenshots
 

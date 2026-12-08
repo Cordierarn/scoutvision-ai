@@ -165,7 +165,7 @@ entry of the tier legend are written in the same span by the component. No word 
 - A range span must never be a flex or grid item: it would take the gap of the box (`Élian Torvel ·  2025-26`).
   `check:site` fails if one is.
 - Headings use `text-wrap: balance` and paragraphs `text-wrap: pretty` where the browser supports them; elsewhere the
-  usual line breaking applies. Measured under 4× CPU against the same build without both rules: about 8 ms more layout
+  usual line breaking applies. Measured under 4× CPU on `a7d63ad` against the same build without both rules: about 8 ms more layout
   before the first paint of desktop `/features` (48.1 against 40.4 ms, 21 passes), no LCP difference over 40 passes
   on `/` and `/features` (final report, section 5). Kept.
 
@@ -181,14 +181,20 @@ entry of the tier legend are written in the same span by the component. No word 
   l'échantillon", 187 px) holds on one line, never three per row; module previews and narrative cards keep a title
   bar on two lines whatever the length of their path; the comparison room's headers sit on their columns and its
   0 · 50 · 100 scale sits on the chart's ticks.
-- **Header.** `space-between` centred the navigation between the logo (131 px) and the right-hand group (189 px), 28 px
+- **Header.** `space-between` centred the navigation between the logo (132 px) and the right-hand group (189 px), 28 px
   left of the page axis. From 768 px, where the navigation shows, the row is a grid `minmax(0, 1fr) auto
   minmax(0, 1fr)`: the navigation sits on the axis (0 px from 768 to 1,600 px, `check:site`).
-- **Comparison markers.** The three candidates sit on rows 4.5, 12 and 19.5 of the 24-unit strip, so two markers of
-  the same value never overlap (the circle had covered a corner of the selected square on "Passes par 90"); the
-  selected candidate is drawn last.
+- **Comparison markers.** The three candidates sit on rows 4.5, 14 and 23.5 of a 28-unit strip, at least 2.2 units
+  apart (about 4 px at 1,440 px), so two markers of close values stay apart: the circle had covered a corner of the
+  selected square on "Passes par 90" (P82 / P84), then, on rows 4.5 / 12 / 19.5 of a 24-unit strip, touched it
+  (0.2 unit). The selected candidate is drawn last. The strip starts 32 px after the last value column, so its "0"
+  no longer reads with the "C" header (21 px apart, against 49 px between two columns).
 - **Offer tags.** A label and its offer tag wrap together (`OfferPair`), so "Pro" or "Pas encore ouvert aux offres"
-  never starts a line alone.
+  never starts a line after other text. Where the pair is wider than its box, the tag goes under its own label: that
+  happens only in the context card of step 4 at 320 and 330 px (270 px of pair for 254 px). The step 4 note is now
+  "Recrutement :" like the other notes; its longer label ("Recrutement, pour projeter un candidat dans votre équipe :")
+  put the tag under it at 83 of 129 widths, and the projection is now said in the step text. Two pairs in one note are
+  separated by the note's gap, without a written "·".
 - **Comparison room under 640 px.** The strip chart was already hidden there (the table keeps every value); its
   legend shapes and the chart notes are now hidden with it, so no legend describes a chart that is not shown.
 - **Rhythm.** The narrative section had 152 px under its last step against 96 px elsewhere; its first step no longer
@@ -233,12 +239,46 @@ above, a metric split from its percentile in step 4, and the last annotation tit
 horizontal overflow, marker overlaps, header axis, narrative timing at four window sizes) finds none of them; the
 same sweep on `4c3aae8` reports each one that existed there. Its essential checks are in `check:site`.
 
+**Third verification.** The screenshots and recordings of `d557102` went through the same four reviews, each finding
+checked by a sceptic. Confirmed and fixed in `efb2912` and `bc61db1`:
+
+- the two touching markers above, and the strip's "0" read with the "C" header;
+- the footer logo 11 px above the first row of links, with gaps of 24 px around "Offres" against 20 px elsewhere: the
+  logo now sits on the 44 px height of a link target, every link has 4 px of inline padding and the row a 12 px gap,
+  so every visible gap is 20 px;
+- "2025-26" and "conclusion" alone on the last line of two hero pieces (`text-wrap: pretty` on the piece text);
+- the step 4 offer tag under its long label;
+- the role description of the "Besoin" card as close to the first criteria group as to the role name (15 against
+  18 px); the first group now gets the 23 px of the others;
+- the number, title and first label of each "Du repérage au dossier" row on baselines 3 px apart (now one baseline);
+- a "·" alone at the end of a line between two offer pairs (320 to 400 px);
+- five balanced headings ending a line on an article ("une / preuve", "un / dossier", "le / champ", "une / population",
+  "le / prochain", up to 790 px): the article is now tied to its noun;
+- annotation mark 1 alone on a line under "2 140 minutes" (320 to 390 px);
+- the narrative steps repeating their number in the two-digit style of the section numbers ("02", then
+  "01 | Étape 1 sur 5"): the step now reads "Étape 1 sur 5" only;
+- the value columns of the comparison room unequal from 320 to 335 px (49 / 49 / 55 px, now 48 px each).
+
+In the review material: six before / after captions with a wrong or missing detail; a demo that held the start state
+of the opening for 0.3 s before it moved (a visitor never sees it: the animation starts before the first paint); a
+caption that described the signal chain cells as entering "one by one" (their content rises as a wave, about 3 px
+apart); a pause on the step 5 tile at 86 % of its size; and several figures of the report (section 5). A sweep of the
+home page from 320 to 1,600 px every 10 px (separator, headings ending on an article, mark 1, step numbers, value
+columns, offer pairs) finds each of these defects on `d557102` and none on the corrected build, except the context
+card pair at 320 and 330 px in the table below; the desktop fixes were measured at 1,024, 1,280 and 1,440 px.
+Rejected by the sceptics, with the reason, in the table below: a "·" ending a line inside an enumeration, a short
+second line in step 4, text columns aligned to the top of a taller figure.
+
 **Not changed, with the reason.**
 
 | Observation | Reason |
 |---|---|
 | Straight apostrophes in the display headings | U+2019 is outside the font subsets (one more font file) |
 | A footer link alone on its line at some widths | Footer shared by every public page; the wrapping is correct and the targets stay 44 px high |
+| A "·" at the end of a line in an enumeration ("… au-dessus ·", "… (nommé à partir de dix matchs) ·") | Typography rule: the separator stays at the end of a line, like a comma, never at the start |
+| Step 4: a second line shorter than its neighbours | Ordinary ragged edge of left-aligned text, caused by the no-break space of "par 90 minutes" (kept: it fixed a real split) |
+| Hero and steps 1 and 2: text column aligned to the top of a taller figure | In normal motion the step text sticks while its figure scrolls past; centring it would undo that. The hero keeps a top-aligned composition |
+| Context card of step 4 at 320 and 330 px: offer tag under "Recrutement :" | The pair (270 px) is wider than its box (254 px); the tag stays with its own label |
 | Player database preview at 320 px: names and positions on two lines | The preview keeps the module's real columns; at that width they leave two lines to a name and its position, nothing is cut or hidden |
 | Page height changes while scrolling the home page | Deferred rendering (`content-visibility: auto`) replaces the reserved size by the real height of each section as it renders; no visible shift (lab CLS after scrolling the whole page: 0.0001 on desktop, 0.0004 on mobile) |
 | Section 05: the two preview columns now end at the same height, leaving space inside the shorter frame | Preferred to frames of different heights side by side |
