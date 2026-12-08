@@ -153,7 +153,10 @@ start a line, a season ("2025-26") or a range ("80-100") could break at its hyph
 split. Rather than writing no-break spaces into every string by hand (and into every new one), the server passes
 the rendered markup through `frenchTypography` (`server/site/typography.ts`): a no-break space before `: ; ! ? » %
 ·`, after `«`, between "sur" or "par" and a number and around "à" between two numbers, and number ranges wrapped in a
-`white-space: nowrap` span outside SVG and attributes. No word changes.
+`white-space: nowrap` span outside SVG and attributes. After the second verification below, the same pass also binds a
+number to "sur" and the number that follows ("4 sur 5"), to "minutes" or "matchs" after it, and "bande" to its range;
+a short parenthesis that must not split ("(au-dessus)", "(percentile minimum)"), a metric with its percentile and each
+entry of the tier legend are written in the same span by the component. No word changes.
 
 - Only U+00A0 is used. The narrow no-break space (U+202F) that French typography prefers and the non-breaking hyphen
   (U+2011) are outside the Latin-1 subsets of the fonts; either would load one more font file (a test rejects any
@@ -172,10 +175,18 @@ the rendered markup through `frenchTypography` (`server/site/typography.ts`): a 
   sits under the value (same text, same order for a screen reader) and the bar gets 91 px at 320 px.
 - **Empty part of the bar.** The track gets a 1 px inset line in the control border token, so the empty part of the
   0-100 scale reads in both themes and the quartile ticks no longer look like stray marks.
-- **Alignment.** Annotation marks that are absent keep their place (`visibility: hidden`), so tiers line up; the two
-  rows of hero fragments share one gutter (proportional widths 7 / 5); module previews and narrative cards keep a
-  title bar on two lines whatever the length of their path; the comparison room's headers sit on their columns and
-  its 0 · 50 · 100 scale sits on the chart's ticks.
+- **Alignment.** Annotation marks that are absent keep their place (`visibility: hidden`) and hold an invisible "0",
+  so tiers line up and sit on the baseline of their value (an empty slot had lowered them by 4.5 px); the hero
+  fragments go one per row, then two of equal width from a 448 px container, where the longest label ("Fiabilité de
+  l'échantillon", 187 px) holds on one line, never three per row; module previews and narrative cards keep a title
+  bar on two lines whatever the length of their path; the comparison room's headers sit on their columns and its
+  0 · 50 · 100 scale sits on the chart's ticks.
+- **Header.** `space-between` centred the navigation between the logo (131 px) and the right-hand group (189 px), 28 px
+  left of the page axis. From 768 px, where the navigation shows, the row is a grid `minmax(0, 1fr) auto
+  minmax(0, 1fr)`: the navigation sits on the axis (0 px from 768 to 1,600 px, `check:site`).
+- **Comparison markers.** The three candidates sit on rows 4.5, 12 and 19.5 of the 24-unit strip, so two markers of
+  the same value never overlap (the circle had covered a corner of the selected square on "Passes par 90"); the
+  selected candidate is drawn last.
 - **Offer tags.** A label and its offer tag wrap together (`OfferPair`), so "Pro" or "Pas encore ouvert aux offres"
   never starts a line alone.
 - **Comparison room under 640 px.** The strip chart was already hidden there (the table keeps every value); its
@@ -188,15 +199,39 @@ the rendered markup through `frenchTypography` (`server/site/typography.ts`): a 
 **Motion.**
 
 - **Hero assembly.** Two pairs of neighbouring tiles crossed each other on their way in. Each tile now enters from
-  the side it ends on (in each row the first from the left, the last from the right, the others from above);
-  measured overlap during the whole animation: 0 px.
+  the side it ends on (in each row the first from the left, the last from the right, the others from above). A tile
+  entering from above moves half the distance (6 px): at 12 px it covered its label, 6 px above it, at the start of
+  the movement. Each dossier piece enters from its side, and since they go two per row at most, none crosses a
+  neighbour. Measured at every one of 241 frames of the paused animation, at 35 widths from 320 to 1,600 px: no tile
+  touches another tile or a label (`check:site` at six widths).
 - **Signal chain.** All cells entered together and the effect was invisible on a large screen. Each cell now has its
   own view timeline and its content rises 12 px, one cell after the other (`--ci`), as the chain scrolls into view;
   the cell's border stays in place.
-- **Narrative.** The figure had finished moving before the step text stuck. The figure now enters over 5 to 35 % of
-  the step's passage (`cover`) and the current tile of the dossier progress over 40 to 55 %, which is when the text
-  is stuck.
+- **Narrative.** The figure enters over 5 to 35 % of the step's passage (`cover`), as the step rises. The current
+  tile of the dossier progress lights over the 80 px of scrolling that follow the moment the step text sticks
+  (`--site-narr-stick`: `100vh + 56px - var(--site-narrative-top)` from the step's entry, without the 56 px top
+  padding for the first step); the figure, taller than the text, then scrolls beside it. A first fix put the tile over
+  40 to 55 % of the passage and described it as simultaneous with the sticking; measured, it ran before the text
+  stuck, and so did the figure. Measured every 4 px of scrolling at 1,024 × 720, 1,280 × 800, 1,440 × 900 and
+  1,920 × 1,080 px: the tile moves during 80 px for each step and never while the text is not stuck (within one 4 px
+  sample at the exact sticking point); `check:site` measures it at 1,440 × 900 and 1,024 × 720 px. The shortest stuck
+  phase is that of step 3: 96 px at 1,440 × 900, 88 px at 1,024 × 720.
 - Unchanged: transform only, no opacity on content, no loop, nothing under reduced motion.
+
+**Second verification.** Before handing the screenshots and recordings over, a second verification (four reviewers
+on the before / after pairs, the desktop screenshots, the mobile screenshots with the recordings, and the report's
+figures, each finding checked by a sceptic) found that four of the fixes above had introduced a defect of their own
+(tiers 4.5 px below their value; "4 / sur 5" split at 1,440 px and "Fiabilité de l'échantillon" on two lines with the
+7 / 5 widths; dossier pieces crossing at 740 to 1,023 px), that the narrative claim above was false, and smaller
+defects: a label covered by an entering tile, two comparison markers overlapping, the header 28 px off the page axis,
+"de Élian" without elision, tier legend entries split from their label on mobile, splits inside short parentheses,
+the preview captions 4 px off the preview content under 640 px, a 12 px gutter between the two columns of the
+similarity preview, the "Lecture" caption of the comparison room 196 characters wide (now 68ch), asymmetric spacing
+around the dot after a role name, the step 4 note ending a short line on "du" and its offer tag touching the line
+above, a metric split from its percentile in step 4, and the last annotation title 3 px left of the numbered ones. All fixed in `8d8d231` and `d557102`. A sweep of the home page at 35 widths from
+320 to 1,600 px in both themes (assembly overlaps, row alignment, tier baseline, forbidden splits, single-line spans,
+horizontal overflow, marker overlaps, header axis, narrative timing at four window sizes) finds none of them; the
+same sweep on `4c3aae8` reports each one that existed there. Its essential checks are in `check:site`.
 
 **Not changed, with the reason.**
 
@@ -207,6 +242,7 @@ the rendered markup through `frenchTypography` (`server/site/typography.ts`): a 
 | Player database preview at 320 px: names and positions on two lines | The preview keeps the module's real columns; at that width they leave two lines to a name and its position, nothing is cut or hidden |
 | Page height changes while scrolling the home page | Deferred rendering (`content-visibility: auto`) replaces the reserved size by the real height of each section as it renders; no visible shift (lab CLS after scrolling the whole page: 0.0001 on desktop, 0.0004 on mobile) |
 | Section 05: the two preview columns now end at the same height, leaving space inside the shorter frame | Preferred to frames of different heights side by side |
+| A long parenthesis or a list inside a sentence can wrap ("(ajustées à la possession)", "Taille, / pied fort et date de naissance") | Ordinary line breaking of running text; only short groups whose parts make no sense apart are kept together |
 
 ## Measurements kept for the decision
 
