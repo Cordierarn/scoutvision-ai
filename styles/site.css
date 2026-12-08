@@ -157,7 +157,7 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-proof-head, .site-room-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
 .site-proof-title { font: var(--ts-type-title-section); color: var(--ts-color-text-primary); }
 .site-proof-meta { margin-top: 4px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
-.site-proof-meta > .site-annot-mark { margin-left: 0; }
+.site-proof-meta .site-annot-mark { vertical-align: middle; }
 .site-proof-body { margin-top: 16px; }
 .site-proof-caption { margin-top: 16px; }
 .site-flag { font: var(--ts-type-label); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ts-color-text-secondary); border: 1px dashed var(--ts-color-border-control); border-radius: var(--ts-radius-xs); padding: 2px 8px; }
@@ -332,6 +332,8 @@ body.site-body { overflow: auto; overflow-x: clip; }
    (l'étiquette, plus haute que la ligne, touchait la ligne du dessus ou l'étiquette voisine) */
 .site-offer { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 0.4em; max-width: 100%; }
 .site-narr-note .site-offer { margin-block: 3px; }
+/* Deux paires dans une note : séparées par l'écart de la boîte, sans « · » écrit (il restait seul en fin de ligne) */
+.site-narr-note { display: flex; flex-wrap: wrap; column-gap: 16px; }
 
 /* Entonnoir */
 .site-funnel { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
@@ -377,6 +379,12 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-room-table th, .site-room-table td { padding: 10px 8px; border-top: 1px solid var(--ts-color-border-subtle); vertical-align: middle; }
 .site-room-table thead th { border-top: 0; font: var(--ts-type-footnote); color: var(--ts-color-text-tertiary); text-align: left; }
 .site-room-table thead th.site-num { text-align: right; width: 3.5rem; }
+/* Sous 336 px, la place manque : la colonne C (badge « N/D ») gardait 55 px, A et B tombaient à 49 px. Trois colonnes
+   de 48 px, marges intérieures de 4 px */
+@media (max-width: 335.98px) {
+  .site-room-table thead th.site-num { width: 3rem; }
+  .site-room-table td, .site-room-table thead th.site-num { padding-inline: 4px; }
+}
 .site-room-table thead th:first-child { padding-left: 0; }
 .site-room-table thead abbr { text-decoration: none; }
 .site-room-table tbody th { text-align: left; font-weight: 400; color: var(--ts-color-text-secondary); padding-left: 0; }

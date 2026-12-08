@@ -73,7 +73,8 @@ export const ProductProof: React.FC<{ annotated?: boolean }> = ({ annotated = fa
       id="preuve-titre"
       title={p.name}
       flag="Profil fictif"
-      meta={<><span>{p.positionLabel} · {p.competition} · {p.season} · {fr.format(p.minutes)} minutes</span>{annotated && <AnnotationMark n={1} />}</>}
+      // Le repère 1 reste sur la ligne de « 2 140 minutes » : élément à part de la boîte flex, il passait seul à la ligne
+      meta={<span>{p.positionLabel} · {p.competition} · {p.season} · <span className="site-nobr">{fr.format(p.minutes)} minutes{annotated && <AnnotationMark n={1} />}</span></span>}
       caption={<>Profil fictif : nom, compétition et valeurs inventés pour l'exemple. Percentiles par 90 minutes ou en taux, parmi {fr.format(p.population)} {p.populationLabel} du même niveau de compétition, saison {p.season}. Une valeur absente reste « N/D ».</>}
     >
       <table className="site-proof-table">

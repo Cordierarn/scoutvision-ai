@@ -312,7 +312,7 @@ const Narrative: React.FC<{ ctx: SiteContext }> = ({ ctx }) => (
       },
       {
         key: 'filtrage',
-        title: 'Filtrage : réduire le champ sans rien deviner',
+        title: 'Filtrage : réduire le\u00a0champ sans rien deviner',
         text: <p>L'entonnoir dit combien de joueurs franchissent chaque étape : poste, contraintes, profil, critères du rôle. Un joueur à qui manque un percentile éliminatoire est compté à part, en « données insuffisantes » : ni éligible, ni noté zéro. Les joueurs à faible temps de jeu ont leur propre onglet, avec des valeurs tempérées et un intervalle à 90 %.</p>,
         note: <OfferPair label="Petits temps de jeu :" text={availability('prospects.small_samples', ctx)} />,
         figure: <FilterFigure />,
@@ -321,7 +321,7 @@ const Narrative: React.FC<{ ctx: SiteContext }> = ({ ctx }) => (
         key: 'comparaison',
         title: 'Comparaison : mêmes axes, écarts expliqués',
         text: <p>Comparaison place jusqu'à quatre joueurs sur les mêmes axes. Joueurs similaires cherche les profils proches d'un joueur de référence : le score vaut 100 moins l'écart moyen de percentile sur les douze métriques fixes du poste, et il n'est affiché qu'à partir de huit métriques comparables. « Pourquoi similaire ? » montre les composantes qui le portent.</p>,
-        note: <><OfferPair label="Comparaison :" text={availability('comparison.use', ctx)} /> · <OfferPair label="Joueurs similaires :" text={availability('similarity.use', ctx)} /></>,
+        note: <><OfferPair label="Comparaison :" text={availability('comparison.use', ctx)} /><OfferPair label="Joueurs similaires :" text={availability('similarity.use', ctx)} /></>,
         figure: <CompareFigure />,
       },
       {
@@ -621,17 +621,17 @@ export const HomePage: React.FC<{ ctx: SiteContext }> = ({ ctx }) => {
         <p className="site-note site-hero-audience">Pour les cellules de recrutement, les analystes et les directions sportives.</p>
       </EditorialHero>
 
-      <SectionTransition id="signal" index="01" eyebrow="Du signal à la preuve" title="Un chiffre ne devient une preuve qu'avec son contexte"
+      <SectionTransition id="signal" index="01" eyebrow="Du signal à la preuve" title={'Un chiffre ne devient une\u00a0preuve qu\'avec son contexte'}
         intro="Une valeur brute ne dit presque rien. Ramenée à 90 minutes, classée dans sa population, pesée par son temps de jeu, elle peut entrer dans un dossier.">
         <MotionBoundary motion="assemble"><SignalChain /></MotionBoundary>
       </SectionTransition>
 
-      <SectionTransition id="parcours" index="02" eyebrow="De la demande au dossier" tone="surface" title="Cinq étapes, un dossier qui s'assemble"
+      <SectionTransition id="parcours" index="02" eyebrow="De la demande au dossier" tone="surface" title={'Cinq étapes, un\u00a0dossier qui s\'assemble'}
         intro="Tessera ne remplace pas un recruteur : il réduit le champ et rend chaque étape explicite, de la description du profil au rapport.">
         <Narrative ctx={ctx} />
       </SectionTransition>
 
-      <SectionTransition id="comparaison" index="03" eyebrow="Salle de comparaison" title="Trois candidats, une population, les mêmes axes"
+      <SectionTransition id="comparaison" index="03" eyebrow="Salle de comparaison" title={'Trois candidats, une\u00a0population, les mêmes axes'}
         intro="Comparer, c'est lire des joueurs du même poste, du même niveau et de la même saison sur des axes identiques, sans les réduire à un classement.">
         <ComparisonRoom />
       </SectionTransition>
@@ -664,7 +664,7 @@ export const HomePage: React.FC<{ ctx: SiteContext }> = ({ ctx }) => {
       <section className="site-section site-tone-surface site-final" aria-labelledby="fin-titre">
         <div className="site-wrap site-final-row">
           <div>
-            <h2 id="fin-titre" className="site-h2">Assembler le prochain dossier</h2>
+            <h2 id="fin-titre" className="site-h2">{'Assembler le\u00a0prochain dossier'}</h2>
             <p className="site-lead mt-3">Voir ce que comprend chaque offre, ou reprendre là où vous en étiez.</p>
           </div>
           <div className="site-actions">{actions}</div>

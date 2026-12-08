@@ -488,6 +488,23 @@ describe('seconde relecture visuelle de l\'accueil (phase 5D-R)', () => {
     expect(css).toMatch(/\.site-ledger-row \{[^}]*align-items: baseline; \}/);
   });
 
+  it('troisième vérification, mobile : séparateur, articles des titres, repère 1, numéros des étapes', () => {
+    // « · » écrit entre deux paires d'offre : il restait seul en fin de ligne de 320 à 400 px
+    const notes = [...home.matchAll(/<div class="site-note site-narr-note">([\s\S]*?)<\/div>/g)].map(m => text(m[1]).trim());
+    expect(notes[2]).toMatch(/^Comparaison : .+ Joueurs similaires : .+$/);
+    expect(notes.join(' ')).not.toContain('·');
+    expect(css).toMatch(/\.site-narr-note \{ display: flex; flex-wrap: wrap; column-gap: 16px; \}/);
+    // un titre équilibré ne finit jamais une ligne sur un article
+    for (const g of ['une preuve', 'un dossier', 'le champ', 'une population', 'le prochain']) expect(home).toContain(g.replace(' ', NB));
+    // le repère 1 passe à la ligne avec « 2 140 minutes », jamais seul
+    expect(home).toMatch(/<span class="site-nobr">[^<]*minutes<span class="site-annot-mark" aria-hidden="true">1<\/span><\/span>/);
+    // les étapes n'imitent plus la numérotation des sections (« 02 », puis « 01 | Étape 1 sur 5 »)
+    expect(home).toContain(`<p class="site-eyebrow">Étape 1${NB}sur${NB}5</p>`);
+    expect(home).not.toMatch(/<span class="site-index">0\d<\/span>Étape/);
+    // salle de comparaison de 320 à 335 px : trois colonnes de valeurs égales (A et B 49 px, C 55 px auparavant)
+    expect(css).toMatch(/@media \(max-width: 335\.98px\) \{\s*\.site-room-table thead th\.site-num \{ width: 3rem; \}\s*\.site-room-table td, \.site-room-table thead th\.site-num \{ padding-inline: 4px; \}\s*\}/);
+  });
+
   it('palier dans un tableau sans repère : un « 0 » invisible garde la ligne de base de la valeur', () => {
     expect(css).toMatch(/\.site-annot-slot\s*\{\s*visibility: hidden;\s*\}/);
     expect(css).toMatch(/\.site-annot-slot::before\s*\{\s*content: "0";\s*\}/);

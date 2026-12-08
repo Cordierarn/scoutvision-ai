@@ -180,7 +180,8 @@ export const ScrollNarrative: React.FC<{ steps: NarrativeStep[]; label: string }
     {steps.map((s, i) => (
       <li key={s.key} className="site-narr-step">
         <div className="site-narr-text">
-          <p className="site-eyebrow"><span className="site-index">{String(i + 1).padStart(2, '0')}</span>Étape {i + 1} sur {steps.length}</p>
+          {/* Pas d'index à deux chiffres : il imitait la numérotation des sections (« 02 », puis « 01 | Étape 1 sur 5 ») */}
+          <p className="site-eyebrow">Étape {i + 1} sur {steps.length}</p>
           <h3 className="site-h3 site-narr-title">{s.title}</h3>
           <div className="site-text site-narr-copy">{s.text}</div>
           {s.note && <div className="site-note site-narr-note">{s.note}</div>}
