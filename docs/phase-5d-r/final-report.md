@@ -544,14 +544,14 @@ pages. With no analytics provider configured, no event is lost today. The owner 
 `screenshots/` holds the redesigned home page (desktop 1,440 × 900 and mobile 390 × 844, dark and light), the
 narrative (taken mid-scroll: the current progress tile of step 3 is still small, its text has not stuck yet) and the
 comparison room, and the first screen of `/features`, `/pricing` and `/help` (desktop, dark), at
-device pixel ratio 1, taken on the final build (`d557102`); on `/features`, `/pricing` and `/help` only the header
+device pixel ratio 1, taken on the final build (`ed06b9b`); on `/features`, `/pricing` and `/help` only the header
 navigation differs from the earlier set (now on the page axis). Every figure in them is fictional. Screenshots of the previous pages:
 [`../phase-5d/screenshots/after-*`](../phase-5d/screenshots/).
 
 For the owner's review before merge, the following were taken on the final build and shared outside the repository
-(about 26 MB): full-page screenshots of the home page (desktop 1,440 px and mobile 390 px, both themes, device pixel
+(about 27.5 MB): full-page screenshots of the home page (desktop 1,440 px and mobile 390 px, both themes, device pixel
 ratio 2, reduced motion, deferred sections forced to render); recordings (a full scroll in each of those four
-versions, 15.8 s on desktop and 26.6 s on mobile, and a captioned demonstration of the transitions ending with the
+versions, 15.9 s on desktop and 26.6 s on mobile, and a captioned demonstration of 40 s of the transitions ending with the
 same page under reduced motion, all captured frame by frame at 60 frames per second); and twelve framings of the
-fixes of both visual reviews (section 8) as before / after pairs, `4c3aae8` against `d557102`, same framing, device
+fixes of the three visual reviews (section 8) as before / after pairs, `4c3aae8` against `ed06b9b`, same framing, device
 pixel ratio 2.
