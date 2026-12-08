@@ -72,11 +72,12 @@ lightens the gzip document as well:
   version, 13,031 B with `<use>`). No dependency, no configuration.
 - **The footer logo reuses the header logo** (`<use>` pointing at the header `<svg>`, `SiteLogo copy`). The
   wordmark path weighs about 2.8 KB compressed per copy and the footer is too far from the header for gzip's 32 KB
-  window to share them: the final gzip document drops from 18.5 to 15.8 KB, which helps clients without Brotli but
+  window to share them: the gzip document drops from 18.4 to 15.6 KB (measured on an earlier version), which helps clients without Brotli but
   still leaves them above the first round trip. Same geometry, same inks, same accessible name. `TesseraLogo` gains an
   optional `id`.
 
-Home page, final build (`4c3aae8`): 74,369 B of HTML, 12,995 B with Brotli as served (15,756 B with gzip level 9).
+Home page as served, with the same `Host` header: 74,369 B of HTML, 13,042 B with Brotli and 15,755 B with gzip
+level 9 on `4c3aae8`; 77,585 B, 13,222 B and 16,007 B on the final build (`ed06b9b`), after the three visual reviews.
 
 Rejected: trimming copy or sections to fit the window (the page order and content are the brief), inlining the
 styles in the document (they would push it past the first round trip again), an external logo image (two extra
@@ -100,16 +101,16 @@ them (in the current markup `.transform`, `.filter` and `.tabular-nums`). `site.
 
 | Measure (production builds) | Previous version | Final |
 |---|---|---|
-| Stylesheets on a public page (gzip level 9) | 2 files, 22,265 B | 1 file, 11,721 B (12,015 B on `a7d63ad`) |
-| Style recalculation before first paint, `/features` 4× CPU (21 passes) | first run 41.6 ms desktop, 38.6 ms mobile; final session 32.3 ms, 44.8 ms | 33.6 ms, 28.7 ms (`4c3aae8`); 32.4 ms, 32.9 ms (`a7d63ad`) |
-| `/features` LCP 4× CPU vs before the phase (60 passes) | first series +7.7 % desktop, +12.5 % mobile; final session +9.2 %, +8.2 % | −1.9 %, +5.2 % (`4c3aae8`); +4.1 %, 0.0 % (`a7d63ad`) |
-| Lighthouse LCP, all four routes (median of 5; previous version from the earlier run) | 903 to 906 ms | 753 to 755 ms (`4c3aae8`); 751 to 754 ms (`a7d63ad`) |
+| Stylesheets on a public page (gzip level 9) | 2 files, 22,265 B | 1 file, 11,721 B (`4c3aae8`); 12,342 B (`ed06b9b`) |
+| Style recalculation before first paint, `/features` 4× CPU (21 passes per run; desktop / mobile) | 41.6 / 38.6 ms, 32.3 / 44.8 ms, 39.0 / 34.4 ms, 28.0 / 28.5 ms (four runs) | 33.6 / 28.7 ms (`4c3aae8`), 32.4 / 32.9 ms (`a7d63ad`), 30.3 / 32.8 ms (`d557102`), 25.2 / 26.0 ms (`ed06b9b`), each in the same run as the previous version |
+| `/features` LCP 4× CPU vs before the phase (60 passes; desktop / mobile) | +7.7 / +12.5 %, +9.2 / +8.2 %, +13.5 / +11.7 %, +5.6 / +8.0 % (four series) | −1.9 / +5.2 % (`4c3aae8`), +4.1 / 0.0 % (`a7d63ad`), +1.0 / +2.1 % (`d557102`), +1.1 / +3.4 % (`ed06b9b`) |
+| Lighthouse LCP, all four routes (median of 5; previous version from the earlier run) | 903 to 906 ms | 753 to 755 ms (`4c3aae8`); 751 to 754 ms (`a7d63ad`); 752 to 753 ms (`ed06b9b`) |
 | Full-page screenshots identical to the previous version | — | 135 of 135 |
 
-The LCP series show the effect on every run. The traces support the style part of the explanation on mobile in both
-runs, on desktop in the first one only: between two runs of 21 passes the same build moves by up to 9 ms (before the
-phase: 30.4 then 39.2 ms on desktop), so they give a direction, not a size. `a7d63ad` adds the visual review fixes
-on top of `4c3aae8` (final report, sections 5 and 8).
+The LCP series show the effect on every run. The traces support the style part of the explanation on mobile in all
+four runs, on desktop in three of them: between runs of 21 passes the same build moves by up to 16 ms (previous
+version on mobile: 38.6, 44.8, 34.4 and 28.5 ms), so they give a direction, not a size. `a7d63ad`, `d557102` and
+`ed06b9b` add the fixes of the three visual reviews on top of `4c3aae8` (final report, sections 5 and 8).
 
 **Guard.** `components/site/siteStylesheet.test.ts` renders every public route in the contexts that change the
 markup, compiles the same stylesheet with the same configuration but with that rendered markup as its only content,
@@ -122,7 +123,8 @@ fails if the universal `--tw-*` rule returns, if the shared base (tokens, `@font
 
 **Cost accepted: the sign-in pages no longer find their stylesheet in cache.** Before, a visitor going from a public
 page to `/login` already had the application's stylesheet; now `/login` downloads it. Over the path home → `/login`
-(production builds, gzip level 9) the CSS transferred grows from 22,479 B to 29,348 B, and `/login` makes one more
+(production builds, as served with gzip) the CSS transferred grows from 22,479 B to 29,986 B (18,599 B before the
+phase), and `/login` makes one more
 render-blocking download. The sign-in pages are unchanged otherwise. Because the application's stylesheet is no longer
 shared with `site.ts`, the hashed file names of the application's JavaScript files changed in the build; their content
 is equivalent (no source change in the application). Accepted: the public pages are the first visit, the sign-in page
