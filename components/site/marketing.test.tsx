@@ -25,7 +25,7 @@ import {
 } from './synthetic';
 import type { ExampleMetric } from './synthetic';
 import { PROOF_ROWS } from './sections';
-import { MARK_Y, TIER_LEGEND, ofName } from './home';
+import { MARK_Y, STRIP_H, TIER_LEGEND, ofName } from './home';
 import { PERCENTILE_TIERS, TIER_ORDER } from '../../theme/percentile';
 import type { SiteContext } from './context';
 import { LOGO_WORDMARK } from '../brand/logo.generated';
@@ -441,13 +441,15 @@ describe('seconde relecture visuelle de l\'accueil (phase 5D-R)', () => {
     TIER_LEGEND.forEach(t => expect(home).toContain(`<span class="site-nobr">${frenchSpacing(t)}</span>`));
   });
 
-  it('marqueurs de la salle : trois rangées sans recouvrement dans la bande de 24, le candidat sélectionné dessiné en dernier', () => {
+  it("marqueurs de la salle : trois rangées séparées d'au moins 2 unités dans la bande, le candidat sélectionné dessiné en dernier", () => {
     // demi-hauteurs, contour compris : carré 3,2 + 0,8 (contour cuivre de 1,6), rond 3,3, triangle 3,8 au-dessus et 3 dessous
     const extent = { square: [4, 4], circle: [3.3, 3.3], triangle: [3.8, 3] } as const;
     const boxes = COMPARISON_CANDIDATES.map(c => [MARK_Y[c.id as keyof typeof MARK_Y] - extent[c.shape][0], MARK_Y[c.id as keyof typeof MARK_Y] + extent[c.shape][1]]).sort((a, b) => a[0] - b[0]);
     expect(boxes[0][0]).toBeGreaterThanOrEqual(0);
-    expect(boxes.at(-1)![1]).toBeLessThanOrEqual(24);
-    boxes.slice(1).forEach((b, i) => expect(b[0]).toBeGreaterThan(boxes[i][1]));
+    expect(boxes.at(-1)![1]).toBeLessThanOrEqual(STRIP_H);
+    // « Passes par 90 » (P82 / P84) : à 0,2 unité d'écart, le carré et le rond se touchaient à l'œil
+    boxes.slice(1).forEach((b, i) => expect(b[0] - boxes[i][1]).toBeGreaterThanOrEqual(2));
+    expect(home).toContain(`viewBox="0 0 208 ${STRIP_H}"`);
     const strips = [...home.matchAll(/<td class="site-room-strip"[\s\S]*?<\/td>/g)].map(m => m[0]);
     expect(strips.length).toBe(COMPARISON_ROWS.length);
     strips.forEach((s, i) => {
@@ -466,6 +468,24 @@ describe('seconde relecture visuelle de l\'accueil (phase 5D-R)', () => {
     // deux par rangée au plus : une pièce venue de côté ne traverse jamais une voisine
     expect(css).toMatch(/@container \(min-width: 448px\) \{ \.site-frag \{ flex-basis: calc\(50% - 4px\); \} \}/);
     expect(css).not.toMatch(/\.site-frag\s*\{[^}]*min-width/);
+  });
+
+  it('troisième vérification : pied de page, coupures des pièces, note de l\'étape 4, axe de la salle, registre', () => {
+    // logo centré sur la hauteur d'une cible de 44 px ; écart visible de 20 px entre deux liens, cible toujours de 44 px
+    expect(home).toMatch(/<div class="site-footer-brand"><span class="site-ink-dark inline-flex"><svg[^>]*data-logo="horizontal"/);
+    expect(css).toMatch(/\.site-footer-brand\s*\{[^}]*min-height: 44px;[^}]*\}/);
+    expect(css).toMatch(/\.site-footer-nav ul\s*\{[^}]*column-gap: 12px;[^}]*margin: 0 -4px;/);
+    expect(css).toMatch(/\.site-footer-nav a\s*\{[^}]*min-width: 44px; padding-inline: 4px;/);
+    // « saison 2025-26 » et « toute conclusion » ne finissent plus seuls une pièce du héros
+    expect(css).toMatch(/:is\(\.site-lead, \.site-text, \.site-note, \.site-frag-body\) \{ text-wrap: pretty; \}/);
+    // l'étiquette « Pas encore ouvert aux offres » tenait sous un libellé de 318 px, seule en début de ligne
+    expect(text(home)).not.toContain('Recrutement, pour projeter');
+    const notes = [...home.matchAll(/<div class="site-note site-narr-note">([\s\S]*?)<\/div>/g)].map(m => text(m[1]).trim());
+    expect(notes[3]).toBe("Recrutement : Pas encore ouvert aux offres");
+    // « C » et la graduation « 0 » se lisaient d'un trait ; graduation et marqueurs restent dans la boîte de contenu
+    expect(css).toMatch(/\.site-room-table \.site-room-strip, \.site-room-table \.site-room-strip-h \{ padding-left: 32px; \}/);
+    expect(css).toMatch(/\.site-viewport-body > \.site-text \+ \.site-vp-dl \{ margin-top: 8px; \}/);
+    expect(css).toMatch(/\.site-ledger-row \{[^}]*align-items: baseline; \}/);
   });
 
   it('palier dans un tableau sans repère : un « 0 » invisible garde la ligne de base de la valeur', () => {

@@ -88,8 +88,9 @@ export const PublicFooter: React.FC<{ ctx: SiteContext }> = ({ ctx }) => (
   <footer className="site-footer">
     <div className="site-wrap site-footer-grid">
       <div>
-        <SiteLogo size={24} copy />
-        <p className="site-note mt-3"><span lang="en">{SITE_DESCRIPTOR}</span> · <span lang="en">{SITE_SIGNATURE}</span></p>
+        {/* Logo centré sur la hauteur d'une cible de la navigation (44 px) : même axe que la première rangée de liens */}
+        <div className="site-footer-brand"><SiteLogo size={24} copy /></div>
+        <p className="site-note mt-1"><span lang="en">{SITE_DESCRIPTOR}</span> · <span lang="en">{SITE_SIGNATURE}</span></p>
         <p className="site-note mt-1" data-attribution>{DATA_ATTRIBUTION}</p>
       </div>
       <nav aria-label="Pages d'information" className="site-footer-nav">

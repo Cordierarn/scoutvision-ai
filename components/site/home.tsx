@@ -327,8 +327,8 @@ const Narrative: React.FC<{ ctx: SiteContext }> = ({ ctx }) => (
       {
         key: 'contexte',
         title: 'Contexte : situer chaque chiffre',
-        text: <p>Un percentile dit sa population : poste, niveau de compétition, saison. La fiche joueur indique la fiabilité des valeurs par 90 minutes selon le temps de jeu, et l'Analyse d'équipe situe le joueur dans un collectif : style de jeu, réseau de passes, profondeur de l'effectif. Sous cinq matchs, aucun style n'est nommé ; de cinq à neuf, c'est une tendance ; à partir de dix, un style observé.</p>,
-        note: <OfferPair label="Recrutement, pour projeter un candidat dans votre équipe :" text={availability('recruitment.use', ctx)} />,
+        text: <p>Un percentile dit sa population : poste, niveau de compétition, saison. La fiche joueur indique la fiabilité des valeurs par 90 minutes selon le temps de jeu, et l'Analyse d'équipe situe le joueur dans un collectif : style de jeu, réseau de passes, profondeur de l'effectif. Sous cinq matchs, aucun style n'est nommé ; de cinq à neuf, c'est une tendance ; à partir de dix, un style observé. Le module Recrutement projette ensuite un candidat dans votre équipe.</p>,
+        note: <OfferPair label="Recrutement :" text={availability('recruitment.use', ctx)} />,
         figure: <ContextFigure ctx={ctx} />,
       },
       {
@@ -346,9 +346,11 @@ const Narrative: React.FC<{ ctx: SiteContext }> = ({ ctx }) => (
 // SALLE DE COMPARAISON
 // ============================================
 
-/** Rangée de chaque candidat dans la bande (viewBox de 24) : carré 4,5 ± 4 (contour compris), rond 12 ± 3,3, triangle
- * 15,7 à 22,5 ; deux marqueurs de même valeur ne se recouvrent jamais */
-export const MARK_Y = { A: 4.5, B: 12, C: 19.5 } as const;
+/** Hauteur de la bande (viewBox de 208 × STRIP_H) et rangée de chaque candidat : carré 4,5 ± 4 (contour compris), rond
+ * 14 ± 3,3, triangle 19,7 à 26,5 ; au moins 2,2 unités (environ 4 px à 1 440 px) entre deux rangées, si bien que deux
+ * marqueurs de valeurs voisines restent séparés */
+export const STRIP_H = 28;
+export const MARK_Y = { A: 4.5, B: 14, C: 23.5 } as const;
 
 const Marker: React.FC<{ shape: 'square' | 'circle' | 'triangle'; x: number; y: number; selected?: boolean }> = ({ shape, x, y, selected }) => {
   if (shape === 'square') return <rect x={x - 3.2} y={y - 3.2} width={6.4} height={6.4} className={`site-mk site-mk-a${selected ? ' site-mk-sel' : ''}`} />;
@@ -393,9 +395,9 @@ const ComparisonRoom: React.FC = () => {
                 return <td key={c.id} className="site-num">{v === null ? <span className="site-nd">N/D<span className="sr-only"> (donnée absente)</span></span> : `P${v}`}</td>;
               })}
               <td className="site-room-strip" aria-hidden="true">
-                <svg viewBox="0 0 208 24" preserveAspectRatio="none" focusable="false">
-                  <line x1="4" x2="204" y1="12" y2="12" className="site-strip-track" />
-                  {[25, 50, 75].map(q => <line key={q} x1={4 + q * 2} x2={4 + q * 2} y1="3" y2="21" className={q === 50 ? 'site-strip-mid' : 'site-strip-tick'} />)}
+                <svg viewBox={`0 0 208 ${STRIP_H}`} preserveAspectRatio="none" focusable="false">
+                  <line x1="4" x2="204" y1={STRIP_H / 2} y2={STRIP_H / 2} className="site-strip-track" />
+                  {[25, 50, 75].map(q => <line key={q} x1={4 + q * 2} x2={4 + q * 2} y1="3" y2={STRIP_H - 3} className={q === 50 ? 'site-strip-mid' : 'site-strip-tick'} />)}
                   {/* Candidat sélectionné dessiné en dernier, au-dessus des autres */}
                   {[...COMPARISON_CANDIDATES].sort((a, b) => Number(a.selected) - Number(b.selected)).map(c => {
                     const v = r.values[c.id];

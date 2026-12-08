@@ -48,7 +48,7 @@ body.site-body { overflow: auto; overflow-x: clip; }
 /* Coupures : titres équilibrés (pas de mot seul en dernière ligne d'un titre), paragraphes sans veuve, là où le
    navigateur le permet ; ailleurs, coupure ordinaire. Plages de nombres insécables (server/site/typography.ts) */
 :is(.site-display, .site-h2, .site-h3, .site-proof-title) { text-wrap: balance; }
-:is(.site-lead, .site-text, .site-note) { text-wrap: pretty; }
+:is(.site-lead, .site-text, .site-note, .site-frag-body) { text-wrap: pretty; }
 .site-nobr { white-space: nowrap; }
 .site-icon { width: 20px; height: 20px; stroke-width: 1.5; color: var(--ts-color-text-secondary); flex-shrink: 0; }
 
@@ -90,8 +90,11 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-footer-grid { display: grid; gap: 24px; padding-block: 40px; }
 /* Deux colonnes dès 768 px : la première garde la largeur du logo et de sa mention, la navigation passe à la ligne */
 @media (min-width: 768px) { .site-footer-grid { grid-template-columns: minmax(15rem, 1fr) minmax(0, 2fr); } }
-.site-footer-nav ul { display: flex; flex-wrap: wrap; column-gap: 20px; list-style: none; margin: 0; padding: 0; font: var(--ts-type-body-s); }
-.site-footer-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+.site-footer-brand { display: flex; align-items: center; min-height: 44px; }
+/* Écart visible de 20 px entre deux liens (12 px + 4 px de chaque côté), y compris pour un mot court que la cible de
+   44 px élargit (« Offres ») */
+.site-footer-nav ul { display: flex; flex-wrap: wrap; column-gap: 12px; list-style: none; margin: 0 -4px; padding: 0; font: var(--ts-type-body-s); }
+.site-footer-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding-inline: 4px; }
 
 /* Lien d'évitement : hors de l'écran, visible dès qu'il reçoit le focus */
 .site-skip { position: fixed; left: 12px; top: 12px; z-index: 50; transform: translateY(-200%); }
@@ -297,6 +300,9 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-vp-stat { font: var(--ts-type-stat-m); color: var(--ts-color-text-primary); }
 .site-vp-num { color: var(--ts-color-text-primary); font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
 .site-vp-dl { display: grid; gap: 14px; margin: 0; }
+/* Après une description (carte « Besoin ») : le premier groupe prend l'écart des suivants, la description reste avec
+   l'en-tête du rôle */
+.site-viewport-body > .site-text + .site-vp-dl { margin-top: 8px; }
 .site-vp-dl dt { font: var(--ts-type-label); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ts-color-text-tertiary); }
 .site-vp-dl dd { margin: 4px 0 0; font: var(--ts-type-body-s); color: var(--ts-color-text-secondary); }
 .site-vp-dl ul, .site-vp-list { list-style: none; margin: 0; padding: 0; }
@@ -375,7 +381,10 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-room-table thead abbr { text-decoration: none; }
 .site-room-table tbody th { text-align: left; font-weight: 400; color: var(--ts-color-text-secondary); padding-left: 0; }
 .site-room-table td { color: var(--ts-color-text-primary); }
+/* 24 px de plus à gauche de la bande : « C » et la graduation « 0 » se lisaient d'un trait (21 px, contre 49 px entre
+   deux colonnes) ; graduation et marqueurs se placent dans la boîte de contenu, donc restent alignés */
 .site-room-strip, .site-room-strip-h { width: 38%; }
+.site-room-table .site-room-strip, .site-room-table .site-room-strip-h { padding-left: 32px; }
 /* Hauteur liée à la largeur (rapport du viewBox) : les marqueurs gardent leur forme, la forme distingue les candidats */
 .site-room-strip svg { display: block; width: 100%; height: auto; }
 /* Graduation de la bande : chaque nombre centré sur son repère (0, 50 et 100 sont à 4, 104 et 204 sur 208) */
@@ -399,7 +408,8 @@ body.site-body { overflow: auto; overflow-x: clip; }
 /* ---------- Registres : travail de recrutement, gouvernance, fonctions, limites ---------- */
 .site-ledger { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ts-color-border-subtle); }
 .site-ledger-row { display: grid; gap: 12px; padding-block: 22px; border-bottom: 1px solid var(--ts-color-border-subtle); }
-@media (min-width: 768px) { .site-ledger-row { grid-template-columns: 3rem minmax(0, 1fr) minmax(0, 17rem); column-gap: 24px; align-items: start; } }
+/* Numéro, titre et premier libellé sur une même ligne de base (alignés par le haut, ils différaient de 3 px) */
+@media (min-width: 768px) { .site-ledger-row { grid-template-columns: 3rem minmax(0, 1fr) minmax(0, 17rem); column-gap: 24px; align-items: baseline; } }
 .site-ledger-index { font: var(--ts-type-heading-s); color: var(--ts-color-text-tertiary); }
 .site-ledger-tags { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
 .site-ledger-tags li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; font: var(--ts-type-body-s); }
