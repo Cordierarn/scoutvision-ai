@@ -13,7 +13,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { AccountIdentity, AccountService } from '../account/service';
 import { pendingFeatures } from '../entitlements/plans';
 import { createPrivateServer, publicAssetsFromManifest, requestOrigin } from '../privateServer';
-import { composePage, contactEmailFrom, createSiteService, type SiteConfig } from './service';
+import { acceptedEncoding, composePage, contactEmailFrom, createSiteService, type SiteConfig } from './service';
 import { renderSitePage } from './render';
 import { SITE_ROUTES } from '../../components/site/routes';
 
@@ -152,6 +152,36 @@ describe('pages publiques servies par le garde', () => {
     expect(gz.headers.get('content-encoding')).toBe('gzip');
   });
 
+  it('compression : Brotli pour les pages si le navigateur l\'accepte, gzip sinon ; même contenu, même ETag', async () => {
+    const base = await start();
+    const plain = await fetch(`${base}/`, { headers: { 'Accept-Encoding': 'identity' } });
+    expect(plain.headers.get('content-encoding')).toBeNull();
+    const br = await fetch(`${base}/`, { headers: { 'Accept-Encoding': 'gzip, deflate, br' } });
+    expect(br.headers.get('content-encoding')).toBe('br');
+    expect(br.headers.get('etag')).toBe(plain.headers.get('etag'));
+    expect(br.headers.get('vary')).toContain('Accept-Encoding');
+    expect(await br.text()).toBe(await plain.text());
+    const refused = await fetch(`${base}/`, { headers: { 'Accept-Encoding': 'br;q=0, gzip' } });
+    expect(refused.headers.get('content-encoding')).toBe('gzip');
+    // robots.txt et sitemap.xml : jamais Brotli (gzip au-delà de 1 Ko ; tous deux plus courts, donc envoyés tels quels)
+    for (const file of ['/robots.txt', '/sitemap.xml']) {
+      const res = await fetch(`${base}${file}`, { headers: { 'Accept-Encoding': 'br, gzip' } });
+      expect(res.status, file).toBe(200);
+      expect(res.headers.get('content-encoding'), file).toBeNull();
+    }
+  });
+
+  it('négociation de l\'encodage', () => {
+    expect(acceptedEncoding('gzip, deflate, br, zstd', true)).toBe('br');
+    expect(acceptedEncoding('gzip, deflate, br, zstd', false)).toBe('gzip');
+    expect(acceptedEncoding('BR;q=0.5', true)).toBe('br');
+    expect(acceptedEncoding('br;q=0, gzip;q=1', true)).toBe('gzip');
+    expect(acceptedEncoding('gzip;q=0', true)).toBeNull();
+    expect(acceptedEncoding(['deflate', 'gzip'], true)).toBe('gzip');
+    expect(acceptedEncoding(undefined, true)).toBeNull();
+    expect(acceptedEncoding('', true)).toBeNull();
+  });
+
   it('robots.txt et sitemap.xml publics ; page Contact seulement avec une adresse publiée', async () => {
     const base = await start();
     const robots = await get(base, '/robots.txt');
@@ -191,18 +221,20 @@ describe('contenu des pages', () => {
     for (const r of SITE_ROUTES) {
       const html = renderSitePage(r, ctx);
       expect(html, r.path).toContain('data-attribution');
-      expect(html, r.path).toContain('Données football : PitchAPI. Photos et logos : propriété de leurs titulaires.');
+      // Espaces insécables de la typographie française (server/site/typography.ts) : même texte à l'écran
+      expect(html.replace(/\u00a0/g, ' '), r.path).toContain('Données football : PitchAPI. Photos et logos : propriété de leurs titulaires.');
     }
   });
 
-  it('accueil : les dix sections dans l\'ordre (accroche, proposition et preuve réunies en tête) ; un seul h1 par page', () => {
+  it('accueil (phase 5D-R) : les neuf sections dans l\'ordre du récit (accroche avec proposition et dossier en tête, appel final en dernier) ; un seul h1 par page', () => {
     for (const r of SITE_ROUTES) expect(renderSitePage(r, ctx).match(/<h1\b/g), r.path).toHaveLength(1);
     const home = page('/');
     const ids = [...home.matchAll(/<section[^>]*aria-labelledby="([^"]+)"/g)].map(m => m[1]);
-    expect(ids).toEqual(['accroche', 'gestes-titre', 'methode-titre', 'fonctions-titre', 'offres-titre', 'confiance-titre', 'faq-titre', 'fin-titre']);
+    expect(ids).toEqual(['accroche', 'signal-titre', 'parcours-titre', 'comparaison-titre', 'travail-titre', 'apercus-titre', 'gouvernance-titre', 'methode-titre', 'fin-titre']);
     const at = (needle: string) => home.indexOf(needle);
-    expect(at('class="site-lead')).toBeLessThan(at('id="preuve-titre"'));
-    expect(at('id="preuve-titre"')).toBeLessThan(at('id="gestes-titre"'));
+    expect(at('class="site-lead')).toBeLessThan(at('id="dossier-titre"'));
+    expect(at('id="dossier-titre"')).toBeLessThan(at('id="signal-titre"'));
+    expect(at('id="preuve-titre"')).toBeGreaterThan(at('id="methode-titre"'));
   });
 
   it('titres sans niveau sauté, sur chaque page (Contact compris)', () => {
@@ -256,9 +288,9 @@ describe('frontière du bundle du site', () => {
     return seen;
   };
 
-  it('site.ts n\'importe que le thème, les feuilles de style et l\'adaptateur de mesure', () => {
+  it('site.ts n\'importe que le thème, les feuilles de style, l\'adaptateur de mesure et le filtre de la FAQ', () => {
     const rootDir = path.resolve(__dirname, '../..');
     const files = [...graph(path.join(rootDir, 'site.ts'))].map(f => path.relative(rootDir, f)).sort();
-    expect(files).toEqual(['components/site/analytics.ts', 'components/site/routes.ts', 'site.ts', 'theme/theme.ts', 'theme/tokens.generated.ts']);
+    expect(files).toEqual(['components/site/analytics.ts', 'components/site/faqFilter.ts', 'components/site/routes.ts', 'site.ts', 'theme/theme.ts', 'theme/tokens.generated.ts']);
   });
 });

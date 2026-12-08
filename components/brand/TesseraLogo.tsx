@@ -12,6 +12,8 @@
  *   le logo horizontal ne descend pas sous 96 px de large (règle de la marque).
  * - title : nom accessible (« Tessera » par défaut) ; `decorative` le retire quand un texte voisin nomme déjà la
  *   marque.
+ * - id : identifiant du <svg>, pour qu'une autre copie le reprenne par <use> au lieu de répéter les tracés (pages
+ *   publiques : le pied de page reprend le logo de l'en-tête).
  */
 import React from 'react';
 import { useTheme } from '../../hooks/useTheme';
@@ -44,14 +46,15 @@ export interface TesseraLogoProps {
   title?: string;
   decorative?: boolean;
   className?: string;
+  id?: string;
 }
 
-export const TesseraLogo: React.FC<TesseraLogoProps> = ({ variant = 'horizontal', tone = 'auto', size, title = 'Tessera', decorative = false, className }) => {
+export const TesseraLogo: React.FC<TesseraLogoProps> = ({ variant = 'horizontal', tone = 'auto', size, title = 'Tessera', decorative = false, className, id }) => {
   const { theme } = useTheme();
   const ink: LogoInk = tone === 'auto' ? (theme === 'light' ? 'onLight' : 'onDark') : INK_OF[tone];
   const master = LOGO_SYMBOL[LOGO_INKS[ink].polarity];
   const a11y = decorative ? { 'aria-hidden': true } as const : { role: 'img', 'aria-label': title } as const;
-  const common = { xmlns: 'http://www.w3.org/2000/svg', className, 'data-logo': variant, 'data-ink': ink, focusable: false as const, ...a11y };
+  const common = { xmlns: 'http://www.w3.org/2000/svg', id, className, 'data-logo': variant, 'data-ink': ink, focusable: false as const, ...a11y };
 
   if (variant === 'symbol') {
     const height = size ?? LOGO_SYMBOL.height;
