@@ -63,8 +63,17 @@ body.site-body { overflow: auto; overflow-x: clip; }
    toutes ses sections tombent dans la marge de proximité du navigateur, qui les déverrouille aussitôt, au prix
    d'une passe de style et de mise en page de plus avant le premier affichage (mesuré sur /features, /pricing et
    /help).
-   Rien ne déborde d'une section (aucun élément fixe, aucun compteur) : le confinement ne coupe rien. */
-.site-hero-home ~ .site-section { content-visibility: auto; contain-intrinsic-size: auto 900px; }
+   Rien ne déborde d'une section (aucun élément fixe, aucun compteur) : le confinement ne coupe rien. Il cale seulement
+   le contenu d'un bloc sauté sur le pixel entier quand 5vw ne l'est pas (au plus 0,5 px, sans changement de mise en page).
+   Écran seulement : à l'impression, une section confinée forme un contexte d'empilement et le pied de page passait
+   avant la fin de la page dans le texte du PDF. */
+@media screen { .site-hero-home ~ .site-section { content-visibility: auto; contain-intrinsic-size: auto 900px; } }
+/* Pour le premier affichage seulement : après le chargement, site.ts met les blocs en page un par un (tous et tout de suite
+   quand le navigateur restaure une position) ; sans script (data-theme absent), rien n'est différé. Un bloc encore sauté
+   est retiré par Chromium de l'arbre d'accessibilité (3 titres sur 21 exposés au chargement de l'accueil en mobile : les
+   autres échappaient aux lecteurs d'écran jusqu'au défilement), une position restaurée tombait ailleurs et la touche Fin
+   s'arrêtait avant le bas de la page. Vaut pour les trois règles */
+:root:not([data-theme]) .site-section, :root:not([data-theme]) .site-narr-step, :root:not([data-theme]) .site-stage { content-visibility: visible; }
 .site-tone-surface { background: var(--ts-color-bg-surface); }
 .site-sec-head { display: grid; gap: 14px; max-width: 46rem; }
 .site-sec-body { margin-top: 40px; }
@@ -264,7 +273,7 @@ body.site-body { overflow: auto; overflow-x: clip; }
 .site-narr-step { display: grid; gap: 24px; }
 /* Chaque étape aussi : la séquence commence dans la marge de proximité du premier écran sur grand écran. La pièce
    entre d'au plus --site-motion-offset-far (32 px), dans la marge intérieure de l'étape (56 px) : rien n'est coupé */
-.site-narr-step { content-visibility: auto; contain-intrinsic-size: auto 640px; }
+@media screen { .site-narr-step { content-visibility: auto; contain-intrinsic-size: auto 640px; } }
 .site-narr-text { display: grid; gap: 12px; align-content: start; }
 .site-narr-title { margin: 0; }
 .site-narr-copy p { margin: 0; }
@@ -443,10 +452,11 @@ body.site-body { overflow: auto; overflow-x: clip; }
 }
 .site-stage-features { display: grid; gap: 24px; list-style: none; margin: 0; padding: 0; }
 @media (min-width: 768px) { .site-stage-features { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; } }
-/* Sous 1 024 px, /features fait près de quatre écrans : les étapes après la première et la section « Méthode » sont mises
-   en page après le premier affichage (136 objets au lieu de 321 ; LCP sous CPU ×4 −7,7 % sur mobile). Au-dessus, aucun
-   gain mesuré : la page tient presque dans la marge de proximité et le rendu différé n'y retire rien */
-@media (max-width: 1023.98px) {
+/* Sous 1 024 px, /features fait près de quatre écrans à 390 × 844 : les étapes hors de la première fenêtre et la section
+   « Méthode » ne sont mises en page qu'après le premier affichage (136 puis 194 objets avant la première peinture au lieu
+   de 321 ; LCP sous CPU ×4 −6,8 % sur mobile, −5,6 % à 768 × 1 024 et −6,7 % à 1 023 × 768). Au-dessus, aucun gain de
+   LCP mesuré */
+@media screen and (max-width: 1023.98px) {
   .site-stage:nth-child(n+2), .site-features-list ~ .site-section { content-visibility: auto; contain-intrinsic-size: auto 640px; }
 }
 .site-feature-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }

@@ -281,18 +281,48 @@ describe('feuille de style du site', () => {
   });
 
   it('rendu différé : sections de l\'accueil et étapes en content-visibility auto, sans rien que le confinement couperait', () => {
-    expect(css).toMatch(/\.site-hero-home ~ \.site-section\s*\{[^}]*content-visibility:\s*auto;[^}]*contain-intrinsic-size:\s*auto \d+px/);
-    // Ailleurs, seulement /features sous 1 024 px (près de quatre écrans : LCP −7,7 % sous CPU ×4 sur mobile) ; les autres
-    // pages courtes tiennent dans la marge de proximité, le rendu différé n'y ajouterait qu'une passe avant l'affichage
-    expect([...css.matchAll(/([^{}]+)\{[^}]*content-visibility/g)].map(m => m[1].trim().split('\n').pop())).toEqual(['.site-hero-home ~ .site-section', '.site-narr-step', '@media (max-width: 1023.98px)']);
-    expect(css).toMatch(/@media \(max-width: 1023\.98px\) \{\s*\.site-stage:nth-child\(n\+2\), \.site-features-list ~ \.site-section \{ content-visibility: auto; contain-intrinsic-size: auto 640px; \}\s*\}/);
+    // Quatre blocs, à l'écran seulement (à l'impression, une section confinée forme un contexte d'empilement et le pied
+    // de page passait avant la fin de la page dans le texte du PDF)
+    const auto = [...css.matchAll(/([^{}]+)\{[^{}]*content-visibility:\s*auto/g)];
+    const selectors = auto.flatMap(m => m[1].trim().split(/,\s*/));
+    expect(selectors).toEqual(['.site-hero-home ~ .site-section', '.site-narr-step', '.site-stage:nth-child(n+2)', '.site-features-list ~ .site-section']);
+    const screen = [...css.matchAll(/@media screen\b[^{]*\{/g)].map(m => [m[0], ...blockAt(m.index!)] as const);
+    auto.forEach(m => expect(screen.some(([, a, b]) => m.index! > a && m.index! < b), m[1].trim()).toBe(true));
+    expect(css).toMatch(/@media screen \{ \.site-hero-home ~ \.site-section \{ content-visibility: auto; contain-intrinsic-size: auto 900px; \} \}/);
+    // Ailleurs, seulement /features sous 1 024 px (près de quatre écrans à 390 × 844 : LCP −6,8 % sous CPU ×4 sur
+    // mobile) ; les autres pages courtes tiennent dans la marge de proximité, le rendu différé n'y ajouterait qu'une passe
+    const features = screen.find(([q]) => q.includes('max-width'))!;
+    expect(features[0]).toBe('@media screen and (max-width: 1023.98px) {');
+    expect(css.slice(features[1], features[2])).toMatch(/\.site-stage:nth-child\(n\+2\), \.site-features-list ~ \.site-section \{ content-visibility: auto; contain-intrinsic-size: auto 640px; \}/);
+    // Pour le premier affichage seulement. Un bloc sauté est retiré par Chromium de l'arbre d'accessibilité : site.ts les
+    // met en page un par image après le chargement, tous et tout de suite quand le navigateur restaure une position, avec
+    // les mêmes sélecteurs que la feuille ; sans script, rien n'est différé
+    const script = readFileSync(path.resolve(__dirname, '../../site.ts'), 'utf8');
+    expect(script.match(/const DEFERRED_BLOCKS = '([^']+)'/)![1].split(', ')).toEqual(selectors);
+    expect(script).toMatch(/const show = \(block: HTMLElement\) => \{ block\.style\.contentVisibility = 'visible'; \};/);
+    expect(script).toMatch(/if \(navigation\?\.type === 'reload' \|\| navigation\?\.type === 'back_forward'\) deferred\.forEach\(show\);/);
+    expect(script).toMatch(/const next = \(\) => \{ const block = deferred\.shift\(\); if \(block\) \{ show\(block\); requestAnimationFrame\(next\); \} \};/);
+    expect(script).toMatch(/window\.addEventListener\('load', afterPaint, \{ once: true \}\)/);
+    const noScript = css.match(/([^{}]+)\{\s*content-visibility:\s*visible;\s*\}/)![1].split(',').map(x => x.trim());
+    expect(noScript).toEqual([':root:not([data-theme]) .site-section', ':root:not([data-theme]) .site-narr-step', ':root:not([data-theme]) .site-stage']);
     for (const r of SITE_ROUTES) {
       const html = renderSitePage(r, ctx);
       expect(html.includes('site-hero-home'), r.path).toBe(r.path === '/');
-      expect(/site-stage"|site-features-list/.test(html), r.path).toBe(r.path === '/features');
+      // Classe exacte (site-stage, pas site-stages ni site-stage-label) et liste des fonctions : sur /features seulement
+      expect(/class="[^"]*\bsite-stage\b(?!-)/.test(html), r.path).toBe(r.path === '/features');
+      expect(html.includes('site-features-list'), r.path).toBe(r.path === '/features');
     }
-    // Rien de focalisable dans les étapes différées : le confinement de peinture ne coupe aucun contour de focus
+    // « Méthode » suit directement la liste des fonctions (sinon le sélecteur ~ ne vise plus rien)
+    expect(page('/features')).toMatch(/<section class="site-section site-features-list"[^>]*>[\s\S]*?<\/section><section class="site-section[^"]*" aria-labelledby="methode-titre"/);
+    // Rien de focalisable dans les étapes différées. « Méthode » contient deux liens : leur contour de focus (2 px, décalé
+    // de 2 px) reste dans la marge intérieure de .site-wrap (au moins 16 px), le confinement de peinture ne le coupe pas
+    // (contrôlé aussi dans le navigateur, scripts/site_quality.mjs)
     expect(between(page('/features'), '<ol class="site-stages">', '</ol>')).not.toMatch(/<(a|button|input|select|textarea)\b|tabindex=/);
+    expect(between(page('/features'), 'aria-labelledby="methode-titre"', '</section>')).toMatch(/^aria-labelledby="methode-titre"><div class="site-wrap[ "]/);
+    const ring = readFileSync(path.resolve(__dirname, '../../styles/index.css'), 'utf8').match(/:focus-visible \{ outline: (\d+)px solid [^;]+; outline-offset: (\d+)px; \}/)!;
+    const marginMin = Number(readFileSync(path.resolve(__dirname, '../../brand/tokens/build/tessera.css'), 'utf8').match(/--ts-layout-margin-min:\s*(\d+)px/)![1]);
+    expect(Number(ring[1]) + Number(ring[2])).toBeLessThan(marginMin);
+    expect(css).toMatch(/\.site-wrap \{[^}]*padding-inline: max\(5vw, var\(--ts-layout-margin-min\)\)/);
     expect(css).toMatch(/\.site-narr-step\s*\{[^}]*content-visibility:\s*auto;[^}]*contain-intrinsic-size:\s*auto \d+px/);
     // L'entrée d'une pièce reste dans la marge intérieure de son étape
     const far = Number(css.match(/--site-motion-offset-far:\s*(\d+)px/)![1]);
