@@ -6,12 +6,13 @@
  * et le gabarit (dist/site.html, ou site.html transformé par Vite en développement) sont injectés : ce module
  * n'importe ni React ni le système de fichiers.
  *
- * Réponses : HTML compressé si le navigateur l'accepte, ETag, `Cache-Control: no-cache` (revalidation à chaque
+ * Réponses : HTML compressé si le navigateur l'accepte (Brotli pour les pages, gzip sinon), ETag, `Cache-Control: no-cache` (revalidation à chaque
  * visite, le contenu dépend de la configuration du serveur), `Vary: Cookie` sur l'accueil (un compte connecté y
  * reçoit l'application). Aucune donnée privée, aucun cookie posé.
  */
 import { createHash } from 'node:crypto';
-import { gzipSync } from 'node:zlib';
+import { brotliCompress, constants as zlibConstants, gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { CustomerFeatureId } from '../entitlements/plans';
 import type { SiteContext } from '../../components/site/context';
@@ -77,7 +78,29 @@ export function composePage(template: string, head: string, body: string): strin
   return template.replace(HEAD_BLOCK, () => head).replace(BODY_MARK, () => body);
 }
 
-interface Rendered { body: Buffer; gzip: Buffer; etag: string }
+interface Rendered { body: Buffer; gzip: Buffer; br: Buffer | null; etag: string }
+type Encoding = 'br' | 'gzip';
+
+/**
+ * Encodage retenu pour un en-tête Accept-Encoding : Brotli si la réponse l'a et que le navigateur l'accepte, gzip
+ * sinon, aucun encodage à défaut. Un codage marqué `q=0` est refusé.
+ */
+export function acceptedEncoding(header: string | string[] | undefined, brotliReady: boolean): Encoding | null {
+  const accepted = new Set<string>();
+  for (const part of String(header ?? '').toLowerCase().split(',')) {
+    const [name, ...params] = part.split(';').map(p => p.trim());
+    const q = params.find(p => p.startsWith('q='));
+    if (name && !(q !== undefined && Number(q.slice(2)) === 0)) accepted.add(name);
+  }
+  if (brotliReady && accepted.has('br')) return 'br';
+  return accepted.has('gzip') ? 'gzip' : null;
+}
+
+// Brotli au niveau maximal : l'accueil pèse environ 13 Ko au lieu de 16 Ko avec gzip (niveau 9), sous la première
+// fenêtre TCP (environ 14 Ko), ce qui évite un aller-retour avant le premier rendu. Calcul hors du fil principal, une fois
+// par page grâce au cache (environ 0,1 s pour l'accueil).
+const brotli = promisify(brotliCompress);
+const brotliOptions = (size: number) => ({ params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: size } });
 
 export function createSiteService(config: SiteConfig, deps: SiteDeps): SiteService {
   const publicOrigin = normalizeOrigin(config.publicOrigin);
@@ -91,16 +114,21 @@ export function createSiteService(config: SiteConfig, deps: SiteDeps): SiteServi
     res.setHeader('ETag', out.etag);
     res.setHeader('Vary', 'Accept-Encoding, Cookie');
     if (req.headers['if-none-match'] === out.etag) { res.statusCode = 304; res.end(); return; }
-    const gzip = out.body.length > 1024 && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
-    const payload = gzip ? out.gzip : out.body;
+    const encoding = out.body.length > 1024 ? acceptedEncoding(req.headers['accept-encoding'], out.br !== null) : null;
+    const payload = encoding === 'br' ? out.br! : encoding === 'gzip' ? out.gzip : out.body;
     res.statusCode = 200;
-    if (gzip) res.setHeader('Content-Encoding', 'gzip');
+    if (encoding) res.setHeader('Content-Encoding', encoding);
     res.setHeader('Content-Length', String(payload.length));
     res.end(req.method === 'HEAD' ? undefined : payload);
   };
   const pack = (text: string): Rendered => {
     const body = Buffer.from(text, 'utf8');
-    return { body, gzip: gzipSync(body, { level: 9 }), etag: `W/"${createHash('sha256').update(body).digest('base64url').slice(0, 22)}"` };
+    return { body, gzip: gzipSync(body, { level: 9 }), br: null, etag: `W/"${createHash('sha256').update(body).digest('base64url').slice(0, 22)}"` };
+  };
+  /** Page HTML : Brotli en plus de gzip (robots.txt et sitemap.xml, courts, gardent gzip) */
+  const packPage = async (text: string): Promise<Rendered> => {
+    const out = pack(text);
+    return { ...out, br: await brotli(out.body, brotliOptions(out.body.length)) };
   };
   const robotsHeader = (res: ServerResponse, route: SiteRoute) => {
     if (routeIndexable(route, config.indexable)) res.removeHeader('X-Robots-Tag');
@@ -116,7 +144,7 @@ export function createSiteService(config: SiteConfig, deps: SiteDeps): SiteServi
       let out = deps.cache ? cache.get(key) : undefined;
       if (!out) {
         const head = [headTags({ route, origin, indexable: config.indexable }), analyticsMetaTag(config.analytics ?? null)].filter(Boolean).join('\n    ');
-        out = pack(composePage(await deps.template(), head, await deps.render(route, ctx)));
+        out = await packPage(composePage(await deps.template(), head, await deps.render(route, ctx)));
         // Hôtes en nombre borné (domaine et adresse de l'hébergeur) : la mémoire ne peut pas grossir sans fin
         if (deps.cache) { if (cache.size >= 32) cache.clear(); cache.set(key, out); }
       }

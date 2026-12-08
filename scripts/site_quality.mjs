@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 /**
  * Tessera - contrôle des pages publiques dans un vrai navigateur (Chromium, Playwright) : accessibilité (axe,
- * WCAG 2.2 AA), clavier, mouvement réduit, thèmes, mise en page de 320 à 1 600 px, métadonnées, robots.txt et
- * sitemap.xml, décalages de mise en page mesurés (CLS de laboratoire, pas de données de terrain).
+ * WCAG 2.2 AA), clavier, cibles de 44 × 44 px, mouvement réduit (sur chaque route : ni animation ni élément collé),
+ * séquence de l'accueil (texte collé sur grand écran seulement, transform seulement, aucune boucle, tuile du fil animée
+ * pendant le collage), assemblage sans chevauchement, alignements et coupures de l'accueil, en-tête centré, recherche de la
+ * FAQ, thèmes, mise en page de 320 à 1 600 px (pied de page compris), métadonnées, robots.txt et sitemap.xml,
+ * décalages de mise en page mesurés (CLS de laboratoire, pas de données de terrain).
  *
  *   npm run build && npm start                      # ou toute instance servant les pages publiques
  *   npm run check:site -- http://localhost:10000 [--json rapport.json]
@@ -70,6 +73,11 @@ for (const path of ROUTES) {
       console.log(`${v.length ? 'ÉCHEC' : 'OK   '}  [axe] ${id} : ${v.length ? v.join(', ') : `0 violation (${axe.passes.length} règles respectées)`}`);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       check('layout', `${id} sans défilement horizontal`, overflow <= 0, `${overflow} px`);
+      // Plage de nombres insécable (server/site/typography.ts) : dans le fil du texte ; élément d'une boîte flex ou
+      // grille, elle prendrait l'écart de la boîte (« Élian Torvel ·  2025-26 »)
+      const flexRanges = await page.evaluate(() => [...document.querySelectorAll('.site-nobr')]
+        .filter(s => /flex|grid/.test(getComputedStyle(s.parentElement).display)).map(s => s.parentElement.textContent.trim().slice(0, 40)));
+      check('layout', `${id} plages de nombres dans le fil du texte`, flexRanges.length === 0, flexRanges.join(' | '));
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await page.waitForTimeout(150);
       const cls = await page.evaluate(() => window.__cls);
@@ -171,13 +179,324 @@ for (const width of [320, 640, 768, 1024, 1600]) {
   await ctx.close();
 }
 
-// ----- Mouvement réduit -----
+// ----- Mouvement réduit : sur chaque route, ni transition, ni animation, ni élément collé (phase 5D-R) -----
+// Jusqu'au bas réel : la hauteur change pendant le défilement (rendu différé des sections)
+const scrollThrough = page => page.evaluate(async () => {
+  for (let y = 0; y <= document.documentElement.scrollHeight; y += innerHeight) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 30)); }
+});
+for (const path of ROUTES) {
+  const { ctx, page } = await open(path, { reducedMotion: 'reduce' });
+  await scrollThrough(page);
+  const s = await page.evaluate(() => ({
+    durations: [...document.querySelectorAll('.site-cta, .site-faq-sign')].map(e => getComputedStyle(e).transitionDuration),
+    animations: document.getAnimations().length,
+    sticky: [...document.querySelectorAll('main *')].filter(e => getComputedStyle(e).position === 'sticky').length,
+  }));
+  check('motion', `${path} mouvement réduit : aucune transition perceptible (≤ 1 ms)`, s.durations.length > 0 && s.durations.every(d => d.split(',').every(x => parseFloat(x) <= 0.001)), [...new Set(s.durations)].join(' '));
+  check('motion', `${path} mouvement réduit : aucune animation, aucun élément collé`, s.animations === 0 && s.sticky === 0, `${s.animations} animation(s), ${s.sticky} élément(s) collé(s)`);
+  // La règle globale de styles/index.css raccourcit les transitions sans les supprimer : changer de thème en lançait
+  // une sur chaque élément (propriété par défaut all). Les pages publiques n'en lancent aucune.
+  const runs = await page.evaluate(async () => {
+    let n = 0;
+    const count = () => { n++; };
+    document.addEventListener('transitionrun', count, true);
+    document.querySelector('[data-theme-toggle]')?.click();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    document.removeEventListener('transitionrun', count, true);
+    return n;
+  });
+  check('motion', `${path} mouvement réduit : la bascule de thème ne lance aucune transition`, runs === 0, `${runs} transition(s)`);
+  await ctx.close();
+}
+
+// ----- Ancres internes : la cible arrive en haut de la vue malgré le rendu différé des sections -----
 {
-  const { ctx, page } = await open('/', { reducedMotion: 'reduce' });
-  const durations = await page.evaluate(() => [...document.querySelectorAll('.site-cta, .site-faq-sign')].map(e => getComputedStyle(e).transitionDuration));
-  check('motion', 'mouvement réduit : aucune transition perceptible (≤ 1 ms)', durations.length > 0 && durations.every(d => d.split(',').every(x => parseFloat(x) <= 0.001)), [...new Set(durations)].join(' '));
-  const animated = await page.evaluate(() => document.getAnimations().length);
-  check('motion', 'aucune animation en cours', animated === 0, String(animated));
+  const { ctx, page } = await open('/help', { viewport: VIEWPORTS.desktop });
+  for (const id of ['faq-titre', 'etapes-titre']) {
+    await page.click(`main a[href="#${id}"]`);
+    await page.waitForTimeout(300);
+    const top = await page.evaluate(i => Math.round(document.getElementById(i).getBoundingClientRect().top), id);
+    check('layout', `/help ancre #${id} : cible en haut de la vue (0 à 160 px)`, top >= 0 && top <= 160, `${top} px`);
+  }
+  await ctx.close();
+}
+
+// ----- Rendu différé (content-visibility) : pour le premier affichage seulement (phase 5D-R) -----
+// Règles de la feuille : site.ts bloqué, les blocs restent sautés (sur /features, étapes 2 à 6 et « Méthode » sous
+// 1 024 px ; sur l'accueil, les sections après l'ouverture et les étapes du récit). Avec site.ts : tous mis en page après
+// le chargement, sinon Chromium les retire de l'arbre d'accessibilité (titres et liens absents des lecteurs d'écran).
+const SITE_SCRIPT = /\/(assets\/site-[^/]*\.js|site\.ts)(\?.*)?$/;
+const deferredIn = page => page.evaluate(() => [...document.querySelectorAll('main *')].filter(e => getComputedStyle(e).contentVisibility === 'auto').length);
+async function openWithoutScript(path, viewport) {
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  await ctx.route(SITE_SCRIPT, route => route.abort());
+  const page = await ctx.newPage();
+  await page.goto(base + path, { waitUntil: 'load' });
+  await page.evaluate(() => document.fonts.ready);
+  return { ctx, page };
+}
+const axHeadings = async (ctx, page) => {
+  const cdp = await ctx.newCDPSession(page);
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  const shown = nodes.filter(n => !n.ignored && n.role?.value === 'heading').length;
+  return { shown, dom: await page.evaluate(() => document.querySelectorAll('h1, h2, h3, h4').length) };
+};
+for (const [path, width, height, expected] of [['/features', 320, 640, 6], ['/features', 390, 844, 6], ['/features', 740, 360, 6], ['/features', 768, 1024, 6], ['/features', 1023, 768, 6], ['/features', 1024, 900, 0], ['/features', 1440, 900, 0], ['/', 390, 844, 13], ['/', 1440, 900, 13]]) {
+  const id = `${path} ${width} × ${height}`;
+  {
+    const { ctx, page } = await openWithoutScript(path, { width, height });
+    const n = await deferredIn(page);
+    check('layout', `${id} rendu différé (feuille seule) : ${expected} bloc(s) en content-visibility auto`, n === expected, `${n}`);
+    // Contour de focus des liens d'un bloc encore sauté : entier dans ce bloc (le confinement de peinture le couperait)
+    const cut = [];
+    for (let i = 0; i < 60 && expected > 0; i++) {
+      await page.keyboard.press('Tab');
+      const r = await page.evaluate(() => {
+        const a = document.activeElement;
+        let p = a?.parentElement;
+        while (p && getComputedStyle(p).contentVisibility !== 'auto') p = p.parentElement;
+        if (!a || !p) return null;
+        const cs = getComputedStyle(a), reach = parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset);
+        const e = a.getBoundingClientRect(), b = p.getBoundingClientRect();
+        const inside = e.left - reach >= b.left && e.right + reach <= b.right && e.top - reach >= b.top && e.bottom + reach <= b.bottom;
+        return { text: a.textContent.trim().slice(0, 30), inside, visible: e.top >= 0 && e.bottom <= innerHeight };
+      });
+      if (r && (!r.inside || !r.visible)) cut.push(`${r.text}${r.inside ? '' : ' (contour coupé)'}${r.visible ? '' : ' (hors de la vue)'}`);
+      if (await page.evaluate(() => document.activeElement?.closest('footer'))) break;
+    }
+    if (expected > 0) check('keyboard', `${id} rendu différé (feuille seule) : contour de focus entier et visible dans les blocs sautés`, cut.length === 0, cut.join(' | '));
+    await page.emulateMedia({ media: 'print' });
+    const printed = await deferredIn(page);
+    check('layout', `${id} impression : aucun bloc en content-visibility auto`, printed === 0, `${printed}`);
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open(path, { viewport: { width, height } });
+    await page.waitForTimeout(400);
+    const n = await deferredIn(page);
+    const ax = await axHeadings(ctx, page);
+    check('layout', `${id} après le chargement : aucun bloc sauté, tous les titres dans l'arbre d'accessibilité`, n === 0 && ax.shown === ax.dom, `${n} bloc(s) sauté(s), ${ax.shown} titre(s) sur ${ax.dom}`);
+    // Touche Fin : le bas de la page est atteint
+    await page.keyboard.press('End');
+    await page.waitForTimeout(600);
+    const end = await page.evaluate(() => [Math.round(scrollY + innerHeight), document.documentElement.scrollHeight]);
+    check('keyboard', `${id} touche Fin : bas de la page atteint`, end[0] >= end[1] - 1, end.join(' / '));
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open(path, { viewport: { width, height } });
+    const cls0 = await page.evaluate(() => window.__cls);
+    await scrollThrough(page);
+    await page.waitForTimeout(200);
+    const cls = await page.evaluate(() => window.__cls) - cls0;
+    check('cls', `${id} aucun décalage pendant un défilement complet (< 0,01)`, cls < 0.01, cls.toFixed(4));
+    await ctx.close();
+  }
+}
+// Position restaurée au rechargement : même contenu au même endroit (site.ts met tout en page avant qu'elle soit appliquée)
+const centerProbe = page => page.evaluate(() => {
+  const e = document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('h2, h3, p, li, figure, section');
+  return { y: Math.round(scrollY), text: (e?.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40), top: Math.round(e?.getBoundingClientRect().top ?? 0) };
+});
+for (const [path, width, height] of [['/', 390, 844], ['/features', 390, 844], ['/features', 844, 390], ['/features', 1023, 800]]) {
+  const { ctx, page } = await open(path, { viewport: { width, height } });
+  const off = [];
+  for (const f of [0.3, 0.55, 0.75]) {
+    await page.goto(base + path, { waitUntil: 'load' });
+    await page.evaluate(async f => {
+      const y = Math.round((document.documentElement.scrollHeight - innerHeight) * f);
+      for (let t = 0; t <= y; t += innerHeight / 2) { scrollTo(0, t); await new Promise(r => setTimeout(r, 40)); }
+      scrollTo(0, y); await new Promise(r => setTimeout(r, 300));
+    }, f);
+    const before = await centerProbe(page);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForTimeout(800);
+    const after = await centerProbe(page);
+    if (before.text !== after.text || Math.abs(before.top - after.top) > 2 || Math.abs(before.y - after.y) > 1) off.push(`${before.y} → ${after.y} « ${before.text} » → « ${after.text} »`);
+  }
+  check('layout', `${path} ${width} × ${height} rechargement : même contenu au même endroit`, off.length === 0, off.join(' | '));
+  await ctx.close();
+}
+{
+  const { ctx, page } = await open('/features', { viewport: { width: 768, height: 1024 } });
+  const axe = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+  check('layout', '/features 768 × 1 024 : axe sans violation', axe.violations.length === 0, axe.violations.map(x => x.id).join(' '));
+  await ctx.close();
+}
+
+// ----- Séquence de l'accueil : texte collé sur grand écran seulement, transform seulement, aucune boucle -----
+for (const [device, viewport] of Object.entries(VIEWPORTS)) {
+  const { ctx, page } = await open('/', { viewport });
+  await scrollThrough(page);
+  const s = await page.evaluate(() => {
+    const allowed = new Set(['offset', 'computedOffset', 'easing', 'composite', 'transform', 'translate', 'scale']);
+    const anims = document.getAnimations();
+    return {
+      steps: document.querySelectorAll('.site-narr-step').length,
+      sticky: [...document.querySelectorAll('.site-narr-text')].filter(e => getComputedStyle(e).position === 'sticky').length,
+      infinite: anims.filter(a => a.effect?.getTiming().iterations === Infinity).length,
+      otherProps: [...new Set(anims.flatMap(a => (a.effect?.getKeyframes() ?? []).flatMap(k => Object.keys(k))).filter(k => !allowed.has(k)))],
+    };
+  });
+  const pinned = device === 'desktop' ? s.steps : 0;
+  check('motion', `/ ${device} : cinq étapes, ${pinned} texte(s) collé(s)`, s.steps === 5 && s.sticky === pinned, `${s.steps} étapes, ${s.sticky} collé(s)`);
+  check('motion', `/ ${device} : animations en transform seulement, aucune boucle`, s.infinite === 0 && s.otherProps.length === 0, `${s.infinite} boucle(s) ${s.otherProps.join(' ')}`);
+  await ctx.close();
+}
+
+// ----- Accueil, seconde relecture visuelle (phase 5D-R) : assemblage sans chevauchement, alignements, coupures -----
+// Assemblage : à chaque instant (241 images de l'animation suspendue), aucune pièce ne traverse une voisine ni un
+// libellé du dossier ; pièces : intitulés et corps alignés sur chaque rangée ; palier et valeur sur la même ligne
+// dès 640 px (dessous, le palier passe sous la valeur) ; aucun rapport, unité ou légende coupé.
+const NO_BREAK = ['\\d sur \\d', '\\d (minutes|matchs)', 'bande \\d+-\\d+', '\\d+ (à|et) (\\d+|plus|moins) : [a-zé ]+', 'sur 100', 'Étape \\d', '\\d+ × \\d+ m'];
+for (const width of [320, 520, 768, 1000, 1024, 1440]) {
+  const { ctx, page } = await open('/', { viewport: { width, height: 900 } });
+  const s = await page.evaluate(pats => {
+    const meets = (a, b, m = 0.01) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > m && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.01;
+    const anims = document.getAnimations().filter(a => a.timeline === document.timeline);
+    anims.forEach(a => a.pause());
+    const total = Math.max(0, ...anims.map(a => { const t = a.effect.getComputedTiming(); return (t.delay || 0) + (t.activeDuration || 0); }));
+    const tiles = [...document.querySelectorAll('.site-dossier .site-tile, .site-dossier .site-frag')];
+    const labels = [...document.querySelectorAll('.site-dossier :is(.site-tess-family, .site-tess-title, h3, .site-flag)')].filter(l => !tiles.some(t => t.contains(l)));
+    const hits = [];
+    for (let k = 0; k <= 240 && hits.length < 3; k++) {
+      anims.forEach(a => { a.currentTime = total * k / 240; });
+      const r = tiles.map(e => e.getBoundingClientRect());
+      r.forEach((a, i) => r.slice(i + 1).forEach((b, j) => { if (meets(a, b)) hits.push(`pièces ${i} et ${i + j + 1} à ${Math.round(total * k / 240)} ms`); }));
+      for (const l of labels) { const rg = document.createRange(); rg.selectNodeContents(l); for (const q of rg.getClientRects()) if (r.some(t => meets(t, q, 0.5))) hits.push(`« ${l.textContent.trim().slice(0, 20)} » à ${Math.round(total * k / 240)} ms`); }
+    }
+    anims.forEach(a => a.finish());
+    const rows = {};
+    for (const f of document.querySelectorAll('.site-frag')) (rows[Math.round(f.getBoundingClientRect().top)] ||= []).push([f.querySelector('.site-frag-kind').getBoundingClientRect().height, f.querySelector('.site-frag-body').getBoundingClientRect().top]);
+    const uneven = Object.values(rows).filter(r => r.some(x => Math.abs(x[0] - r[0][0]) > 0.5 || Math.abs(x[1] - r[0][1]) > 0.5)).length;
+    const textTop = el => { const tn = [...el.childNodes].find(n => n.nodeType === 3 && n.textContent.trim()); if (!tn) return null; const rg = document.createRange(); rg.selectNodeContents(tn); return rg.getBoundingClientRect().top; };
+    const tiers = [];
+    for (const t of innerWidth < 640 ? [] : document.querySelectorAll('.site-proof-tier')) {
+      const cell = [...t.closest('tr').querySelectorAll('*')].find(el => [...el.childNodes].some(n => n.nodeType === 3 && /^(P\d+|N\/D|–)$/.test(n.textContent.trim())));
+      const d = cell ? textTop(t) - textTop(cell) : 0;
+      if (Math.abs(d) > 0.6) tiers.push(`${t.textContent.trim().slice(0, 16)} ${d.toFixed(1)} px`);
+    }
+    // Motifs coupés : caractères d'une même occurrence sur deux lignes
+    const isBlock = el => { const d = getComputedStyle(el).display; return !d.startsWith('inline') && d !== 'contents'; };
+    const blocks = new Set(); const w = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) { let e = n.parentElement; while (e && !isBlock(e)) e = e.parentElement; if (e) blocks.add(e); }
+    const broken = [];
+    for (const blk of blocks) {
+      if (blk.closest('svg, .sr-only') || !blk.offsetParent) continue;
+      const chars = []; const tw = document.createTreeWalker(blk, NodeFilter.SHOW_TEXT);
+      for (let t = tw.nextNode(); t; t = tw.nextNode()) { let e = t.parentElement, own = true; while (e && e !== blk) { if (isBlock(e) || e.classList.contains('sr-only')) { own = false; break; } e = e.parentElement; } if (own) for (let i = 0; i < t.data.length; i++) chars.push([t, i]); }
+      const txt = chars.map(([t, i]) => t.data[i]).join('').replace(/ /g, ' ');
+      for (const p of pats) for (const m of txt.matchAll(new RegExp(p, 'g'))) {
+        let prev = null, lines = 1;
+        for (let i = m.index; i < m.index + m[0].length; i++) { const [t, j] = chars[i]; if (/\s/.test(t.data[j])) continue; const rg = document.createRange(); rg.setStart(t, j); rg.setEnd(t, j + 1); const q = rg.getClientRects()[0]; if (!q || !q.width) continue; if (prev && (q.top >= prev.bottom - 2 || q.left < prev.left - 1)) lines++; prev = q; }
+        if (lines > 1) broken.push(m[0]);
+      }
+    }
+    return { n: anims.length, hits, uneven, tiers, broken };
+  }, NO_BREAK);
+  check('layout', `/ à ${width} px : assemblage sans chevauchement (${s.n} animations)`, s.n > 0 && s.hits.length === 0, s.hits.join(' | '));
+  check('layout', `/ à ${width} px : intitulés et corps des pièces alignés par rangée, palier sur la ligne de sa valeur`, s.uneven === 0 && s.tiers.length === 0, `${s.uneven} rangée(s) ${s.tiers.join(' | ')}`);
+  check('layout', `/ à ${width} px : rapports, unités et légende des paliers jamais coupés`, s.broken.length === 0, s.broken.join(' | '));
+  if (width >= 1024) {
+    // cinq cellules du fil en ligne : chaque étiquette (« Pièce du dossier » à 1 024 px) tient sur une ligne
+    const wrapped = await page.evaluate(() => [...document.querySelectorAll('.site-chain .site-eyebrow')].filter(e => {
+      const rg = document.createRange(); rg.selectNodeContents(e);
+      return new Set([...rg.getClientRects()].filter(q => q.width > 0).map(q => Math.round(q.bottom))).size > 1;
+    }).map(e => e.textContent.trim()));
+    check('layout', `/ à ${width} px : étiquettes des cellules du fil sur une ligne`, wrapped.length === 0, wrapped.join(' | '));
+  }
+  await ctx.close();
+}
+
+// En-tête : la navigation est centrée sur l'axe de la page dès qu'elle s'affiche (768 px), sans toucher ses voisins
+for (const width of [768, 1024, 1440, 1600]) {
+  const { ctx, page } = await open('/', { viewport: { width, height: 900 } });
+  const r = await page.evaluate(() => {
+    const kids = [...document.querySelector('.site-header-row').children].map(e => e.getBoundingClientRect());
+    return { off: (kids[1].left + kids[1].right) / 2 - innerWidth / 2, gaps: [kids[1].left - kids[0].right, kids[2].left - kids[1].right] };
+  });
+  check('layout', `en-tête à ${width} px : navigation centrée (± 1 px), à 8 px au moins de ses voisins`, Math.abs(r.off) <= 1 && r.gaps.every(g => g >= 8), `décalage ${r.off.toFixed(1)} px, écarts ${r.gaps.map(g => g.toFixed(0)).join(' / ')}`);
+  await ctx.close();
+}
+
+// Récit : la tuile du fil de chaque étape s'allume pendant que le texte de l'étape est collé, jamais avant ni après
+for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 720 }]) {
+  const { ctx, page } = await open('/', { viewport });
+  await scrollThrough(page);
+  const [from, to] = await page.evaluate(() => { const r = document.querySelector('.site-narr').getBoundingClientRect(); return [Math.round(r.top + scrollY - innerHeight), Math.round(r.bottom + scrollY)]; });
+  const steps = [];
+  for (let y = from; y <= to; y += 8) {
+    const row = await page.evaluate(async y => {
+      scrollTo(0, y); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return [...document.querySelectorAll('.site-narr-step')].map(s => {
+        const text = s.querySelector('.site-narr-text'), top = parseFloat(getComputedStyle(text).top);
+        const tile = s.querySelector('.site-narr-fig .site-progress-tiles li[data-state="current"]');
+        const scale = new DOMMatrix(getComputedStyle(tile).transform === 'none' ? undefined : getComputedStyle(tile).transform).a;
+        return { stuck: Math.abs(text.getBoundingClientRect().top - top) < 0.6 && s.getBoundingClientRect().top < top - 0.5, moving: scale > 0.401 && scale < 0.999 };
+      });
+    }, y);
+    row.forEach((s, i) => { steps[i] ||= { moving: 0, outside: 0 }; if (s.moving) { steps[i].moving++; if (!s.stuck) steps[i].outside++; } });
+  }
+  // une mesure de tolérance à la frontière exacte du collage (arrondi au demi-pixel)
+  check('motion', `/ ${viewport.width} × ${viewport.height} : tuile du fil animée pendant le collage du texte seulement`, steps.length === 5 && steps.every(s => s.moving > 0 && s.outside <= 1), steps.map((s, i) => `étape ${i + 1} : ${s.moving * 8} px, ${s.outside * 8} hors collage`).join(' · '));
+  await ctx.close();
+}
+
+// ----- Recherche dans la FAQ (Démarrer) : sans accents ni casse, décompte annoncé, message si rien -----
+{
+  const { ctx, page } = await open('/help');
+  const total = await page.locator('[data-faq-item]').count();
+  const read = () => page.evaluate(() => ({
+    shown: [...document.querySelectorAll('[data-faq-item]')].filter(e => !e.hidden).length,
+    count: document.querySelector('[data-faq-count]')?.textContent ?? '',
+    empty: document.querySelector('[data-faq-empty]')?.hidden === false,
+  }));
+  const visible = await page.isVisible('#faq-recherche');
+  await page.fill('#faq-recherche', 'VALEUR manque');
+  await page.waitForTimeout(500);
+  const some = await read();
+  await page.fill('#faq-recherche', 'zzzz');
+  await page.waitForTimeout(500);
+  const none = await read();
+  await page.fill('#faq-recherche', '');
+  await page.waitForTimeout(500);
+  const all = await read();
+  check('keyboard', '/help recherche dans la FAQ : champ révélé, filtre, décompte et message', visible && some.shown >= 1 && some.shown < total && some.count.endsWith(`sur ${total}`) && !some.empty
+    && none.shown === 0 && none.empty && all.shown === total && all.count === '' && !all.empty, JSON.stringify({ total, some, none, all }));
+  await ctx.close();
+}
+
+// ----- Cibles : tout contrôle mesure au moins 44 × 44 px (taille de WCAG 2.5.5), sauf un lien dans une phrase -----
+// (exception « inline » de 2.5.8). Un lien seul dans son bloc est mesuré, même affiché en ligne.
+for (const path of ['/', '/features', '/pricing', '/help']) {
+  for (const [device, viewport] of Object.entries(VIEWPORTS)) {
+    const { ctx, page } = await open(path, { viewport });
+    const small = await page.evaluate(() => {
+      const blockOf = e => { let p = e.parentElement; while (p && getComputedStyle(p).display === 'inline') p = p.parentElement; return p; };
+      const inSentence = e => e.tagName === 'A' && getComputedStyle(e).display === 'inline' && blockOf(e)?.textContent.trim() !== e.textContent.trim();
+      return [...document.querySelectorAll('a, button, summary, input, select')]
+      .filter(e => !inSentence(e) && !e.classList.contains('site-skip'))
+      .map(e => ({ e, r: e.getBoundingClientRect() }))
+      .filter(({ r }) => r.width > 0 && (r.width < 44 || r.height < 44))
+      .map(({ e, r }) => `${e.tagName.toLowerCase()} « ${(e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 30)} » ${Math.round(r.width)}×${Math.round(r.height)}`);
+    });
+    check('keyboard', `${path} ${device} : cibles d'au moins 44 × 44 px`, small.length === 0, small.slice(0, 4).join(' | '));
+    await ctx.close();
+  }
+}
+
+// ----- Pied de page : en deux colonnes, la première garde le logo et sa mention, sans chevaucher la navigation -----
+for (const width of [768, 900, 1024, 1440]) {
+  const { ctx, page } = await open('/', { viewport: { width, height: 900 } });
+  const issues = await page.evaluate(() => {
+    const [info, nav] = [...document.querySelector('.site-footer-grid').children];
+    const box = info.getBoundingClientRect(), navBox = nav.getBoundingClientRect();
+    const meets = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    return [...info.querySelectorAll('svg, p')].map(e => ({ e, r: e.getBoundingClientRect() })).filter(({ r }) => r.width > 0)
+      .filter(({ r }) => r.left < box.left - 1 || r.right > box.right + 1 || meets(r, navBox))
+      .map(({ e, r }) => `${e.tagName.toLowerCase()} ${Math.round(r.left)}-${Math.round(r.right)} (colonne ${Math.round(box.left)}-${Math.round(box.right)})`);
+  });
+  check('layout', `pied de page à ${width} px : logo et mention dans leur colonne, sans chevauchement`, issues.length === 0, issues.slice(0, 3).join(' | '));
   await ctx.close();
 }
 
