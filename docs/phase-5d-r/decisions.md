@@ -138,9 +138,12 @@ comes once per session.
 - Three simplifications of the `/features` step grid (start alignment, two tracks, inline offer tags):
   pixel-identical, no measurable gain.
 - Deferred rendering (`content-visibility: auto`) of the later steps and of the method section of `/features`, on
-  small screens only or at every width: within the noise over 40 passes (at desktop width the small-screen variant
-  adds only a rule that does not apply at that width, yet measured 4 ms apart from the build of the time (`4c3aae8`)), and contrary to
-  the rule that short pages do without it.
+  small screens only or at every width, first tried on `4c3aae8`: within the noise over 40 passes (at desktop width
+  the small-screen variant adds only a rule that does not apply at that width, yet measured 4 ms apart from the build
+  of the time). Measured again on `ed06b9b`, 60 passes against two copies of that build in rotation, the small-screen
+  variant gained 6.8 % on mobile and was kept below 1,024 px (`d1a1d42`), then limited to the first paint
+  ([below](#deferred-rendering-first-paint-only)); the every-width variant still gained nothing on desktop, where the
+  page almost fits in the browser's proximity margin.
 - `optimizeUniversalDefaults` for the application as well: out of scope (the application's pages are frozen, and its
   stylesheet would change for every page).
 
@@ -298,11 +301,65 @@ a dot (the wording of the code and of this document).
 | Hero and steps 1 and 2: text column aligned to the top of a taller figure | In normal motion the step text sticks while its figure scrolls past; centring it would undo that. The hero keeps a top-aligned composition |
 | Context card of step 4 at 320 and 330 px: offer tag under "Recrutement :" | The pair (270 px) is wider than its box (254 px); the tag stays with its own label |
 | Player database preview at 320 px: names and positions on two lines | The preview keeps the module's real columns; at that width they leave two lines to a name and its position, nothing is cut or hidden |
-| Page height changes while scrolling the home page | Deferred rendering (`content-visibility: auto`) replaces the reserved size by the real height of each section as it renders; no visible shift (lab CLS after scrolling the whole page: 0.0001 on desktop, 0.0004 on mobile) |
+| Page height settles just after load on the home page and on `/features` below 1,024 px | `site.ts` releases the deferred blocks one per frame after load (13 on the home page, 6 on `/features`), and each replaces its reserved size by its real height below the window; no visible shift (`check:site`: CLS under 0.01 over a full scroll) |
 | Section 05: the two preview columns now end at the same height, leaving space inside the shorter frame | Preferred to frames of different heights side by side |
 | A long parenthesis or a list inside a sentence can wrap ("(ajustées à la possession)", "Taille, / pied fort et date de naissance") | Ordinary line breaking of running text; only short groups whose parts make no sense apart are kept together |
 | A preview label or breadcrumb ending a line on a short word at narrow widths ("contraintes / d'exemple", "réseau de / passes" from 320 to 340 px) | Labels, not headings: the rule that ties an article to its noun applies to headings; nothing is cut or overlaps |
 | Tile label "Part des passes de / l'équipe, %" | Label from `metricLabel`, shared with the application; ordinary wrapping in a fixed-width tile |
+
+## Deferred rendering, first paint only
+
+**Problem.** The home sections after the hero and the narrative steps (`80e6e16`), then the later stages and the
+method section of `/features` below 1,024 px (`d1a1d42`), used `content-visibility: auto` for its cost at load and on
+a theme change. A last adversarial review of `d1a1d42` found what keeping them skipped costs in Chromium 158; each
+point was reproduced on the production build:
+
+- **Accessibility (P1, on the home page since `80e6e16`).** A skipped block is dropped from the accessibility tree
+  (`ignored`, reason `notRendered`): its headings and links are missing for screen readers until the visitor scrolls
+  near it. At load at 390 × 844 px, 3 of the 21 headings of the home page were exposed.
+- **Restored position.** On a reload or a back navigation without cache, the browser restores the scroll position
+  against the reserved sizes (900 and 640 px) rather than the real heights, so the page reopened elsewhere.
+- **End key.** It stopped short of the bottom where the reserved sizes underestimated the blocks: the page grew as
+  they rendered.
+- **Print.** A contained section forms a stacking context; in the text of the PDF, the footer came before the end
+  of the page.
+- Paint containment also aligns the content of a skipped block to whole pixels when `5vw` is fractional (0.5 px at
+  most, no layout change): kept, with a comment.
+
+**Decision: skip only before the first paint.**
+
+- The rules sit inside `@media screen`: print lays out every block.
+- `site.ts` releases the blocks (`content-visibility: visible` inline) one per animation frame, starting two frames
+  after `load`, so no long task follows the load; it releases all of them at once when the navigation is a reload or
+  a back / forward navigation, before the browser applies the restored position (the module runs first, checked in
+  Chromium).
+- Without script (`data-theme` absent: `theme/boot.js` always sets it), the stylesheet defers nothing.
+- The stylesheet and `site.ts` use the same four selectors (unit test). `check:site` checks, on `/features` from 320
+  to 1,440 px and on the home page at 390 and 1,440 px: no block still skipped after load and the same headings in
+  the accessibility tree as in the document, the End key reaching the real bottom, CLS under 0.01 over a full scroll,
+  the restored position on reload in portrait and landscape, the stylesheet alone (script blocked: number of deferred
+  blocks, focus ring whole and visible inside a skipped block), nothing deferred in print.
+
+**Breakpoint of `/features`.** Kept at 1,024 px: in the same rotation (40 passes, 4× CPU, LCP against the build
+before `d1a1d42`), −5.6 % at 768 × 1,024 and −6.7 % at 1,023 × 768 (90 % intervals −8.9 to −2.2 and −10.9 to −4.4),
+while a 768 px breakpoint gains nothing at these sizes (0.0 %).
+
+**Cost accepted: the theme toggle restyles every released block.** Under 4× CPU (11 passes, three builds in
+rotation), the theme toggle on the home page takes 104 ms on desktop (128 at worst) against 56 ms before the phase
+and with the blocks kept skipped, and 80 ms on mobile (96 at worst) against 48 ms: under the 200 ms INP budget,
+above the 10 % rule for lab metrics. In the same 11 passes, LCP stays close to that of the version that kept the
+blocks skipped (home 208 against 200 ms on desktop, 204 against 196 ms on mobile; before the phase 216 and 208 ms;
+the 60-pass series is in the final report, section 5), and no long task follows the load (one of 52 ms in 44 loads). Accepted: headings and links available to screen readers from
+the load outweigh a slower toggle that stays under the budget.
+
+**Rejected.**
+
+| Alternative | Why not |
+|---|---|
+| Keep the blocks skipped (`d1a1d42`) | Accessibility gap, restored position, End key and print (above) |
+| Larger reserved sizes | Only moves the error of the restored position and of the End key; leaves the accessibility gap |
+| Release every block at once after load | One task of 96 to 114 ms under 4× CPU on the home page |
+| No deferred rendering | Gives back the cost at first paint: the first version of the home page measured LCP 264 → 324 ms on desktop before deferral (final report, section 5); `/features` loses its gain on small screens |
 
 ## Measurements kept for the decision
 

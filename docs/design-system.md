@@ -931,12 +931,17 @@ from a statistic to a scouting report. Full report: [docs/phase-5d-r/final-repor
 - **Checks.** `npm run check:site` verifies, in Chromium, no animation, transition or sticky element under reduced
   motion on every route, transform-only and loop-free animations, sticky text on desktop only, the FAQ search, and
   target sizes. Firefox and WebKit are not installed in this environment and were not checked.
-- **Rendering cost.** On the home page, the sections after the hero (`.site-hero-home ~ .site-section`) and each
-  narrative step use `content-visibility: auto` (reserved size `auto 900px` and `auto 640px`): a section far from the
-  viewport costs no style or layout at load or on a theme change, and stays in the accessibility tree, find-in-page
-  and the tab order. Not on the short pages: all their sections sit within Chromium's proximity margin and are
-  unlocked at once, so it only adds a style and layout pass before the first paint. Nothing may overflow a section (no
-  fixed element, no counter) and a piece's entry offset (32 px) stays inside its step's padding (56 px). Under
+- **Rendering cost.** On screen (`@media screen`), the home sections after the hero (`.site-hero-home ~ .site-section`)
+  and each narrative step, and on `/features` below 1,024 px the stages after the first and the "Method" section, use
+  `content-visibility: auto` (reserved size `auto 900px` and `auto 640px`): a block far from the viewport costs no
+  style or layout before the first paint. For the first paint only: Chromium drops a skipped block from the
+  accessibility tree, so after `load` `site.ts` releases the blocks one per frame, and all at once when the browser
+  restores a scroll position (reload, back without cache); without script nothing is deferred. The selectors of
+  `site.ts` (`DEFERRED_BLOCKS`) and of the stylesheet are the same (test). Not on the other short pages: all their
+  sections sit within Chromium's proximity margin and are unlocked at once, so it only adds a style and layout pass
+  before the first paint. Nothing may overflow a block (no fixed element, no counter), a piece's entry offset (32 px)
+  stays inside its step's padding (56 px), and a focus ring inside a deferred block stays inside the padding of
+  `.site-wrap` ([decision](phase-5d-r/decisions.md#deferred-rendering-first-paint-only)). Under
   reduced motion the public pages run no transition at all (`transition-property: none` on the root, the body, `.site`
   and everything inside it): the global rule of `styles/index.css` only shortens transitions to 0.01 ms, and with the
   default property `all` a theme change started one on every element. Measured under 4× CPU throttling: [final report](phase-5d-r/final-report.md#5-performance).

@@ -70,10 +70,14 @@ build of `60e15f8`, served locally with throw-away credentials.
   from 1,024 × 720 px. Transform only, no loop, no opacity on content, nothing under reduced motion. Animations and
   the sticky text apply only inside a `data-motion` zone (a test checks every selector); the short transitions
   (button colours, the rotation of the FAQ sign) are declared outside it and removed under reduced motion.
-- **Rendering cost.** On the home page, each section after the hero and each narrative step use
-  `content-visibility: auto` with a reserved size (`auto 900px`, `auto 640px`): Chromium skips style and layout of
-  the sections far from the viewport at load and on a theme change, and they stay in the accessibility tree,
-  find-in-page and the tab order. The short pages do without it (section 5). Under reduced motion
+- **Rendering cost.** On screen, each home section after the hero and each narrative step, and on `/features` below
+  1,024 px the stages after the first and the "Method" section, use `content-visibility: auto` with a reserved size
+  (`auto 900px`, `auto 640px`): Chromium skips their style and layout before the first paint. This deferral is for the
+  first paint only: after `load`, `site.ts` releases the blocks one per frame (`content-visibility: visible` inline), and
+  all of them at once when the browser restores a scroll position (reload, back without cache); without the script and
+  in print nothing is deferred. A block still skipped is dropped from Chromium's accessibility tree, so keeping them
+  skipped hid headings and links from screen readers (section 8). The other short pages do without it (section 5).
+  Under reduced motion
   `styles/site.css` sets `transition-property: none` on the root, the body, `.site` and everything inside it
   (section 5).
 - **Module split.** `availability()` moved to `components/site/availability.ts` (move only, re-exported), FAQ search
