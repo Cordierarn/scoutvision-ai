@@ -76,7 +76,9 @@ build of `60e15f8`, served locally with throw-away credentials.
   first paint only: after `load`, `site.ts` releases the blocks one per frame (`content-visibility: visible` inline), and
   all of them at once when the browser restores a scroll position (reload, back without cache); without the script and
   in print nothing is deferred. A block still skipped is dropped from Chromium's accessibility tree, so keeping them
-  skipped hid headings and links from screen readers (section 8). The other short pages do without it (section 5).
+  skipped hid headings and links from screen readers (section 8). A pointer click on the theme toggle defers them
+  again for the change and releases them the same way; from the keyboard, or from an assistive technology that sends
+  a click without a pointer, the toggle defers nothing (section 6). The other short pages do without it (section 5).
   Under reduced motion
   `styles/site.css` sets `transition-property: none` on the root, the body, `.site` and everything inside it
   (section 5).
@@ -107,44 +109,43 @@ are unchanged, so there is no licence delta and no removal test to run. Measurem
 Lab data only: no field data (CrUX) exists for these pages and none is claimed. Three production builds were served
 side by side on the same machine, with nothing else running: **before** (`60e15f8`, main before the phase), the
 **previous version** of this pull request (`d59df4f`, public pages on the application's stylesheet) and the **final**
-build (`ed06b9b`, the last code change: base stylesheet of `4c3aae8` plus the fixes of the three visual reviews of section 8). The
-4× CPU series load the builds in the same session; Lighthouse ran on "before" and "final" in that session, and its
-figures for the previous version come from an earlier run.
+build (`efd60e7`: base stylesheet of `4c3aae8`, the fixes of the visual reviews of section 8 and deferred rendering
+for the first paint only). The 4× CPU series load the builds in the same session; Lighthouse ran on "before" and
+"final" in that session, and its figures for the previous version come from an earlier run. `79147d8`, the last code
+change, only changes what a pointer click on the theme toggle does: the toggle figures below were measured on it.
 
 **Lighthouse** 13.6.0 through `@lhci/cli` 0.16.1, mobile preset (simulated throttling), median of 5 runs per route.
 
 | Route | Build | Perf. | A11y | Best pr. | SEO | FCP | LCP | CLS | TBT | Transfer | Requests | Document |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `/` | before | 100 | 100 | 100 | 100 | 903 ms | 903 ms | 0.0001 | 0 ms | 136,615 B | 11 | 13,997 B |
-| `/` | final | 100 | 100 | 100 | 100 | 752 ms | 752 ms | 0.0005 | 0 ms | 130,020 B | 10 | 14,112 B |
-| `/features` | before | 100 | 100 | 100 | 100 | 901 ms | 901 ms | 0.0006 | 0 ms | 130,928 B | 11 | 8,310 B |
-| `/features` | final | 100 | 100 | 100 | 100 | 752 ms | 752 ms | 0.0001 | 0 ms | 123,061 B | 10 | 7,153 B |
-| `/pricing` | before | 100 | 100 | 100 | 100 | 903 ms | 903 ms | 0 | 0 ms | 133,088 B | 11 | 10,470 B |
-| `/pricing` | final | 100 | 100 | 100 | 100 | 753 ms | 753 ms | 0 | 0 ms | 122,317 B | 10 | 6,409 B |
-| `/help` | before | 100 | 100 | 100 | 100 | 905 ms | 905 ms | 0.0006 | 0 ms | 130,634 B | 11 | 8,016 B |
-| `/help` | final | 100 | 100 | 100 | 100 | 753 ms | 753 ms | 0 | 10 ms | 122,610 B | 10 | 6,702 B |
+| `/` | before | 100 | 100 | 100 | 100 | 902 ms | 902 ms | 0.0001 | 0 ms | 136,615 B | 11 | 13,997 B |
+| `/` | final | 100 | 100 | 100 | 100 | 753 ms | 753 ms | 0.0005 | 0 ms | 130,527 B | 10 | 14,146 B |
+| `/features` | before | 100 | 100 | 100 | 100 | 902 ms | 902 ms | 0 | 0 ms | 130,928 B | 11 | 8,310 B |
+| `/features` | final | 100 | 100 | 100 | 100 | 752 ms | 752 ms | 0.0001 | 0 ms | 123,514 B | 10 | 7,133 B |
+| `/pricing` | before | 100 | 100 | 100 | 100 | 903 ms | 903 ms | 0.0006 | 0 ms | 133,088 B | 11 | 10,470 B |
+| `/pricing` | final | 100 | 100 | 100 | 100 | 757 ms | 757 ms | 0 | 0 ms | 122,788 B | 10 | 6,407 B |
+| `/help` | before | 100 | 100 | 100 | 100 | 902 ms | 902 ms | 0 | 0 ms | 130,634 B | 11 | 8,016 B |
+| `/help` | final | 100 | 100 | 100 | 100 | 753 ms | 753 ms | 0 | 4 ms | 123,067 B | 10 | 6,686 B |
 
-FCP, LCP and Speed Index drop by about 150 ms (−17 %) on every route: the public pages now load one stylesheet of
-13.1 KB instead of two (20.1 KB), one render-blocking request fewer (see "Rendering cost" below). The previous version
+FCP, LCP and Speed Index drop by about 150 ms (−16 to −17 %) on every route: the public pages now load one stylesheet
+of 13.4 KB instead of two (20.1 KB), one render-blocking request fewer (see "Rendering cost" below). The previous version
 measured 903 to 906 ms with the same transfer as before plus 0.2 to 4.2 KB. SEO 100 because all builds were measured
 with indexing on, as in the CI job; with the default (indexing off) the `is-crawlable` audit fails on purpose.
 
-Two values close to zero move up, each far under its threshold (CLS 0.1, TBT 200 ms): **CLS on `/`**
-0.0001 → 0.0005 (0.0005 in five runs out of five; before 0.0001 in three runs and 0.0007 in two) and **TBT on
-`/help`** 0 → 10 ms (runs 0 ms five times before; 10, 0, 14, 9 and 13 ms after). CLS is lower than before on
-`/features` (0.0006 → 0.0001) and `/help` (0.0006 → 0). The TBT of `/` stays at 0 ms at the median, but its first
-run measured 232 ms (runs 232, 0, 0, 26 and 0 ms; five long tasks of 84 to 192 ms in that run, the first of the
-session, against one or two in the others; before, 0 ms five times). Ten more runs of the final build (five before and five
-after five runs of "before") measured 0 to 6 ms (medians 2 and 3 ms; "before" 0 ms five times): the 232 ms run did
-not recur. In the 60-pass 4× CPU series below,
-which loads the builds in rotation, the blocking time at load of `/` goes from 39 to 38 ms on desktop and from 44 to
-42 ms on mobile, and that of `/help` from 0 to 7 ms on desktop and from 4 to 8 ms on mobile. The remaining shift of
+Three values close to zero move up, each far under its threshold (CLS 0.1, TBT 200 ms): **CLS on `/`**
+0.0001 → 0.0005 (0.0005 in five runs out of five; before 0.0001 in four runs and 0.0019 in one), **CLS on
+`/features`** 0 → 0.0001 (before 0.0006 in one run of five) and **TBT on `/help`** 0 → 4 ms (runs 0 ms five times
+before; 0, 0, 4, 5 and 5 ms after). CLS is lower than before on `/pricing` (0.0006 → 0). The TBT of `/` stays at 0 ms
+(runs 0, 2, 0, 0 and 1 ms); an earlier session of `ed06b9b` measured one run at 232 ms, the first of that session,
+which ten more runs did not reproduce (0 to 6 ms). In the 60-pass 4× CPU series below, which loads the builds in
+rotation, the blocking time at load of `/` stays at 38 ms on desktop and goes from 40 to 32 ms on mobile, and that of
+`/help` from 0 to 4 ms on desktop and stays at 0 ms on mobile. The remaining shift of
 `/` is the hero's "Se connecter" link moving by a fraction of a pixel when IBM Plex Sans Medium replaces its fallback
 in the "Voir les offres" button beside it, a shift the baseline has as well (0.0007 in two of its runs).
 
 **Budgets.** LCP ≤ 2.5 s, CLS ≤ 0.1 and performance ≥ 90: met on every route. No Lighthouse lab metric more than 10 %
 worse: met on every route for performance (unchanged at 100), FCP, LCP, Speed Index, transfer and requests (all better
-than before); the exceptions are the two values close to zero above. INP has no field data; interaction latency under
+than before); the exceptions are the three values close to zero above. INP has no field data; interaction latency under
 4× CPU is below.
 
 **CPU 4× throttling.** Lighthouse simulates its throttling and does not show main-thread cost, so the four routes were
@@ -155,51 +156,56 @@ rotation (order reversed every other pass); LCP from `PerformanceObserver`, bloc
 
 | Route | Device | Before | Previous version | Final | Final vs before (90 % interval) |
 |---|---|---|---|---|---|
-| `/` | desktop | 216 ms | 214 ms (−0.9 %) | 206 ms | −4.6 % (−5.6 to +3.8) |
-| `/features` | desktop | 180 ms | 190 ms (+5.6 %) | 182 ms | +1.1 % (−2.2 to +6.8) |
-| `/pricing` | desktop | 188 ms | 200 ms (+6.4 %) | 192 ms | +2.1 % (−4.2 to +4.3) |
-| `/help` | desktop | 180 ms | 184 ms (+2.2 %) | 180 ms | 0.0 % (−3.2 to +3.4) |
-| `/` | mobile | 216 ms | 208 ms (−3.7 %) | 212 ms | −1.9 % (−3.6 to +1.9) |
-| `/features` | mobile | 176 ms | 190 ms (+8.0 %) | 182 ms | +3.4 % (0.0 to +6.8) |
-| `/pricing` | mobile | 192 ms | 194 ms (+1.0 %) | 186 ms | −3.1 % (−6.1 to 0.0) |
-| `/help` | mobile | 176 ms | 176 ms (0.0 %) | 180 ms | +2.3 % (0.0 to +8.2) |
+| `/` | desktop | 208 ms | 204 ms (−1.9 %) | 200 ms | −3.8 % (−5.7 to 0.0) |
+| `/features` | desktop | 170 ms | 184 ms (+8.2 %) | 176 ms | +3.5 % (−2.3 to +7.1) |
+| `/pricing` | desktop | 188 ms | 188 ms (0.0 %) | 184 ms | −2.1 % (−4.3 to 0.0) |
+| `/help` | desktop | 164 ms | 176 ms (+7.3 %) | 168 ms | +2.4 % (0.0 to +7.5) |
+| `/` | mobile | 200 ms | 192 ms (−4.0 %) | 200 ms | 0.0 % (−3.9 to +2.0) |
+| `/features` | mobile | 164 ms | 180 ms (+9.8 %) | 158 ms | −3.7 % (−8.2 to +1.2) |
+| `/pricing` | mobile | 184 ms | 188 ms (+2.2 %) | 180 ms | −2.2 % (−4.3 to +2.2) |
+| `/help` | mobile | 160 ms | 176 ms (+10.0 %) | 168 ms | +5.0 % (−1.2 to +7.7) |
 
-Blocking time at load (median; before → previous version → final): desktop `/` 39 → 41 → 38 ms, `/features`
-6 → 14 → 15 ms, `/pricing` 29 → 30 → 23 ms, `/help` 0 → 9 → 7 ms; mobile `/` 44 → 37 → 42 ms, `/features`
-7 → 22 → 10 ms, `/pricing` 26 → 31 → 19 ms, `/help` 4 → 10 → 8 ms.
+Blocking time at load (median; before → previous version → final): desktop `/` 38 → 37 → 38 ms, `/features`
+5 → 16 → 3 ms, `/pricing` 20 → 14 → 10 ms, `/help` 0 → 9 → 4 ms; mobile `/` 40 → 32 → 32 ms, `/features`
+0 → 15 → 0 ms, `/pricing` 5 → 25 → 11 ms, `/help` 0 → 5 → 0 ms.
 
 Read against the 10 % budget: the final median is within budget on every route and device, and so is the upper bound
-of every 90 % interval (+8.2 % at most, mobile `/help`). It is faster than before on three of the eight pairs, equal
-on desktop `/help`, and 1.1 to 3.4 % slower on the four others (desktop `/features` and `/pricing`, mobile
-`/features` and `/help`), with intervals that all include zero (mobile `/features` and `/help` at their lower bound).
+of every 90 % interval (+7.7 % at most, mobile `/help`). It is faster than before on four of the eight pairs (mobile
+`/features` −3.7 %), equal on mobile `/`, and 2.4 to 5.0 % slower on the three others (desktop `/features` and
+`/help`, mobile `/help`), with intervals that all include zero (desktop `/help` at its lower bound).
 LCP values come in steps of a few milliseconds, so the resampled differences are lumpy and a median can sit near one
-end of its interval (desktop `/`); with 60 other seeds the final build's bounds move by 1.3 points at most. These intervals
-replace the ones first published, computed by a measurement script whose random generator was faulty (floating-point
-arithmetic, a period of 10,466 draws): two bounds moved, by 0.8 point at most (desktop `/pricing` lower bound −5.0 →
-−4.2 %). The previous version stays within budget at the median in this series, but the upper bound of its
-interval is above 10 % on three pairs (desktop `/features` and `/pricing`, mobile `/features`). At about 200 ms one
-series moves by several percent from the next: the previous version gave desktop `/features` +9.2 %, +13.5 % and
-+5.6 % in the last three series, and mobile `/features` +4.5 %, +12.5 %, +8.2 %, +11.7 % and +8.0 % in five.
+end of its interval (desktop `/`); with 60 other seeds the final build's bounds move by 1.2 points at most. Intervals
+published for earlier builds were first computed by a measurement script whose random generator was faulty
+(floating-point arithmetic, a period of 10,466 draws); every interval here comes from the corrected script.
+The previous version stays within budget at the median in this series, but the upper bound of its
+interval is above 10 % on four pairs (desktop `/features` and `/help`, mobile `/features` and `/help`). At about
+200 ms one series moves by several percent from the next: the previous version gave desktop `/features` +9.2 %,
++13.5 %, +5.6 % and +8.2 % in the last four series, and mobile `/features` +4.5 %, +12.5 %, +8.2 %, +11.7 %, +8.0 %
+and +9.8 % in six.
 The builds of a series are therefore always loaded in rotation and only compared within that series.
 
-- **Interaction** (9 passes, before and final loaded alternately; theme toggle on desktop, median and worst, before →
-  final): `/` 56 (96) → 56 (104) ms, `/features` 48 (64) → 40 (56) ms, `/pricing` 48 (88) → 48 (56) ms, `/help`
-  48 (56) → 40 (64) ms; FAQ search on mobile `/help` 16 ms (24 at worst), a feature the baseline does not have. All
-  under the 200 ms INP budget. Scrolling the whole home page: no long task in either build, on desktop and mobile.
+- **Interaction** (theme toggle with the pointer, median and worst, before → final). Home page, 11 passes, three
+  builds in rotation: desktop 56 (80) → 64 (80) ms, mobile 56 (72) → 48 (64) ms, and no long task after the click
+  (on `efd60e7`, which restyled every block on a toggle: 104 (120) and 80 (112) ms, then a long task of up to 92 ms).
+  `/features`, same series: 40 (56) → 40 (56) ms on desktop, 40 (72) → 40 (48) ms on mobile. `/pricing` and `/help`
+  (9 passes, desktop): 56 (56) → 48 (64) ms and 40 (48) → 40 (56) ms. FAQ search on mobile `/help` 16 ms (32 at
+  worst), a feature the baseline does not have. A theme toggle from the keyboard restyles the whole page, as on
+  `efd60e7` (section 14). All under the 200 ms INP budget. Scrolling the whole page (9 passes, `/` and `/features`,
+  desktop and mobile): no long task in either build.
 - **Reduced motion** (5 passes): the global rule of `styles/index.css` shortens transitions to 0.01 ms but leaves
   `transition-property: all`, so on the baseline a theme toggle under reduced motion started a transition on every
   changed property of every element (1,362 on a home page of 491 elements). The public pages now run none (section 3).
 
 | Route (desktop, theme toggle under reduced motion) | Before: transitions started, latency (worst) | Final |
 |---|---|---|
-| `/` | 1,362 · 400 ms (472) | 0 · 48 ms (56) |
-| `/features` | 523 · 168 ms (176) | 0 · 40 ms (56) |
-| `/pricing` | 1,186 · 312 ms (360) | 0 · 48 ms (104) |
-| `/help` | 446 · 128 ms (312) | 0 · 40 ms (56) |
-| `/legal`, `/privacy`, `/terms` | 265 to 332 · 88 to 96 ms | 0 · 32 ms |
+| `/` | 1,362 · 376 ms (432) | 0 · 56 ms (64) |
+| `/features` | 523 · 152 ms (152) | 0 · 40 ms (56) |
+| `/pricing` | 1,186 · 288 ms (336) | 0 · 48 ms (56) |
+| `/help` | 446 · 120 ms (136) | 0 · 40 ms (40) |
+| `/legal`, `/privacy`, `/terms` | 265 to 332 · 88 to 104 ms | 0 · 32 ms |
 
-On mobile: `/` 1,351 transitions and 424 ms (496) against 0 and 56 ms (72); `/help` 434 and 152 ms (232) against 0
-and 40 ms (56).
+On mobile: `/` 1,351 transitions and 296 ms (368) against 0 and 40 ms (48); `/help` 434 and 112 ms (136) against 0
+and 32 ms (40).
 
 **Rendering cost: what regressed and what fixed it.**
 
@@ -250,24 +256,31 @@ and 40 ms (56).
   three intervals against "before" overlap. Traces of the first paint of desktop `/features` (21 passes) put layout
   at 48.1 ms with the rules against 40.4 ms without, a cost that does not show in LCP; on mobile 42.9 against
   40.4 ms. Kept.
-- **What remains.** Layout before the first paint of `/features` still costs about 8 ms more than before under 4×
-  CPU in the final session (desktop 29.2 → 37.1 ms, mobile 30.8 → 38.5 ms, 21 passes, LCP in the same traces
-  188 → 188 ms and 184 → 188 ms; 8 to 12 ms in earlier sessions): the steps use more grid containers (223 → 331
-  layout objects on desktop, 227 → 321 on mobile), and `text-wrap` accounts for part of it on desktop. Tried and not kept,
-  each measured: preloading IBM Plex Sans Medium and SemiBold (removes the relayout at the font swap, 7 to 8 ms of
-  layout, but no LCP gain and one more early request); three simplifications of the step grid (pixel-identical, no
-  measurable gain); deferred rendering (`content-visibility: auto`) of the later steps and of the method section of
-  `/features`, below 1,024 px or at every width (40 passes, mobile 208 and 212 ms against 218 ms for the build of the
-  time, desktop 224 and 212 ms against 220 ms: at desktop width the small-screen variant adds only a rule that does not
-  apply at that width, yet measured 4 ms apart from that build, so these differences are noise).
+- **Deferred rendering, last review (`d1a1d42`, `354f238`, `79147d8`).** Measured again against two copies of
+  `ed06b9b` in rotation (60 passes, 4× CPU), deferring the later stages and the method section of `/features` below
+  1,024 px gained 6.8 % on mobile (`d1a1d42`). The last adversarial review of that commit found that a block kept
+  skipped is missing from the accessibility tree, and three more defects (restored position, End key, print); since
+  `354f238` the blocks are skipped for the first paint only and `site.ts` releases them one per frame after load
+  ([decision](decisions.md#deferred-rendering-first-paint-only)). The released blocks were then restyled on every theme
+  toggle (on `efd60e7`, home page under 4× CPU: 104 ms on desktop and 80 ms on mobile, then a long task of up to
+  92 ms); since `79147d8` a pointer click on the toggle defers them again during the change and releases them the
+  same way (home page 64 and 48 ms, no long task after the click; "Interaction" above).
+- **What remains.** On desktop, layout before the first paint of `/features` still costs about 6.5 ms more than before
+  under 4× CPU (30.1 → 36.6 ms, 21 passes, LCP in the same traces 184 → 180 ms): the steps use more grid containers
+  (223 → 331 layout objects), and `text-wrap` accounts for part of it. On mobile it is back to the level of before
+  (30.8 → 30.1 ms, LCP 180 → 180 ms; previous version 35.7 ms and 184 ms): the later stages are skipped at the first
+  paint (216 → 136 layout objects). Tried and not kept, each measured: preloading IBM Plex Sans Medium and SemiBold
+  (removes the relayout at the font swap, 7 to 8 ms of layout, but no LCP gain and one more early request); three
+  simplifications of the step grid (pixel-identical, no measurable gain); deferred rendering of `/features` at every
+  width (no gain at desktop width, where the page almost fits in the browser's proximity margin).
 
-All measurements in this section were taken on the final code (`ed06b9b`), except the first version, the stylesheet
-experiments and the earlier series named as such.
+All measurements in this section were taken on the final build (`efd60e7`; the toggle figures on `79147d8`), except
+the first version, the stylesheet experiments and the earlier series named as such.
 
 **First round trip.** The redesigned home page first measured LCP 1,058 ms (+17 %) because its gzip document
 (18.4 KB) no longer fitted in the first simulated round trip (about 14 KB). Serving Brotli brought it back under one
-round trip without removing content: 13,222 B as served by the final build (14,112 B with headers in Lighthouse, where
-the home page reaches the same LCP as the shorter routes). Brotli's window spans the whole page: on the previous
+round trip without removing content: 13,226 B as served by the final build (14,146 B with headers in the Lighthouse
+run above, where the home page reaches the same LCP as the shorter routes). Brotli's window spans the whole page: on the previous
 version, 12,952 B with the footer logo drawn in full against 13,031 B with `<use>`. Reusing the header logo in the
 footer cut the gzip document by about 2.8 KB (measured on an earlier version: 18.4 → 15.6 KB), which helps clients
 without Brotli but still leaves them above the first round trip
@@ -277,35 +290,41 @@ without Brotli but still leaves them above the first round trip
 |---|---|---|---|
 | Before (`60e15f8`) | 62,169 B | 13,104 B | — |
 | Before the visual review (`4c3aae8`) | 74,369 B | 15,755 B | 13,042 B |
-| Final (`ed06b9b`) | 77,585 B | 16,007 B | 13,222 B |
+| Final (`fd55063`) | 77,595 B | 15,979 B | 13,226 B |
 
 | Initial load per entry (gzip level 9, files of the Vite manifest) | Before | Previous version | Final | Final vs before |
 |---|---|---|---|---|
-| `site.html` JS (`site.js`, shared chunk) | 3,002 B | 3,388 B | 3,386 B | +384 B (budget +30 KB) |
-| `site.html` CSS | 18,416 B (two files) | 22,265 B (two files) | 12,342 B (one file) | −6,074 B |
+| `site.html` JS (`site.js`, shared chunk) | 3,002 B | 3,388 B | 3,651 B | +649 B (budget +30 KB) |
+| `site.html` CSS | 18,416 B (two files) | 22,265 B (two files) | 12,441 B (one file) | −5,975 B |
 | `index.html` (application) JS / CSS | 466,380 / 17,451 B | 466,387 / 17,306 B | 466,386 / 17,318 B | +6 / −133 B |
 | `login.html` JS / CSS | 93,308 / 17,451 B | 93,312 / 17,306 B | 93,314 / 17,318 B | +6 / −133 B |
 
-The application's stylesheet gains one rule over that of `4c3aae8`, `.text-wrap { text-wrap: wrap }` (12 B): its
-Tailwind configuration scans `components/**`, test files included, and a test of `components/site` contains the word;
-the application does not use the class. Total transfer of the home page in Lighthouse: 136,615 → 130,020 B
-(−6,595 B; budget +150 KB). Fonts unchanged (92 KB, Latin-1 subsets only: a test rejects any glyph outside them,
-which had cost two extra font files and a CLS of 0.070 during the work). Server bundle `dist-server/production.js`:
-289,766 → 352,975 B (page components).
+Final = `fd55063`, the code of `79147d8` with one variable of a test renamed. `site.js` gains the release of the
+deferred blocks and the pointer toggle (+265 B over `ed06b9b`). The application's stylesheet gains one rule over that
+of `4c3aae8`, `.text-wrap { text-wrap: wrap }` (12 B): its Tailwind configuration scans `components/**`, test files
+included, and a test of `components/site` contains the word; the application does not use the class. The same scan
+had added an unused `.ring` utility to both stylesheets from `354f238` (a variable of a test, renamed in `fd55063`):
+the measured build `efd60e7` carries it (public stylesheet 12,580 B, application 17,425 B). Total transfer of the home
+page in Lighthouse: 136,615 → 130,527 B (−6,088 B; budget +150 KB), stylesheet 20,543 → 13,691 B as transferred.
+Fonts unchanged (92 KB, Latin-1 subsets only: a test rejects any glyph outside them, which had cost two extra font
+files and a CLS of 0.070 during the work). Server bundle `dist-server/production.js`: 289,766 → 352,955 B (page
+components).
 
 **Header shift.** The theme toggle was rendered `hidden` and revealed by `site.ts`, a module that runs after the
 first paint, which moved the sign-in link and menu by 52 px (header CLS 0.0006 before the phase, 0.0008 with the
 redesigned header). `theme/boot.js`, the blocking script of the head, always sets `data-theme` before the first
 paint, so the stylesheet now shows the toggle from the first paint and hides it only without script.
 
-**Motion cost.** No script animation, no `requestAnimationFrame`, no canvas or WebGL, no infinite animation (checked
-by `check:site` with `document.getAnimations()`); the animated properties are `transform` only.
+**Motion cost.** No script animation, no canvas or WebGL, no infinite animation (checked by `check:site` with
+`document.getAnimations()`); the animated properties are `transform` only. `requestAnimationFrame` only paces the
+release of the deferred blocks, one per frame after load and after a pointer toggle (13 frames on the home page, 6 on
+`/features` below 1,024 px); it moves nothing.
 
 ## 6. Accessibility
 
 - **axe-core 4.14.1** (WCAG 2.0, 2.1, 2.2 A and AA tags) on 7 routes × desktop and mobile × dark and light:
   **0 violations**.
-- **`npm run check:site`: 363 checks passed, 0 failed** (273 before the phase). New checks: no animation,
+- **`npm run check:site`: 431 checks passed, 0 failed** (273 before the phase). New checks: no animation,
   transition or sticky element under reduced motion on every route after scrolling the whole page, and no transition
   started by the theme toggle; in-page links of `/help` bring their target to the top of the view; animations on
   `transform` only and without loop; sticky narrative text on desktop only; FAQ search in the browser; every
@@ -315,7 +334,18 @@ by `check:site` with `document.getAnimations()`); the animated properties are `t
   number range used as a flex or grid item; at 320, 520, 768, 1,000, 1,024 and 1,440 px, no hero tile touching another
   tile or a label at any of 241 frames of its entry, dossier pieces aligned row by row, each tier on the baseline of its
   value and no forbidden split; navigation on the page axis from 768 to 1,600 px; the narrative's progress tile
-  animated only while the step text is stuck, at 1,440 × 900 and 1,024 × 720 px (section 8).
+  animated only while the step text is stuck, at 1,440 × 900 and 1,024 × 720 px (section 8); deferred rendering
+  (section 3) on `/features` from 320 to 1,440 px and on the home page at 390 and 1,440 px: blocks deferred by the
+  stylesheet alone, none left skipped after load, the End key reaching the real bottom, CLS under 0.01 over a full
+  scroll, the restored position on reload, nothing deferred in print, focus ring whole inside a skipped block; theme
+  toggle with the pointer and from the keyboard on the home page at 390 and 1,440 px and on `/features` at 390 px.
+- **Accessibility tree**: after load, every heading of the document is exposed (21 of 21 on the home page, 12 of 12
+  on `/features` below 1,024 px; at the previous version of this pull request 3 of 21 on the home page at
+  390 × 844 px, decision in [decisions.md](decisions.md#deferred-rendering-first-paint-only)). A theme toggle from
+  the keyboard, or by an assistive technology that sends a click without a pointer (`detail` 0), never removes a
+  heading. A pointer click defers the blocks again for the change: until they are released, about 0.2 s on the home
+  page and 0.1 s on `/features` (5 passes, 1× and 4× CPU), the headings outside the window leave the tree (1 of 21
+  and 4 of 12 exposed just after the click, all of them again afterwards; `check:site`).
 - **Keyboard**: skip link first, same tab order as the visual order, visible focus on every stop (15 to 25 distinct
   stops per route on desktop, 12 to 22 on mobile, final build), nothing obscured by the sticky text (WCAG 2.4.11).
 - **Zoom**: 200 % and 400 % (640 and 320 px CSS) without horizontal scroll on the four routes.
@@ -448,6 +478,19 @@ a chapter label of the review page that described the old cell animation, three 
 generator of the A/B script, whose intervals were recomputed (section 5). Four observations were rejected with the
 reason ([decisions.md](decisions.md#visual-review-before-merge)).
 
+**Deferred rendering review.** After the owner's validation of the shortened home page, deferred rendering was
+extended to `/features` below 1,024 px against the 4× CPU regression (`d1a1d42`, section 5). A last adversarial review
+of that commit, each finding reproduced on the production build in Chromium, confirmed one P1 that dated from the
+first deferral of the home page (`80e6e16`): a skipped block is missing from the accessibility tree, so 18 of the 21
+headings of the home page were out of reach of a screen reader at load on a phone. It also confirmed a wrong restored
+position on reload or back navigation, an End key stopping short of the bottom, and the footer before the end of the
+page in the text of a PDF print. Fixed in `354f238` (blocks skipped for the first paint only, released by `site.ts`;
+nothing deferred in print or without script) with browser checks in `efd60e7`
+([decision](decisions.md#deferred-rendering-first-paint-only)). The released blocks then made the theme toggle restyle
+the whole page (section 5, "Interaction"); `79147d8` defers them again during a pointer toggle only, so the keyboard
+and assistive technologies keep a complete tree. Measuring the final build also found an unused `.ring` utility that a
+test variable had added to both stylesheets in `354f238`, removed in `fd55063` (section 5).
+
 ## 9. Pre-existing issues reported, not changed
 
 | Issue | Where | Why not changed |
@@ -465,19 +508,23 @@ reason ([decisions.md](decisions.md#visual-review-before-merge)).
 | Command | Result |
 |---|---|
 | `npx tsc --noEmit -p .` | pass |
-| `npm test` | 122 files, 1,797 tests passed, 63 skipped (the four database integration files without `DATABASE_URL`, and tests that need `public/data`) |
+| `npm test` | 122 files, 1,798 tests passed, 63 skipped (the four database integration files without `DATABASE_URL`, and tests that need `public/data`) |
 | `npm run test:data` | 343 tests, OK |
-| `npm run check:site` (local production build) | 363 passed, 0 failed |
-| Lighthouse CI (local, CI assertions) | all assertions passed (section 5) |
+| `npm run check:site` (local production build) | 431 passed, 0 failed |
+| Lighthouse CI (CI assertions) | all assertions passed (local run on `efd60e7`, section 5; in CI on the pull request) |
 | `npm run brand:build -- --check` | 59 generated files, all up to date |
 | `npm run check:secrets` (tracked files and full history) | no probable secret (715 tracked files) |
 | `npm audit --omit=dev` | 0 vulnerabilities |
 | `npm run check:launch` | exit code 1, as expected: owner GO and legal identity missing |
 
-Run on `ed06b9b`, the last change to shipped code (`check:site` and Lighthouse on its production build); the commits
-after it change documentation and the report's screenshots only. CI on GitHub (`ci.yml`: types, Vitest, build,
-unittest, public pages with axe and Lighthouse CI, supply chain) passed on `1c07fab`, the code of `ed06b9b` plus
-documentation (on `ed06b9b` itself, two jobs were cancelled by that push).
+Run on `3b95966`: `fd55063`, the last change to shipped code, merged with main, which had received the dependency
+updates of Dependabot (GitHub Actions, production and development groups) after phase 5D-R was merged; `check:site`
+on its production build, in Chromium 158. The commits after it change documentation and the report's screenshots
+only. The measurements of section 5 were taken before that merge, on `efd60e7` and `79147d8`. After it, the public
+pages load the same files (`site.js` 3,651 B, stylesheet 12,441 B, gzip), while the application's entry grows to
+505,637 B and `/login` to 102,083 B from the updated production dependencies alone. CI on GitHub (`ci.yml`: types,
+Vitest, build, unittest, public pages with axe and Lighthouse CI, supply chain) runs on the pull request, where its
+result is recorded.
 
 New or changed tests: `components/site/marketing.test.tsx` (labels identical to the application, every figure
 flagged fictional, missing value per tile and per preview, one selection, complete narrative in order, no content
@@ -498,7 +545,10 @@ pieces without inline offsets, the 448 px container rule and the invisible "0" o
 marker rows at least 2 units apart, the footer logo row, the offer notes as a wrapping row with a 12 px gap, the
 step 4 note, the no-break space after the article of five headings, mark 1 kept with "2 140 minutes", step numbers
 without the section index, and equal value columns in the comparison room below 336 px.
-`check:site` also fails if an unbreakable range is a flex or grid item.
+`check:site` also fails if an unbreakable range is a flex or grid item. For deferred rendering, `marketing.test.tsx`
+checks that the stylesheet and `site.ts` use the same selectors, the release one per frame after load, the release at
+once on a reload or a back / forward navigation, and the two paths of the theme toggle; `check:site` checks them in
+the browser (section 6).
 
 ## 11. Risks
 
@@ -536,18 +586,22 @@ pages. With no analytics provider configured, no event is lost today. The owner 
 ## 14. Limits
 
 - Lab measurements on one machine; no field data.
-- Under 4× CPU throttling, the final build paints 1.1 to 3.4 % later than before at the median on four of the eight
-  route and device pairs (desktop `/features` and `/pricing`, mobile `/features` and `/help`, the last with the
-  highest upper bound, +8.2 %); every interval stays under the 10 % budget and includes zero, and one series differs
-  from the next by several percent. Layout before the first paint of `/features` still takes about 8 ms more than
-  before (more grid containers, and `text-wrap` on desktop). Lighthouse is faster on every route; its TBT is 10 ms on
-  `/help` against 0 before (threshold 200 ms), and one run of five measured 232 ms on `/` (median 0 ms; ten more runs: 0 to
-  6 ms). Section 5.
+- Under 4× CPU throttling, the final build paints 2.4 to 5.0 % later than before at the median on three of the eight
+  route and device pairs (desktop `/features` and `/help`, mobile `/help`, the last with the highest upper bound,
+  +7.7 %); every interval stays under the 10 % budget and includes zero, and one series differs from the next by
+  several percent. On desktop, layout before the first paint of `/features` still takes about 6.5 ms more than before
+  (more grid containers, and `text-wrap`). Lighthouse is faster on every route; its TBT is 4 ms on `/help` against 0
+  before (threshold 200 ms). Section 5.
+- Theme toggle: from the keyboard, or by an assistive technology that sends a click without a pointer, it restyles
+  every released block, as on `efd60e7` (home page under 4× CPU about 100 ms on desktop and 80 ms on mobile, under
+  the 200 ms INP budget); with the pointer, the headings outside the window leave the accessibility tree for about
+  0.2 s on the home page while the blocks are released again (section 6). Deferred rendering also aligns the content
+  of a block still skipped to whole pixels (0.5 px at most, before its release), and the page height settles just
+  after load as the blocks are released below the window (no visible shift).
 - Chromium only; no screen-reader session.
 - Visual details left as they are after the review: straight apostrophes in the display headings (the typographic
   one is outside the font subsets), a footer link alone on its line at some widths, two-line names in the player
-  database preview at 320 px (the module's real columns, nothing cut), a page height that grows while the deferred sections render
-  (no visible shift), space inside the shorter frame of section 05 now that both columns end level, a long
+  database preview at 320 px (the module's real columns, nothing cut), space inside the shorter frame of section 05 now that both columns end level, a long
   parenthesis or list that wraps inside a sentence, and the longest criterion of the report preview on three lines at
   320 px now that "(bande 80-100)" stays whole; after the third verification, a "·" at the end of a line inside an
   enumeration (by rule), text columns aligned to the top of a taller figure (the step text sticks in normal motion),
@@ -563,14 +617,16 @@ pages. With no analytics provider configured, no event is lost today. The owner 
 `screenshots/` holds the redesigned home page (desktop 1,440 × 900 and mobile 390 × 844, dark and light), the
 narrative (taken mid-scroll: the current progress tile of step 3 is still small, its text has not stuck yet) and the
 comparison room, and the first screen of `/features`, `/pricing` and `/help` (desktop, dark), at
-device pixel ratio 1, taken on the final build (`ed06b9b`); on `/features`, `/pricing` and `/help` only the header
-navigation differs from the earlier set (now on the page axis). Every figure in them is fictional. Screenshots of the previous pages:
+device pixel ratio 1, taken on the final build (`efd60e7`; seven of the nine are byte for byte those of `ed06b9b`, the
+narrative and the comparison room differ by anti-aliasing only); on `/features`, `/pricing` and `/help` only the
+header navigation differs from the set of the phase 5D (now on the page axis). Every figure in them is fictional. Screenshots of the previous pages:
 [`../phase-5d/screenshots/after-*`](../phase-5d/screenshots/).
 
-For the owner's review before merge, the following were taken on the final build and shared outside the repository
-(about 27.5 MB): full-page screenshots of the home page (desktop 1,440 px and mobile 390 px, both themes, device pixel
+For the owner's review before merge, the following were taken on the final build (`efd60e7`; `79147d8` changes only
+what a pointer click on the theme toggle does, and gives the same pixels after it) and shared outside the repository
+(about 27.2 MB): full-page screenshots of the home page (desktop 1,440 px and mobile 390 px, both themes, device pixel
 ratio 2, reduced motion, deferred sections forced to render); recordings (a full scroll in each of those four
 versions, 15.9 s on desktop and 26.6 s on mobile, and a captioned demonstration of 40 s of the transitions ending with the
 same page under reduced motion, all captured frame by frame at 60 frames per second); and twelve framings of the
-fixes of the three visual reviews (section 8) as before / after pairs, `4c3aae8` against `ed06b9b`, same framing, device
+fixes of the visual reviews (section 8) as before / after pairs, `4c3aae8` against `efd60e7`, same framing, device
 pixel ratio 2.

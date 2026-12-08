@@ -301,8 +301,12 @@ describe('feuille de style du site', () => {
     expect(script.match(/const DEFERRED_BLOCKS = '([^']+)'/)![1].split(', ')).toEqual(selectors);
     expect(script).toMatch(/const show = \(block: HTMLElement\) => \{ block\.style\.contentVisibility = 'visible'; \};/);
     expect(script).toMatch(/if \(navigation\?\.type === 'reload' \|\| navigation\?\.type === 'back_forward'\) deferred\.forEach\(show\);/);
-    expect(script).toMatch(/const next = \(\) => \{ const block = deferred\.shift\(\); if \(block\) \{ show\(block\); requestAnimationFrame\(next\); \} \};/);
-    expect(script).toMatch(/window\.addEventListener\('load', afterPaint, \{ once: true \}\)/);
+    expect(script).toMatch(/const next = \(\) => \{ const block = queue\.shift\(\); if \(block\) \{ show\(block\); requestAnimationFrame\(next\); \} \};\s*requestAnimationFrame\(\(\) => requestAnimationFrame\(next\)\);/);
+    expect(script).toMatch(/else window\.addEventListener\('load', showOneByOne, \{ once: true \}\);/);
+    // Bascule de thème : au pointeur seulement (detail > 0), blocs remis en rendu différé puis en page un par image ; au
+    // clavier ou par une aide technique (detail 0), changement de thème seul, l'arbre d'accessibilité reste complet
+    expect(script).toMatch(/if \(event\.detail > 0 && deferred\.length\) \{ deferred\.forEach\(block => \{ block\.style\.contentVisibility = ''; \}\); toggleTheme\(\); showOneByOne\(\); \}\s*else toggleTheme\(\);/);
+    expect(script.match(/toggleTheme\(\)/g)).toHaveLength(2);
     const noScript = css.match(/([^{}]+)\{\s*content-visibility:\s*visible;\s*\}/)![1].split(',').map(x => x.trim());
     expect(noScript).toEqual([':root:not([data-theme]) .site-section', ':root:not([data-theme]) .site-narr-step', ':root:not([data-theme]) .site-stage']);
     for (const r of SITE_ROUTES) {
@@ -319,9 +323,9 @@ describe('feuille de style du site', () => {
     // (contrôlé aussi dans le navigateur, scripts/site_quality.mjs)
     expect(between(page('/features'), '<ol class="site-stages">', '</ol>')).not.toMatch(/<(a|button|input|select|textarea)\b|tabindex=/);
     expect(between(page('/features'), 'aria-labelledby="methode-titre"', '</section>')).toMatch(/^aria-labelledby="methode-titre"><div class="site-wrap[ "]/);
-    const ring = readFileSync(path.resolve(__dirname, '../../styles/index.css'), 'utf8').match(/:focus-visible \{ outline: (\d+)px solid [^;]+; outline-offset: (\d+)px; \}/)!;
+    const focusRing = readFileSync(path.resolve(__dirname, '../../styles/index.css'), 'utf8').match(/:focus-visible \{ outline: (\d+)px solid [^;]+; outline-offset: (\d+)px; \}/)!;
     const marginMin = Number(readFileSync(path.resolve(__dirname, '../../brand/tokens/build/tessera.css'), 'utf8').match(/--ts-layout-margin-min:\s*(\d+)px/)![1]);
-    expect(Number(ring[1]) + Number(ring[2])).toBeLessThan(marginMin);
+    expect(Number(focusRing[1]) + Number(focusRing[2])).toBeLessThan(marginMin);
     expect(css).toMatch(/\.site-wrap \{[^}]*padding-inline: max\(5vw, var\(--ts-layout-margin-min\)\)/);
     expect(css).toMatch(/\.site-narr-step\s*\{[^}]*content-visibility:\s*auto;[^}]*contain-intrinsic-size:\s*auto \d+px/);
     // L'entrée d'une pièce reste dans la marge intérieure de son étape

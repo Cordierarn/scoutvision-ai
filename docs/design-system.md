@@ -936,7 +936,10 @@ from a statistic to a scouting report. Full report: [docs/phase-5d-r/final-repor
   `content-visibility: auto` (reserved size `auto 900px` and `auto 640px`): a block far from the viewport costs no
   style or layout before the first paint. For the first paint only: Chromium drops a skipped block from the
   accessibility tree, so after `load` `site.ts` releases the blocks one per frame, and all at once when the browser
-  restores a scroll position (reload, back without cache); without script nothing is deferred. The selectors of
+  restores a scroll position (reload, back without cache); without script nothing is deferred. A pointer click on the
+  theme toggle defers the blocks again for the change and releases them the same way, so the blocks outside the window
+  are not restyled; from the keyboard or an assistive technology (a click without a pointer, `detail` 0) it defers
+  nothing and the accessibility tree stays complete. The selectors of
   `site.ts` (`DEFERRED_BLOCKS`) and of the stylesheet are the same (test). Not on the other short pages: all their
   sections sit within Chromium's proximity margin and are unlocked at once, so it only adds a style and layout pass
   before the first paint. Nothing may overflow a block (no fixed element, no counter), a piece's entry offset (32 px)

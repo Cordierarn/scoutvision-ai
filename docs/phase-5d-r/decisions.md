@@ -344,13 +344,20 @@ point was reproduced on the production build:
 before `d1a1d42`), −5.6 % at 768 × 1,024 and −6.7 % at 1,023 × 768 (90 % intervals −8.9 to −2.2 and −10.9 to −4.4),
 while a 768 px breakpoint gains nothing at these sizes (0.0 %).
 
-**Cost accepted: the theme toggle restyles every released block.** Under 4× CPU (11 passes, three builds in
-rotation), the theme toggle on the home page takes 104 ms on desktop (128 at worst) against 56 ms before the phase
-and with the blocks kept skipped, and 80 ms on mobile (96 at worst) against 48 ms: under the 200 ms INP budget,
-above the 10 % rule for lab metrics. In the same 11 passes, LCP stays close to that of the version that kept the
-blocks skipped (home 208 against 200 ms on desktop, 204 against 196 ms on mobile; before the phase 216 and 208 ms;
-the 60-pass series is in the final report, section 5), and no long task follows the load (one of 52 ms in 44 loads). Accepted: headings and links available to screen readers from
-the load outweigh a slower toggle that stays under the budget.
+**Release after load.** It costs nothing measurable at the first paint (60-pass series in the final report,
+section 5), and no long task follows the load (one of 52 ms in 44 loads under 4× CPU).
+
+**Theme toggle (`79147d8`).** Once released, every block was restyled by a theme toggle: under 4× CPU (11 passes,
+three builds in rotation) the toggle on the home page took 104 ms on desktop (120 at worst) and 80 ms on mobile (112),
+followed by a long task of up to 92 ms, against 56 ms on both before the phase. A pointer click (`detail` above 0) now
+removes the inline release before the theme changes, so the blocks outside the window are skipped again during the
+restyle, and `site.ts` releases them one per frame afterwards: 64 ms on desktop (80) and 48 ms on mobile (64), no long
+task after the click. From the keyboard, or from an assistive technology that sends a click without a pointer
+(`detail` 0), the toggle defers nothing: it keeps the cost of `efd60e7`, under the 200 ms INP budget, and no heading
+leaves the accessibility tree. **Cost accepted:** after a pointer click, the headings outside the window leave the
+accessibility tree until their release, about 0.2 s on the home page and 0.1 s on `/features` (1 of 21 and 4 of 12
+exposed just after the click, 5 passes at 1× and 4× CPU). `check:site` checks both paths: tree complete right after a
+keyboard toggle, and after either toggle the new theme, no block left skipped, every heading exposed and no shift.
 
 **Rejected.**
 
@@ -359,6 +366,8 @@ the load outweigh a slower toggle that stays under the budget.
 | Keep the blocks skipped (`d1a1d42`) | Accessibility gap, restored position, End key and print (above) |
 | Larger reserved sizes | Only moves the error of the restored position and of the End key; leaves the accessibility gap |
 | Release every block at once after load | One task of 96 to 114 ms under 4× CPU on the home page |
+| Restyle every released block on a theme toggle (`efd60e7`) | 104 ms on desktop and 80 ms on mobile under 4× CPU on the home page, then a long task of up to 92 ms |
+| Defer the blocks again on every toggle, keyboard included | Headings would leave the accessibility tree for about 0.2 s for those who navigate without a pointer, the visitors who rely on it |
 | No deferred rendering | Gives back the cost at first paint: the first version of the home page measured LCP 264 → 324 ms on desktop before deferral (final report, section 5); `/features` loses its gain on small screens |
 
 ## Measurements kept for the decision
