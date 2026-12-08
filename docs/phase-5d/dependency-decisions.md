@@ -72,7 +72,7 @@ Local measurements in the phase reports used Lighthouse 13.6.0 through `npx` the
 |---|---|---|
 | @unhead/react 3.x | MIT | Public pages are rendered on the server with their head already written; a client head manager would add a runtime for nothing. The application pages are private and `noindex`. |
 | vite-plugin-sitemap 0.11.0 | MIT | Needs the public hostname at build time; the domain must not be committed or built in. The server writes `sitemap.xml` from the route table and the request's validated origin (`server/site/seo.ts`). |
-| motion 15.x | MIT | No interaction on the public pages needs JavaScript animation; short CSS transitions from the brand tokens already exist and stop under `prefers-reduced-motion`. |
+| motion 15.x | MIT | No interaction on the public pages needs JavaScript animation; short CSS transitions from the brand tokens already exist and stop under `prefers-reduced-motion`. Revisited in phase 5D-R: motion 14.14.0 and gsap 3.15.1 prototyped against CSS scroll-driven animations and rejected again ([phase-5d-r/decisions.md](../phase-5d-r/decisions.md)). |
 | Docusaurus, Fumadocs, Nextra | — | Out of scope by the brief: help is one page with a FAQ. |
 | Plausible (self-hosted server) | AGPL-3.0 | Not copied or deployed. Analytics stays a no-op adapter until the owner chooses a provider ([analytics-plan.md](analytics-plan.md)). |
 | Umami (self-hosted) | MIT | Preferred provider, but deployment needs an owner decision and hosting: deferred. |

@@ -1,0 +1,1005 @@
+{
+  "version": 1,
+  "updated": "2026-12-05",
+  "phase": "5F",
+  "description": "Data and asset rights registry of Tessera. One record per element: source, licence, exposure by audience and channel, commercial status and decision. Enforced by server/launch/dataRights.test.ts against the entitlements catalogue and, when the private data is present, every column of the delivered files.",
+  "statuses": [
+    "CLEAR",
+    "CLEAR WITH CONDITIONS",
+    "RESTRICTED",
+    "UNCERTAIN",
+    "BLOCKED"
+  ],
+  "decisions": [
+    "KEEP",
+    "ATTRIBUTE",
+    "GATE",
+    "HIDE",
+    "REMOVE",
+    "RECOMPUTE",
+    "PROTOTYPE",
+    "MANUAL LEGAL GATE"
+  ],
+  "exposureValues": [
+    "delivered",
+    "withheld",
+    "none"
+  ],
+  "items": [
+    {
+      "id": "pitchapi.identity",
+      "element": "Player, club and competition identity; appearances and minutes",
+      "kind": "field",
+      "source": "pitchapi",
+      "columns": [
+        "Player ID",
+        "Player",
+        "Team ID",
+        "Team",
+        "Competition",
+        "League tier",
+        "League",
+        "Season",
+        "Position",
+        "Matches played",
+        "Starts",
+        "Minutes played",
+        "team_id",
+        "team",
+        "competition",
+        "league",
+        "season",
+        "Matches"
+      ],
+      "provenance": "PitchAPI API (api.pitchapi.dev) collected by the private PitchApi-big-5 pipeline; release consumed by scripts/prepare_data.py",
+      "licence": "No published terms of use or licence (checked 2026-12-04, see PitchApi-big-5 docs/vitrine/DONNEES.md); no contract on file",
+      "paths": [
+        "scripts/prepare_data.py",
+        "server/entitlements/datasets.ts"
+      ],
+      "transformations": "renamed, aggregated per player-season; no rewrite by the server",
+      "models": [
+        "all player and team views",
+        "percentiles",
+        "similarity",
+        "prospect hunter",
+        "recruitment",
+        "AI facts"
+      ],
+      "exposure": {
+        "owner": "delivered",
+        "free": "delivered",
+        "pro": "delivered",
+        "public": "none",
+        "csv": "delivered",
+        "pdf": "delivered",
+        "ai": "delivered",
+        "note": "Free: latest season, five leagues"
+      },
+      "status": "UNCERTAIN",
+      "decision": [
+        "KEEP",
+        "ATTRIBUTE",
+        "MANUAL LEGAL GATE"
+      ],
+      "justification": "Core product data kept by Product Owner decision; facts about matches are attributed to PitchAPI, but no vendor licence proves paid redistribution is allowed",
+      "validation": "Written authorisation or contract from PitchAPI covering display in a paid SaaS, storage, exports and AI use",
+      "gates": [
+        "DR-PITCHAPI-STATS"
+      ]
+    },
+    {
+      "id": "pitchapi.player-metrics",
+      "element": "Player and team statistics (totals, per-90 rates, ratios, vendor match rating, advanced metrics such as xG, xA, xT, VAEP, progressive actions)",
+      "kind": "field",
+      "source": "pitchapi",
+      "columns": [
+        "Goals",
+        "Assists",
+        "xG",
+        "xA",
+        "Errors leading to goal",
+        "Rating",
+        "Analytics coverage",
+        "Field tilt",
+        "Average action height",
+        "Defensive line height",
+        "PPDA",
+        "Ball recovery time",
+        "Passes per sequence",
+        "Direct speed"
+      ],
+      "columnPatterns": [
+        " per 90$",
+        ", %$",
+        "^PAdj [A-Za-z]+$"
+      ],
+      "provenance": "PitchAPI basic and advanced statistics endpoints (bs_*, adv_* fields); per-90 and ratios computed by the pipeline; seasons 2021/22-2023/24 partly reconstructed from WhoScored (see whoscored.reconstructed-analytics)",
+      "licence": "No published terms of use or licence (checked 2026-12-04, see PitchApi-big-5 docs/vitrine/DONNEES.md); no contract on file",
+      "paths": [
+        "scripts/prepare_data.py"
+      ],
+      "transformations": "per-90 normalisation, minutes thresholds, aggregation per season",
+      "models": [
+        "percentiles",
+        "role indices",
+        "similarity",
+        "prospect hunter",
+        "recruitment projection",
+        "team analysis",
+        "AI facts"
+      ],
+      "exposure": {
+        "owner": "delivered",
+        "free": "delivered",
+        "pro": "delivered",
+        "public": "none",
+        "csv": "delivered",
+        "pdf": "delivered",
+        "ai": "delivered"
+      },
+      "status": "UNCERTAIN",
+      "decision": [
+        "KEEP",
+        "ATTRIBUTE",
+        "MANUAL LEGAL GATE"
+      ],
+      "justification": "Kept by Product Owner decision; vendor terms unknown, so paid redistribution is not proven",
+      "validation": "Same as pitchapi.identity",
+      "gates": [
+        "DR-PITCHAPI-STATS"
+      ]
+    },
+    {
+      "id": "pitchapi.events",
+      "element": "Shot maps, heatmaps, line-ups and pass networks",
+      "kind": "dataset",
+      "source": "pitchapi",
+      "datasets": [
+        "/shots/2026-27/ENG.json",
+        "/heatmaps/2026-27/ENG.json",
+        "/lineups/2026-27/ENG.json",
+        "/networks/2026-27/ENG.json"
+      ],
+      "provenance": "PitchAPI event, heatmap, lineup and pass-network tables; older seasons partly reconstructed from WhoScored",
+      "licence": "No published terms of use or licence (checked 2026-12-04, see PitchApi-big-5 docs/vitrine/DONNEES.md); no contract on file",
+      "paths": [
+        "scripts/prepare_data.py",
+        "server/entitlements/datasets.ts"
+      ],
+      "transformations": "filtered and aggregated per team and season",
+      "models": [
+        "player profile",
+        "team analysis",
+        "pass network centrality"
+      ],
+      "exposure": {
+        "owner": "delivered",
+        "free": "delivered",
+        "pro": "delivered",
+        "public": "none",
+        "csv": "none",
+        "pdf": "delivered",
+        "ai": "none",
+        "note": "PDF: shot summary only"
+      },
+      "status": "UNCERTAIN",
+      "decision": [
+        "KEEP",
+        "ATTRIBUTE",
+        "MANUAL LEGAL GATE"
+      ],
+      "justification": "As pitchapi.player-metrics",
+      "validation": "Same as pitchapi.identity",
+      "gates": [
+        "DR-PITCHAPI-STATS"
+      ]
+    },
+    {
+      "id": "pitchapi.nationality",
+      "element": "Nationality (passport country code) and flag",
+      "kind": "field",
+      "source": "pitchapi",
+      "columns": [
+        "Passport country"
+      ],
+      "provenance": "PitchAPI player reference (country_code)",
+      "licence": "No published terms of use or licence (checked 2026-12-04, see PitchApi-big-5 docs/vitrine/DONNEES.md); no contract on file",
+      "paths": [
+        "scripts/prepare_data.py",
+        "utils/flags.ts"
+      ],
+      "transformations": "FIFA code mapped to ISO for the flag image",
+      "models": [
+        "profile filters",
+        "AI facts"
+      ],
+      "exposure": {
+        "owner": "delivered",
+        "free": "delivered",
+        "pro": "delivered",
+        "public": "none",
+        "csv": "none",
+        "pdf": "delivered",
+        "ai": "delivered"
+      },
+      "status": "UNCERTAIN",
+      "decision": [
+        "KEEP",
+        "ATTRIBUTE",
+        "MANUAL LEGAL GATE"
+      ],
+      "justification": "Factual attribute from the vendor; personal data of public figures (privacy register activity 10)",
+      "validation": "Vendor authorisation; GDPR balancing test by counsel",
+      "gates": [
+        "DR-PITCHAPI-STATS",
+        "LEGAL-PRIVACY"
+      ]
+    },
+    {
+      "id": "pitchapi.player-photos",
+      "element": "Player photos",
+      "kind": "asset",
+      "source": "pitchapi",
+      "columns": [
+        "Image"
+      ],
+      "provenance": "URLs on cdn.pitchapi.dev, proxied same-origin by /cdn (server/privateServer.ts); the photographs belong to third parties (players, photographers, clubs or agencies)",
+      "licence": "None on file: a data licence would not cover image rights; PitchAPI publishes no terms",
+      "paths": [
+        "server/privateServer.ts",
+        "components/Media.tsx",
+        "utils/scoutReportPdf.ts"
+      ],
+      "transformations": "none (proxied, cached privately for 7 days in the browser)",
+      "models": [],
+      "exposure": {
+        "owner": "delivered",
+        "free": "delivered",
+        "pro": "delivered",
+        "public": "none",
+        "csv": "none",
+        "pdf": "delivered",
+        "ai": "none",
+        "note": "PDF cover may embed the photo"
+      },
+      "status": "UNCERTAIN",
+      "decision": [
+        "KEEP",
+        "ATTRIBUTE",
+        "MANUAL LEGAL GATE"
+      ],
+      "justification": "Kept by Product Owner decision; no restriction is proven, but no right is proven either. Image rights are distinct from data rights. Targeted fallback exists: withhold the Image field and the /cdn players path for customer accounts",
+      "validation": "Written confirmation from PitchAPI of the rights it grants on the images, or a legal opinion; otherwise apply the targeted fallback",
+      "gates": [
+        "DR-PLAYER-PHOTOS"
+      ]
+    },
+    {
+      "id": "pitchapi.club-logos",
+      "element": "Club logos (team files, player rows)",
+      "kind": "asset",
+      "source": "pitchapi",
+      "columns": [
+        "Team logo",
+        "image"
+      ],
+      "provenance": "URLs on cdn.pitchapi.dev, proxied by /cdn; logos are trademarks of the clubs",
+      "licence": "None on file; trademark use is not covered by a data licence",
+      "paths": [
+        "server/privateServer.ts",
+        "components/Media.tsx"
+      ],
+      "transformations": "none",
+      "models": [],
+      "exposure": {
+        "owner": "delivered",
+        "free": "delivered",
+        "pro": "delivered",
+        "public": "none",
+        "csv": "none",
+        "pdf": "none",
+        "ai": "none"
+      },
+      "status": "UNCERTAIN",
+      "decision": [
+        "KEEP",
+        "ATTRIBUTE",
+        "MANUAL LEGAL GATE"
+      ],
+      "justification": "Kept by Product Owner decision; referential use of logos to identify a club may be defensible but is a legal question, not an engineering one. Competition badges are drawn by Tessera (icon and name), no third-party logo",
+      "validation": "Legal opinion on referential use or licence; targeted fallback: withhold logos for customer accounts",
+      "gates": [
+        "DR-CLUB-LOGOS"
+      ]
+    },
+    {
+      "id": "transfermarkt.market",
+      "element": "Market value and contract expiry",
+      "kind": "field",
+      "source": "transfermarkt",
+      "columns": [
+        "Market value",
+        "Contract expires"
+      ],
+      "datasets": [
+        "/market.json"
+      ],
+      "provenance": "Transfermarkt pages collected by the private pipeline (market.py: \"usage personnel\")",
+      "licence": "None; Transfermarkt terms and database right reserve reuse",
+      "paths": [
+        "server/entitlements/plans.ts",
+        "server/entitlements/datasets.ts"
+      ],
+      "transformations": "copied into every player file; set to null by the server for customer accounts",
+      "models": [
+        "estimated value",
+        "recruitment"
+      ],
+      "exposure": {
+        "owner": "delivered",
+        "free": "withheld",
+        "pro": "withheld",
+        "public": "none",
+        "csv": "withheld",
+        "pdf": "withheld",
+        "ai": "withheld"
+      },
+      "feature": "market.values",
+      "status": "BLOCKED",
+      "decision": [
+        "GATE"
+      ],
+      "justification": "Excluded from the commercial scope by the Product Owner; restriction unchanged",
+      "validation": "Written licence from the rights holder before TESSERA_DATA_RIGHTS may name transfermarkt",
+      "gates": [
+        "DR-TRANSFERMARKT",
+        "DR-MARKET-VALUES-CONTRACTS"
+      ]
+    },
+    {
+      "id": "transfermarkt.biography",
+      "element": "Height, preferred foot and date of birth",
+      "kind": "field",
+      "source": "transfermarkt",
+      "columns": [
+        "Height",
+        "Foot",
+        "Birth date"
+      ],
+      "provenance": "Transfermarkt (transfermarkt-datasets bucket, then Transfermarkt pages); 1.1 % of dates of birth from Wikidata (CC0) but merged without a per-row source flag",
+      "licence": "None for the Transfermarkt part; transfermarkt-datasets quotes no licence",
+      "paths": [
+        "scripts/prepare_data.py",
+        "server/entitlements/datasets.ts",
+        "server/entitlements/plans.ts"
+      ],
+      "transformations": "height in cm, foot capitalised; set to null by the server for customer accounts since entitlements version 4 (phase 5F)",
+      "models": [
+        "profile filters",
+        "AI facts"
+      ],
+      "exposure": {
+        "owner": "delivered",
+        "free": "withheld",
+        "pro": "withheld",
+        "public": "none",
+        "csv": "none",
+        "pdf": "withheld",
+        "ai": "withheld"
+      },
+      "feature": "players.bio",
+      "status": "RESTRICTED",
+      "decision": [
+        "GATE"
+      ],
+      "justification": "Transfermarkt-derived, excluded from the commercial scope; withheld at field level so the player base stays available (Product Owner choice, 2026-12-04)",
+      "validation": "Written licence, or a cleared source with per-row provenance",
+      "gates": [
+        "DR-BIOGRAPHIES"
+      ]
+    },
+    {
+      "id": "transfermarkt.age",
+      "element": "Age at season start",
+      "kind": "field",
+      "source": "transfermarkt",
+      "columns": [
+        "Age"
+      ],
+      "provenance": "Computed by the pipeline from the date of birth (98.9 % Transfermarkt-derived, 1.1 % Wikidata CC0)",
+      "licence": "As transfermarkt.biography",
+      "paths": [
+        "scripts/prepare_data.py"
+      ],
+      "transformations": "whole years at the start of the season; the date of birth itself is withheld",
+      "models": [
+        "age curves",
+        "recruitment projection",
+        "prospect hunter age filter",
+        "AI facts"
+      ],
+      "exposure": {
+        "owner": "delivered",
+        "free": "delivered",
+        "pro": "delivered",
+        "public": "none",
+        "csv": "delivered",
+        "pdf": "delivered",
+        "ai": "delivered"
+      },
+      "status": "UNCERTAIN",
+      "decision": [
+        "KEEP",
+        "MANUAL LEGAL GATE"
+      ],
+      "justification": "Kept by Product Owner decision: an age in whole years is a coarse fact also published by many open sources, but this one is derived from Transfermarkt dates; whether it reuses a substantial part of the database is a legal question",
+      "validation": "Legal opinion, or recomputation from a cleared source (Wikidata CC0 covers 1.1 % today)",
+      "gates": [
+        "DR-AGE"
+      ]
+    },
+    {
+      "id": "tessera.estimated-value",
+      "element": "Estimated value (statistical model)",
+      "kind": "field",
+      "source": "tessera",
+      "columns": [
+        "Estimated value"
+      ],
+      "provenance": "Ridge regression of the log Transfermarkt value (scripts/models.py), trained on transfermarkt.market",
+      "licence": "Tessera code; output depends on Transfermarkt values",
+      "paths": [
+        "scripts/models.py",
+        "server/entitlements/datasets.ts"
+      ],
+      "transformations": "model output",
+      "models": [
+        "recruitment"
+      ],
+      "exposure": {
+        "owner": "delivered",
+        "free": "withheld",
+        "pro": "withheld",
+        "public": "none",
+        "csv": "none",
+        "pdf": "withheld",
+        "ai": "withheld"
+      },
+      "feature": "market.values",
+      "status": "RESTRICTED",
+      "decision": [
+        "GATE"
+      ],
+      "justification": "A model trained on Transfermarkt values is a derived indicator: kept out of the commercial scope",
+      "validation": "Same as transfermarkt.market, or retraining on a cleared target",
+      "gates": [
+        "DR-MARKET-VALUES-CONTRACTS"
+      ]
+    },
+    {
+      "id": "tessera.transfer-model",
+      "element": "Recruitment model (transfer projection) and Recruitment module",
+      "kind": "model",
+      "source": "tessera",
+      "datasets": [
+        "/models/transfer.json"
+      ],
+      "provenance": "scripts/models.py; uses market values and estimated values",
+      "licence": "Tessera code; depends on Transfermarkt",
+      "paths": [
+        "scripts/models.py",
+        "server/entitlements/plans.ts"
+      ],
+      "transformations": "model",
+      "models": [
+        "recruitment"
+      ],
+      "exposure": {
+        "owner": "delivered",
+        "free": "withheld",
+        "pro": "withheld",
+        "public": "none",
+        "csv": "none",
+        "pdf": "none",
+        "ai": "none"
+      },
+      "feature": "recruitment.use",
+      "status": "RESTRICTED",
+      "decision": [
+        "GATE"
+      ],
+      "justification": "Restriction unchanged",
+      "validation": "Same as transfermarkt.market",
+      "gates": [
+        "DR-RECRUITMENT"
+      ]
+    },
+    {
+      "id": "tessera.percentiles",
+      "element": "Percentiles (role x level x season)",
+      "kind": "field",
+      "source": "tessera",
+      "columnPatterns": [
+        " pct$"
+      ],
+      "provenance": "Computed by the pipeline from pitchapi.player-metrics",
+      "licence": "Tessera computation; inherits the input data conditions",
+      "paths": [
+        "scripts/prepare_data.py"
+      ],
+      "transformations": "rank within comparable population",
+      "models": [
+        "role indices",
+        "similarity",
+        "prospect hunter",
+        "AI facts"
+      ],
+      "exposure": {
+        "owner": "delivered",
+        "free": "delivered",
+        "pro": "delivered",
+        "public": "none",
+        "csv": "delivered",
+        "pdf": "delivered",
+        "ai": "delivered"
+      },
+      "status": "CLEAR WITH CONDITIONS",
+      "decision": [
+        "KEEP",
+        "ATTRIBUTE"
+      ],
+      "justification": "Tessera intellectual work; usable commercially as long as the PitchAPI inputs are (DR-PITCHAPI-STATS)",
+      "validation": "Lifts with DR-PITCHAPI-STATS",
+      "gates": [
+        "DR-PITCHAPI-STATS"
+      ]
+    },
+    {
+      "id": "tessera.context",
+      "element": "Derived context: position group and slot, midfield profile, minutes share, team context, team style, pass-network share and centrality",
+      "kind": "field",
+      "source": "tessera",
+      "columns": [
+        "Position group",
+        "Position slot",
+        "Midfield profile",
+        "Minutes share",
+        "Team possession, %",
+        "Team PPDA",
+        "Team field tilt",
+        "Team style",
+        "Network matches",
+        "Pass share, %",
+        "Network betweenness",
+        "Style",
+        "Style x",
+        "Style y",
+        "metrics"
+      ],
+      "provenance": "Computed by the pipeline from PitchAPI heatmaps, team statistics and pass networks",
+      "licence": "Tessera computation; inherits the input data conditions",
+      "paths": [
+        "scripts/prepare_data.py"
+      ],
+      "transformations": "classification, shares, centrality, small-sample shrinkage",
+      "models": [
+        "role indices",
+        "similarity",
+        "team analysis",
+        "prospect hunter"
+      ],
+      "exposure": {
+        "owner": "delivered",
+        "free": "delivered",
+        "pro": "delivered",
+        "public": "none",
+        "csv": "none",
+        "pdf": "delivered",
+        "ai": "delivered"
+      },
+      "status": "CLEAR WITH CONDITIONS",
+      "decision": [
+        "KEEP",
+        "ATTRIBUTE"
+      ],
+      "justification": "As tessera.percentiles",
+      "validation": "Lifts with DR-PITCHAPI-STATS",
+      "gates": [
+        "DR-PITCHAPI-STATS"
+      ]
+    },
+    {
+      "id": "tessera.impact-models",
+      "element": "RAPM (plus-minus) and finishing skill",
+      "kind": "field",
+      "source": "tessera",
+      "columns": [
+        "RAPM off",
+        "RAPM def",
+        "RAPM net",
+        "RAPM minutes",
+        "Finishing skill",
+        "Career shots",
+        "Career goals - xG"
+      ],
+      "provenance": "scripts/plus_minus.py and pipeline models from PitchAPI shots and line-ups",
+      "licence": "Tessera computation; inherits the input data conditions",
+      "paths": [
+        "scripts/prepare_data.py",
+        "scripts/plus_minus.py"
+      ],
+      "transformations": "regularised regression, shrinkage",
+      "models": [
+        "player profile",
+        "AI facts"
+      ],
+      "exposure": {
+        "owner": "delivered",
+        "free": "delivered",
+        "pro": "delivered",
+        "public": "none",
+        "csv": "none",
+        "pdf": "delivered",
+        "ai": "delivered"
+      },
+      "status": "CLEAR WITH CONDITIONS",
+      "decision": [
+        "KEEP",
+        "ATTRIBUTE"
+      ],
+      "justification": "No Transfermarkt or WhoScored input",
+      "validation": "Lifts with DR-PITCHAPI-STATS",
+      "gates": [
+        "DR-PITCHAPI-STATS"
+      ]
+    },
+    {
+      "id": "tessera.aggregate-models",
+      "element": "Age curves and metric reliability models",
+      "kind": "model",
+      "source": "tessera",
+      "datasets": [
+        "/models/age_curves.json",
+        "/models/reliability.json"
+      ],
+      "provenance": "scripts/models.py; age curves use the Age column (transfermarkt.age); reliability uses PitchAPI metrics only",
+      "licence": "Tessera computation",
+      "paths": [
+        "scripts/models.py"
+      ],
+      "transformations": "aggregates per role and metric, no player row",
+      "models": [
+        "projection",
+        "reliability badges"
+      ],
+      "exposure": {
+        "owner": "delivered",
+        "free": "delivered",
+        "pro": "delivered",
+        "public": "none",
+        "csv": "none",
+        "pdf": "delivered",
+        "ai": "none"
+      },
+      "status": "CLEAR WITH CONDITIONS",
+      "decision": [
+        "KEEP"
+      ],
+      "justification": "Aggregates without any player row; the age input follows DR-AGE",
+      "validation": "Lifts with DR-PITCHAPI-STATS and DR-AGE",
+      "gates": [
+        "DR-PITCHAPI-STATS",
+        "DR-AGE"
+      ]
+    },
+    {
+      "id": "tessera.client-indicators",
+      "element": "Role indices, similarity, prospect hunter ranking, comparison, team ranks (computed in the browser from delivered data and pipeline weights)",
+      "kind": "model",
+      "source": "tessera",
+      "provenance": "utils/rolePresets.json, utils/similarity.ts, utils/teamMetrics.ts",
+      "licence": "Tessera code",
+      "paths": [
+        "utils/similarity.ts",
+        "utils/teamMetrics.ts"
+      ],
+      "transformations": "weighted composites of pipeline percentiles; no recomputation of percentiles",
+      "models": [],
+      "exposure": {
+        "owner": "delivered",
+        "free": "delivered",
+        "pro": "delivered",
+        "public": "none",
+        "csv": "delivered",
+        "pdf": "delivered",
+        "ai": "delivered"
+      },
+      "status": "CLEAR WITH CONDITIONS",
+      "decision": [
+        "KEEP"
+      ],
+      "justification": "Pure Tessera logic over delivered data; no withheld field is an input",
+      "validation": "Lifts with DR-PITCHAPI-STATS",
+      "gates": [
+        "DR-PITCHAPI-STATS"
+      ]
+    },
+    {
+      "id": "tessera.tpvi",
+      "element": "Tessera Player Value Index (TPVI) and laboratory studies",
+      "kind": "model",
+      "source": "tessera",
+      "datasets": [],
+      "provenance": "scripts/tpvi.py (filters analytics_source=whoscored out), lab files under /data/lab",
+      "licence": "Tessera computation",
+      "paths": [
+        "scripts/tpvi.py",
+        "server/privateServer.ts"
+      ],
+      "transformations": "index",
+      "models": [],
+      "exposure": {
+        "owner": "delivered",
+        "free": "none",
+        "pro": "none",
+        "public": "none",
+        "csv": "none",
+        "pdf": "none",
+        "ai": "none"
+      },
+      "status": "CLEAR WITH CONDITIONS",
+      "decision": [
+        "KEEP"
+      ],
+      "justification": "Owner-only; never in an offer; no Transfermarkt or WhoScored input",
+      "validation": "Product decision before any offer includes it",
+      "gates": []
+    },
+    {
+      "id": "tessera.forecasts",
+      "element": "Forecasts and betting lab",
+      "kind": "model",
+      "source": "tessera",
+      "datasets": [],
+      "provenance": "scripts/backtest, scripts/betting",
+      "licence": "Tessera computation; odds sources owner-only",
+      "paths": [
+        "server/entitlements/plans.ts"
+      ],
+      "transformations": "models",
+      "models": [],
+      "exposure": {
+        "owner": "delivered",
+        "free": "none",
+        "pro": "none",
+        "public": "none",
+        "csv": "none",
+        "pdf": "none",
+        "ai": "none"
+      },
+      "status": "CLEAR WITH CONDITIONS",
+      "decision": [
+        "KEEP"
+      ],
+      "justification": "Owner-only functions, never in an offer",
+      "validation": "None for the current scope",
+      "gates": [
+        "DR-BETTING-SOURCES"
+      ]
+    },
+    {
+      "id": "tessera.ai-reports",
+      "element": "AI-written reports (scout report, comparison, hunter assistant, opposition)",
+      "kind": "ai",
+      "source": "tessera",
+      "provenance": "server/reportFacts.ts builds structured facts from the row the browser already received (withheld fields are null and omitted); Claude first, Gemini as fallback",
+      "licence": "Provider terms (Anthropic, Google) for the output; inputs inherit PitchAPI conditions",
+      "paths": [
+        "server/reportFacts.ts",
+        "server/scoutReport.ts"
+      ],
+      "transformations": "facts to text, audited by the server",
+      "models": [],
+      "exposure": {
+        "owner": "delivered",
+        "free": "none",
+        "pro": "delivered",
+        "public": "none",
+        "csv": "none",
+        "pdf": "none",
+        "ai": "delivered",
+        "note": "Pro quota; Free has no AI"
+      },
+      "status": "UNCERTAIN",
+      "decision": [
+        "KEEP",
+        "MANUAL LEGAL GATE"
+      ],
+      "justification": "Sending vendor data to an AI provider is a use the vendor terms may restrict; no Transfermarkt-derived field except Age reaches the prompt for a customer",
+      "validation": "Covered by the PitchAPI authorisation (AI use named explicitly)",
+      "gates": [
+        "DR-PITCHAPI-STATS"
+      ]
+    },
+    {
+      "id": "whoscored.reconstructed-analytics",
+      "element": "Advanced metrics, heatmaps and pass networks reconstructed from WhoScored (Opta) events for seasons 2021/22 to 2023/24",
+      "kind": "dataset",
+      "source": "whoscored",
+      "overlaps": [
+        "pitchapi.player-metrics",
+        "pitchapi.events",
+        "tessera.percentiles",
+        "tessera.context"
+      ],
+      "provenance": "PitchApi-big-5 whoscored.py and spadl.py; rows tagged analytics_source=whoscored upstream; the share is not carried into the Tessera files",
+      "licence": "None; upstream documentation reserves it to internal, private use",
+      "paths": [
+        "scripts/tpvi.py"
+      ],
+      "transformations": "SPADL conversion, metric reconstruction",
+      "models": [
+        "percentiles of those seasons",
+        "similarity on past seasons"
+      ],
+      "exposure": {
+        "owner": "delivered",
+        "free": "none",
+        "pro": "delivered",
+        "public": "none",
+        "csv": "delivered",
+        "pdf": "delivered",
+        "ai": "delivered",
+        "note": "Free sees the latest season only, which is not reconstructed"
+      },
+      "status": "BLOCKED",
+      "decision": [
+        "KEEP",
+        "MANUAL LEGAL GATE"
+      ],
+      "justification": "Product Owner decision (2026-12-05): kept, neither removed nor recomputed, calculations unchanged. Keeping them is not a validation of their commercial rights: they are neither PitchAPI nor open data, the upstream documentation reserves them to internal, private use, and no licence is on file. Status stays BLOCKED for any commercial activation. The targeted protection proposed in phase 5F (carry external_analytics_minutes_share into the player files and withhold reconstructed values for customer accounts) was not retained and stays available",
+      "validation": "Written licence covering commercial use, or a Product Owner decision to withhold or replace them, before the GO",
+      "gates": [
+        "DR-WHOSCORED-METRICS"
+      ]
+    },
+    {
+      "id": "wikidata.birth-dates",
+      "element": "Dates of birth from Wikidata (1.1 %)",
+      "kind": "field",
+      "source": "wikidata",
+      "overlaps": [
+        "transfermarkt.biography",
+        "transfermarkt.age"
+      ],
+      "provenance": "PitchApi-big-5 ages.py, last fallback",
+      "licence": "CC0 1.0 (Wikidata structured data)",
+      "evidence": [
+        "external:https://www.wikidata.org/wiki/Wikidata:Licensing"
+      ],
+      "paths": [
+        "scripts/prepare_data.py"
+      ],
+      "transformations": "merged with Transfermarkt dates without per-row source",
+      "models": [],
+      "exposure": {
+        "owner": "delivered",
+        "free": "withheld",
+        "pro": "withheld",
+        "public": "none",
+        "csv": "none",
+        "pdf": "none",
+        "ai": "none"
+      },
+      "status": "CLEAR",
+      "decision": [
+        "KEEP"
+      ],
+      "justification": "CC0 is a public licence; the rows cannot be told apart today, so they follow transfermarkt.biography",
+      "validation": "None for the subset",
+      "gates": []
+    },
+    {
+      "id": "external.archives",
+      "element": "Understat and FBref archives",
+      "kind": "dataset",
+      "source": "other",
+      "datasets": [],
+      "provenance": "Collected by PitchApi-big-5, not read by Tessera",
+      "licence": "Site terms (not reviewed)",
+      "paths": [],
+      "transformations": "none",
+      "models": [],
+      "exposure": {
+        "owner": "none",
+        "free": "none",
+        "pro": "none",
+        "public": "none",
+        "csv": "none",
+        "pdf": "none",
+        "ai": "none"
+      },
+      "status": "BLOCKED",
+      "decision": [
+        "HIDE"
+      ],
+      "justification": "Not used by Tessera; must not be wired in without a rights review",
+      "validation": "Rights review before any use",
+      "gates": []
+    },
+    {
+      "id": "flagcdn.flags",
+      "element": "Country flags",
+      "kind": "asset",
+      "source": "flagcdn",
+      "datasets": [],
+      "provenance": "Hotlinked by the browser from flagcdn.com (utils/flags.ts)",
+      "licence": "Not verified: flagcdn.com could not be reached from the audit environment",
+      "paths": [
+        "utils/flags.ts"
+      ],
+      "transformations": "none",
+      "models": [],
+      "exposure": {
+        "owner": "delivered",
+        "free": "delivered",
+        "pro": "delivered",
+        "public": "none",
+        "csv": "none",
+        "pdf": "none",
+        "ai": "none",
+        "note": "IP address and user agent reach flagcdn.com"
+      },
+      "status": "UNCERTAIN",
+      "decision": [
+        "KEEP",
+        "MANUAL LEGAL GATE"
+      ],
+      "justification": "National flags are generally public domain, but the terms of the CDN and the third-party request are unverified",
+      "validation": "Read flagcdn terms; consider self-hosting (privacy register open point 2)",
+      "gates": [
+        "DR-FLAGS"
+      ]
+    },
+    {
+      "id": "fonts.ofl",
+      "element": "Fonts (IBM Plex Sans, IBM Plex Mono, Newsreader, Archivo)",
+      "kind": "asset",
+      "source": "open-data",
+      "datasets": [],
+      "provenance": "Served by the application (styles/fonts)",
+      "licence": "SIL Open Font License 1.1",
+      "evidence": [
+        "brand/licenses/OFL-ibmplexsans.txt",
+        "brand/licenses/OFL-ibmplexmono.txt",
+        "brand/licenses/OFL-newsreader.txt",
+        "brand/licenses/OFL-archivo.txt"
+      ],
+      "paths": [
+        "styles/fonts",
+        "brand/licenses"
+      ],
+      "transformations": "subset",
+      "models": [],
+      "exposure": {
+        "owner": "delivered",
+        "free": "delivered",
+        "pro": "delivered",
+        "public": "delivered",
+        "csv": "none",
+        "pdf": "delivered",
+        "ai": "none"
+      },
+      "status": "CLEAR",
+      "decision": [
+        "KEEP"
+      ],
+      "justification": "OFL permits commercial embedding; licence texts shipped",
+      "validation": "None",
+      "gates": [
+        "DR-FONTS"
+      ]
+    }
+  ]
+}
