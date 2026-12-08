@@ -510,6 +510,14 @@ describe('seconde relecture visuelle de l\'accueil (phase 5D-R)', () => {
     expect(css).toMatch(/\.site-annot-slot::before\s*\{\s*content: "0";\s*\}/);
   });
 
+  it('dernière vérification : dimensions du terrain et titre de la salle insécables, cellules du fil resserrées à 1 024 px', () => {
+    // « 105 × » restait en fin de ligne, « 68 m » passait à la suivante ; « les » et « du » finissaient une ligne du titre
+    expect(home).toContain(`105${NB}×${NB}68${NB}m`);
+    expect(home).toContain(`parmi les${NB}${FICTIONAL_PROFILE.populationLabel} du${NB}même niveau de${NB}compétition`);
+    // « Pièce du dossier » sur deux lignes de 1 024 à 1 072 px : 16 px de marge et 8 px de part et d'autre du filet
+    expect(css).toMatch(/@media \(min-width: 1024px\) \{[^}]*\}[^}]*\}\s*\.site-chain-step \{ padding-inline: 16px; \}\s*\.site-chain \.site-index \{ padding-right: 8px; margin-right: 8px; \}/);
+  });
+
   it('espaces insécables : note sur 100, note du scout sur 5 et son libellé, minutes et matchs', () => {
     expect(home).toContain(`${NB}sur${NB}100`);
     expect(home).toMatch(new RegExp(`${SCOUT_OBSERVATION.rating}${NB}sur${NB}5 <span class="site-nobr">\\(`));

@@ -252,6 +252,9 @@ body.site-body { overflow: auto; overflow-x: clip; }
 @media (min-width: 1024px) {
   .site-chain { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .site-chain-step + .site-chain-step { border-top: 0; border-left: 1px solid var(--ts-color-border-subtle); }
+  /* cinq colonnes de 1 024 à 1 072 px : « Pièce du dossier » passait sur deux lignes avec 20 px de marge et 10 px de filet */
+  .site-chain-step { padding-inline: 16px; }
+  .site-chain .site-index { padding-right: 8px; margin-right: 8px; }
 }
 .site-chain-value { margin: 10px 0 6px; font: var(--ts-type-stat-m); color: var(--ts-color-text-primary); font-variant-numeric: tabular-nums lining-nums; }
 .site-chain-piece { display: inline-block; font: var(--ts-type-body-s); font-weight: 600; padding: 6px 10px; border-radius: var(--ts-radius-xs); border-top: 3px solid var(--ts-data-pct-5); background: rgb(var(--ts-data-pct-5-rgb) / 0.3); outline: 2.5px solid var(--ts-color-selected); outline-offset: 1px; }

@@ -245,7 +245,7 @@ for (const [device, viewport] of Object.entries(VIEWPORTS)) {
 // Assemblage : à chaque instant (241 images de l'animation suspendue), aucune pièce ne traverse une voisine ni un
 // libellé du dossier ; pièces : intitulés et corps alignés sur chaque rangée ; palier et valeur sur la même ligne
 // dès 640 px (dessous, le palier passe sous la valeur) ; aucun rapport, unité ou légende coupé.
-const NO_BREAK = ['\\d sur \\d', '\\d (minutes|matchs)', 'bande \\d+-\\d+', '\\d+ (à|et) (\\d+|plus|moins) : [a-zé ]+', 'sur 100', 'Étape \\d'];
+const NO_BREAK = ['\\d sur \\d', '\\d (minutes|matchs)', 'bande \\d+-\\d+', '\\d+ (à|et) (\\d+|plus|moins) : [a-zé ]+', 'sur 100', 'Étape \\d', '\\d+ × \\d+ m'];
 for (const width of [320, 520, 768, 1000, 1024, 1440]) {
   const { ctx, page } = await open('/', { viewport: { width, height: 900 } });
   const s = await page.evaluate(pats => {
@@ -294,6 +294,14 @@ for (const width of [320, 520, 768, 1000, 1024, 1440]) {
   check('layout', `/ à ${width} px : assemblage sans chevauchement (${s.n} animations)`, s.n > 0 && s.hits.length === 0, s.hits.join(' | '));
   check('layout', `/ à ${width} px : intitulés et corps des pièces alignés par rangée, palier sur la ligne de sa valeur`, s.uneven === 0 && s.tiers.length === 0, `${s.uneven} rangée(s) ${s.tiers.join(' | ')}`);
   check('layout', `/ à ${width} px : rapports, unités et légende des paliers jamais coupés`, s.broken.length === 0, s.broken.join(' | '));
+  if (width >= 1024) {
+    // cinq cellules du fil en ligne : chaque étiquette (« Pièce du dossier » à 1 024 px) tient sur une ligne
+    const wrapped = await page.evaluate(() => [...document.querySelectorAll('.site-chain .site-eyebrow')].filter(e => {
+      const rg = document.createRange(); rg.selectNodeContents(e);
+      return new Set([...rg.getClientRects()].filter(q => q.width > 0).map(q => Math.round(q.bottom))).size > 1;
+    }).map(e => e.textContent.trim()));
+    check('layout', `/ à ${width} px : étiquettes des cellules du fil sur une ligne`, wrapped.length === 0, wrapped.join(' | '));
+  }
   await ctx.close();
 }
 

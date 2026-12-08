@@ -368,7 +368,7 @@ const ComparisonRoom: React.FC = () => {
   return (
     <figure className="site-room" aria-labelledby="salle-legende">
       <div className="site-room-head">
-        <p id="salle-legende" className="site-proof-title">Percentiles, de 0 à 100, parmi les {p.populationLabel} du même niveau de compétition, saison {p.season}</p>
+        <p id="salle-legende" className="site-proof-title">{`Percentiles, de 0 à 100, parmi les\u00a0${p.populationLabel} du\u00a0même niveau de\u00a0compétition, saison ${p.season}`}</p>
         <p className="site-flag">Données fictives</p>
       </div>
       <ul className="site-legend" aria-label="Légende">
@@ -489,7 +489,7 @@ const NetworkPreview: React.FC = () => {
   const min = Math.min(...net.links.map(l => l.passes));
   return (
     <ProductViewport id="apercu-reseau" path="Équipes" module="Analyse d'équipe · réseau de passes"
-      caption={`Saison ${net.season}, ${fr.format(net.matches)} matchs de l'équipe avec un réseau de passes. Positions moyennes des titulaires et liaisons les plus fréquentes, passes dans les deux sens additionnées, par match, sur un terrain de 105 × 68 m. Trait : de ${fr1.format(min)} à ${fr1.format(max)} passes par match entre deux joueurs, plus épais quand elles sont plus nombreuses. Équipe et valeurs fictives.`}>
+      caption={`Saison ${net.season}, ${fr.format(net.matches)} matchs de l'équipe avec un réseau de passes. Positions moyennes des titulaires et liaisons les plus fréquentes, passes dans les deux sens additionnées, par match, sur un terrain de 105\u00a0×\u00a068\u00a0m. Trait : de ${fr1.format(min)} à ${fr1.format(max)} passes par match entre deux joueurs, plus épais quand elles sont plus nombreuses. Équipe et valeurs fictives.`}>
       <p className="site-note site-attack">Sens d'attaque : vers la droite <ArrowRight className="site-attack-arrow" aria-hidden /></p>
       <svg viewBox="-2 -2 109 72" className="site-pitch" role="img" aria-labelledby="reseau-alt">
         <title id="reseau-alt">Réseau de passes fictif : onze titulaires numérotés et huit liaisons, détaillées dans la liste qui suit.</title>
