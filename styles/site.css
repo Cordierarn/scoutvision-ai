@@ -443,6 +443,12 @@ body.site-body { overflow: auto; overflow-x: clip; }
 }
 .site-stage-features { display: grid; gap: 24px; list-style: none; margin: 0; padding: 0; }
 @media (min-width: 768px) { .site-stage-features { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; } }
+/* Sous 1 024 px, /features fait près de quatre écrans : les étapes après la première et la section « Méthode » sont mises
+   en page après le premier affichage (136 objets au lieu de 321 ; LCP sous CPU ×4 −7,7 % sur mobile). Au-dessus, aucun
+   gain mesuré : la page tient presque dans la marge de proximité et le rendu différé n'y retire rien */
+@media (max-width: 1023.98px) {
+  .site-stage:nth-child(n+2), .site-features-list ~ .site-section { content-visibility: auto; contain-intrinsic-size: auto 640px; }
+}
 .site-feature-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
 .site-feature-head .site-h3 { display: inline-flex; align-items: center; gap: 10px; }
 .site-limits { display: grid; gap: 14px; list-style: none; margin: 0; padding: 0; }

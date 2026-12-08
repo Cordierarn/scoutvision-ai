@@ -65,7 +65,7 @@ const FeaturesPage: React.FC<{ ctx: SiteContext }> = ({ ctx }) => (
   <>
     <EditorialHero id="titre" eyebrow="Fonctionnalités" title="Mesurer, comparer, documenter"
       lead="Chaque fonction ci-dessous existe dans l'application ; l'étiquette dit quelles offres la comprennent, d'après le catalogue appliqué par le serveur." />
-    <section className="site-section" aria-labelledby="fonctions-liste">
+    <section className="site-section site-features-list" aria-labelledby="fonctions-liste">
       <div className="site-wrap">
         <h2 id="fonctions-liste" className="sr-only">Fonctions de l'application</h2>
         <ol className="site-stages">

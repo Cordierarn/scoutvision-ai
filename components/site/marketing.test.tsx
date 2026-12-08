@@ -282,10 +282,17 @@ describe('feuille de style du site', () => {
 
   it('rendu différé : sections de l\'accueil et étapes en content-visibility auto, sans rien que le confinement couperait', () => {
     expect(css).toMatch(/\.site-hero-home ~ \.site-section\s*\{[^}]*content-visibility:\s*auto;[^}]*contain-intrinsic-size:\s*auto \d+px/);
-    // Pas sur les pages courtes : toutes leurs sections sont dans la marge de proximité, le rendu différé n'y
-    // ajoute qu'une passe de style et de mise en page avant le premier affichage
-    expect([...css.matchAll(/([^{}]+)\{[^}]*content-visibility/g)].map(m => m[1].trim().split('\n').pop())).toEqual(['.site-hero-home ~ .site-section', '.site-narr-step']);
-    for (const r of SITE_ROUTES) expect(renderSitePage(r, ctx).includes('site-hero-home'), r.path).toBe(r.path === '/');
+    // Ailleurs, seulement /features sous 1 024 px (près de quatre écrans : LCP −7,7 % sous CPU ×4 sur mobile) ; les autres
+    // pages courtes tiennent dans la marge de proximité, le rendu différé n'y ajouterait qu'une passe avant l'affichage
+    expect([...css.matchAll(/([^{}]+)\{[^}]*content-visibility/g)].map(m => m[1].trim().split('\n').pop())).toEqual(['.site-hero-home ~ .site-section', '.site-narr-step', '@media (max-width: 1023.98px)']);
+    expect(css).toMatch(/@media \(max-width: 1023\.98px\) \{\s*\.site-stage:nth-child\(n\+2\), \.site-features-list ~ \.site-section \{ content-visibility: auto; contain-intrinsic-size: auto 640px; \}\s*\}/);
+    for (const r of SITE_ROUTES) {
+      const html = renderSitePage(r, ctx);
+      expect(html.includes('site-hero-home'), r.path).toBe(r.path === '/');
+      expect(/site-stage"|site-features-list/.test(html), r.path).toBe(r.path === '/features');
+    }
+    // Rien de focalisable dans les étapes différées : le confinement de peinture ne coupe aucun contour de focus
+    expect(between(page('/features'), '<ol class="site-stages">', '</ol>')).not.toMatch(/<(a|button|input|select|textarea)\b|tabindex=/);
     expect(css).toMatch(/\.site-narr-step\s*\{[^}]*content-visibility:\s*auto;[^}]*contain-intrinsic-size:\s*auto \d+px/);
     // L'entrée d'une pièce reste dans la marge intérieure de son étape
     const far = Number(css.match(/--site-motion-offset-far:\s*(\d+)px/)![1]);
