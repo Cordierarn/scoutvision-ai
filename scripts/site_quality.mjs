@@ -180,9 +180,9 @@ for (const width of [320, 640, 768, 1024, 1600]) {
 }
 
 // ----- Mouvement réduit : sur chaque route, ni transition, ni animation, ni élément collé (phase 5D-R) -----
+// Jusqu'au bas réel : la hauteur change pendant le défilement (rendu différé des sections)
 const scrollThrough = page => page.evaluate(async () => {
-  const h = document.documentElement.scrollHeight;
-  for (let y = 0; y <= h; y += innerHeight) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 30)); }
+  for (let y = 0; y <= document.documentElement.scrollHeight; y += innerHeight) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 30)); }
 });
 for (const path of ROUTES) {
   const { ctx, page } = await open(path, { reducedMotion: 'reduce' });
@@ -218,6 +218,109 @@ for (const path of ROUTES) {
     const top = await page.evaluate(i => Math.round(document.getElementById(i).getBoundingClientRect().top), id);
     check('layout', `/help ancre #${id} : cible en haut de la vue (0 à 160 px)`, top >= 0 && top <= 160, `${top} px`);
   }
+  await ctx.close();
+}
+
+// ----- Rendu différé (content-visibility) : pour le premier affichage seulement (phase 5D-R) -----
+// Règles de la feuille : site.ts bloqué, les blocs restent sautés (sur /features, étapes 2 à 6 et « Méthode » sous
+// 1 024 px ; sur l'accueil, les sections après l'ouverture et les étapes du récit). Avec site.ts : tous mis en page après
+// le chargement, sinon Chromium les retire de l'arbre d'accessibilité (titres et liens absents des lecteurs d'écran).
+const SITE_SCRIPT = /\/(assets\/site-[^/]*\.js|site\.ts)(\?.*)?$/;
+const deferredIn = page => page.evaluate(() => [...document.querySelectorAll('main *')].filter(e => getComputedStyle(e).contentVisibility === 'auto').length);
+async function openWithoutScript(path, viewport) {
+  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  await ctx.route(SITE_SCRIPT, route => route.abort());
+  const page = await ctx.newPage();
+  await page.goto(base + path, { waitUntil: 'load' });
+  await page.evaluate(() => document.fonts.ready);
+  return { ctx, page };
+}
+const axHeadings = async (ctx, page) => {
+  const cdp = await ctx.newCDPSession(page);
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  const shown = nodes.filter(n => !n.ignored && n.role?.value === 'heading').length;
+  return { shown, dom: await page.evaluate(() => document.querySelectorAll('h1, h2, h3, h4').length) };
+};
+for (const [path, width, height, expected] of [['/features', 320, 640, 6], ['/features', 390, 844, 6], ['/features', 740, 360, 6], ['/features', 768, 1024, 6], ['/features', 1023, 768, 6], ['/features', 1024, 900, 0], ['/features', 1440, 900, 0], ['/', 390, 844, 13], ['/', 1440, 900, 13]]) {
+  const id = `${path} ${width} × ${height}`;
+  {
+    const { ctx, page } = await openWithoutScript(path, { width, height });
+    const n = await deferredIn(page);
+    check('layout', `${id} rendu différé (feuille seule) : ${expected} bloc(s) en content-visibility auto`, n === expected, `${n}`);
+    // Contour de focus des liens d'un bloc encore sauté : entier dans ce bloc (le confinement de peinture le couperait)
+    const cut = [];
+    for (let i = 0; i < 60 && expected > 0; i++) {
+      await page.keyboard.press('Tab');
+      const r = await page.evaluate(() => {
+        const a = document.activeElement;
+        let p = a?.parentElement;
+        while (p && getComputedStyle(p).contentVisibility !== 'auto') p = p.parentElement;
+        if (!a || !p) return null;
+        const cs = getComputedStyle(a), reach = parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset);
+        const e = a.getBoundingClientRect(), b = p.getBoundingClientRect();
+        const inside = e.left - reach >= b.left && e.right + reach <= b.right && e.top - reach >= b.top && e.bottom + reach <= b.bottom;
+        return { text: a.textContent.trim().slice(0, 30), inside, visible: e.top >= 0 && e.bottom <= innerHeight };
+      });
+      if (r && (!r.inside || !r.visible)) cut.push(`${r.text}${r.inside ? '' : ' (contour coupé)'}${r.visible ? '' : ' (hors de la vue)'}`);
+      if (await page.evaluate(() => document.activeElement?.closest('footer'))) break;
+    }
+    if (expected > 0) check('keyboard', `${id} rendu différé (feuille seule) : contour de focus entier et visible dans les blocs sautés`, cut.length === 0, cut.join(' | '));
+    await page.emulateMedia({ media: 'print' });
+    const printed = await deferredIn(page);
+    check('layout', `${id} impression : aucun bloc en content-visibility auto`, printed === 0, `${printed}`);
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open(path, { viewport: { width, height } });
+    await page.waitForTimeout(400);
+    const n = await deferredIn(page);
+    const ax = await axHeadings(ctx, page);
+    check('layout', `${id} après le chargement : aucun bloc sauté, tous les titres dans l'arbre d'accessibilité`, n === 0 && ax.shown === ax.dom, `${n} bloc(s) sauté(s), ${ax.shown} titre(s) sur ${ax.dom}`);
+    // Touche Fin : le bas de la page est atteint
+    await page.keyboard.press('End');
+    await page.waitForTimeout(600);
+    const end = await page.evaluate(() => [Math.round(scrollY + innerHeight), document.documentElement.scrollHeight]);
+    check('keyboard', `${id} touche Fin : bas de la page atteint`, end[0] >= end[1] - 1, end.join(' / '));
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open(path, { viewport: { width, height } });
+    const cls0 = await page.evaluate(() => window.__cls);
+    await scrollThrough(page);
+    await page.waitForTimeout(200);
+    const cls = await page.evaluate(() => window.__cls) - cls0;
+    check('cls', `${id} aucun décalage pendant un défilement complet (< 0,01)`, cls < 0.01, cls.toFixed(4));
+    await ctx.close();
+  }
+}
+// Position restaurée au rechargement : même contenu au même endroit (site.ts met tout en page avant qu'elle soit appliquée)
+const centerProbe = page => page.evaluate(() => {
+  const e = document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('h2, h3, p, li, figure, section');
+  return { y: Math.round(scrollY), text: (e?.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40), top: Math.round(e?.getBoundingClientRect().top ?? 0) };
+});
+for (const [path, width, height] of [['/', 390, 844], ['/features', 390, 844], ['/features', 844, 390], ['/features', 1023, 800]]) {
+  const { ctx, page } = await open(path, { viewport: { width, height } });
+  const off = [];
+  for (const f of [0.3, 0.55, 0.75]) {
+    await page.goto(base + path, { waitUntil: 'load' });
+    await page.evaluate(async f => {
+      const y = Math.round((document.documentElement.scrollHeight - innerHeight) * f);
+      for (let t = 0; t <= y; t += innerHeight / 2) { scrollTo(0, t); await new Promise(r => setTimeout(r, 40)); }
+      scrollTo(0, y); await new Promise(r => setTimeout(r, 300));
+    }, f);
+    const before = await centerProbe(page);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForTimeout(800);
+    const after = await centerProbe(page);
+    if (before.text !== after.text || Math.abs(before.top - after.top) > 2 || Math.abs(before.y - after.y) > 1) off.push(`${before.y} → ${after.y} « ${before.text} » → « ${after.text} »`);
+  }
+  check('layout', `${path} ${width} × ${height} rechargement : même contenu au même endroit`, off.length === 0, off.join(' | '));
+  await ctx.close();
+}
+{
+  const { ctx, page } = await open('/features', { viewport: { width: 768, height: 1024 } });
+  const axe = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+  check('layout', '/features 768 × 1 024 : axe sans violation', axe.violations.length === 0, axe.violations.map(x => x.id).join(' '));
   await ctx.close();
 }
 
