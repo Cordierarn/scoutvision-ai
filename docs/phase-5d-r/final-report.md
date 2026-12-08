@@ -130,7 +130,9 @@ Two values close to zero move up, each far under its threshold (CLS 0.1, TBT 200
 `/help`** 0 → 10 ms (runs 0 ms five times before; 10, 0, 14, 9 and 13 ms after). CLS is lower than before on
 `/features` (0.0006 → 0.0001) and `/help` (0.0006 → 0). The TBT of `/` stays at 0 ms at the median, but its first
 run measured 232 ms (runs 232, 0, 0, 26 and 0 ms; five long tasks of 84 to 192 ms in that run, the first of the
-session, against one or two in the others; before, 0 ms five times). In the 60-pass 4× CPU series below,
+session, against one or two in the others; before, 0 ms five times). Ten more runs of the final build (five before and five
+after five runs of "before") measured 0 to 6 ms (medians 2 and 3 ms; "before" 0 ms five times): the 232 ms run did
+not recur. In the 60-pass 4× CPU series below,
 which loads the builds in rotation, the blocking time at load of `/` goes from 39 to 38 ms on desktop and from 44 to
 42 ms on mobile, and that of `/help` from 0 to 7 ms on desktop and from 4 to 8 ms on mobile. The remaining shift of
 `/` is the hero's "Se connecter" link moving by a fraction of a pixel when IBM Plex Sans Medium replaces its fallback
@@ -523,7 +525,8 @@ pages. With no analytics provider configured, no event is lost today. The owner 
   highest upper bound, +8.3 %); every interval stays under the 10 % budget and includes zero, and one series differs
   from the next by several percent. Layout before the first paint of `/features` still takes about 8 ms more than
   before (more grid containers, and `text-wrap` on desktop). Lighthouse is faster on every route; its TBT is 10 ms on
-  `/help` against 0 before (threshold 200 ms), and one run of five measured 232 ms on `/` (median 0 ms). Section 5.
+  `/help` against 0 before (threshold 200 ms), and one run of five measured 232 ms on `/` (median 0 ms; ten more runs: 0 to
+  6 ms). Section 5.
 - Chromium only; no screen-reader session.
 - Visual details left as they are after the review: straight apostrophes in the display headings (the typographic
   one is outside the font subsets), a footer link alone on its line at some widths, two-line names in the player
