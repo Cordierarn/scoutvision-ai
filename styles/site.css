@@ -332,8 +332,10 @@ body.site-body { overflow: auto; overflow-x: clip; }
    (l'étiquette, plus haute que la ligne, touchait la ligne du dessus ou l'étiquette voisine) */
 .site-offer { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 0.4em; max-width: 100%; }
 .site-narr-note .site-offer { margin-block: 3px; }
-/* Deux paires dans une note : séparées par l'écart de la boîte, sans « · » écrit (il restait seul en fin de ligne) */
-.site-narr-note { display: flex; flex-wrap: wrap; column-gap: 16px; }
+/* Deux paires dans une note : séparées par l'écart de la boîte, sans « · » écrit (il restait seul en fin de ligne).
+   12 px : à 1 024 px, les deux paires de l'étape 3 (164 + 191 px) tiennent sur une ligne de 370 px ; sur deux lignes,
+   le texte de l'étape grandit de 28 px et sa phase collée (88 px) passe sous les 80 px de la tuile du fil */
+.site-narr-note { display: flex; flex-wrap: wrap; column-gap: 12px; }
 
 /* Entonnoir */
 .site-funnel { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }

@@ -493,7 +493,7 @@ describe('seconde relecture visuelle de l\'accueil (phase 5D-R)', () => {
     const notes = [...home.matchAll(/<div class="site-note site-narr-note">([\s\S]*?)<\/div>/g)].map(m => text(m[1]).trim());
     expect(notes[2]).toMatch(/^Comparaison : .+ Joueurs similaires : .+$/);
     expect(notes.join(' ')).not.toContain('·');
-    expect(css).toMatch(/\.site-narr-note \{ display: flex; flex-wrap: wrap; column-gap: 16px; \}/);
+    expect(css).toMatch(/\.site-narr-note \{ display: flex; flex-wrap: wrap; column-gap: 12px; \}/);
     // un titre équilibré ne finit jamais une ligne sur un article
     for (const g of ['une preuve', 'un dossier', 'le champ', 'une population', 'le prochain']) expect(home).toContain(g.replace(' ', NB));
     // le repère 1 passe à la ligne avec « 2 140 minutes », jamais seul
