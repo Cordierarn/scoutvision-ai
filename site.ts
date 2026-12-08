@@ -22,18 +22,20 @@ import { faqCountText, faqMatches } from './components/site/faqFilter';
 // après le chargement, les blocs sont mis en page un par image (aucune tâche longue ; d'un coup, 96 à 114 ms sous CPU ×4
 // sur l'accueil). Tous et tout de suite quand le navigateur restaure une position (rechargement, retour sans cache) : avec
 // les hauteurs réservées, elle tomberait ailleurs ; le module s'exécute avant qu'elle ne soit appliquée (vérifié dans
-// Chromium). Mêmes sélecteurs que les règles de styles/site.css (test : components/site/marketing.test.tsx).
+// Chromium). Mêmes sélecteurs que les règles de styles/site.css (test : components/site/marketing.test.tsx). La bascule de
+// thème au pointeur les remet en rendu différé le temps du changement (plus bas).
 const DEFERRED_BLOCKS = '.site-hero-home ~ .site-section, .site-narr-step, .site-stage:nth-child(n+2), .site-features-list ~ .site-section';
 const deferred = Array.from(document.querySelectorAll<HTMLElement>(DEFERRED_BLOCKS));
 const show = (block: HTMLElement) => { block.style.contentVisibility = 'visible'; };
+const showOneByOne = () => {
+  const queue = [...deferred];
+  const next = () => { const block = queue.shift(); if (block) { show(block); requestAnimationFrame(next); } };
+  requestAnimationFrame(() => requestAnimationFrame(next));
+};
 const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
 if (navigation?.type === 'reload' || navigation?.type === 'back_forward') deferred.forEach(show);
-else {
-  const next = () => { const block = deferred.shift(); if (block) { show(block); requestAnimationFrame(next); } };
-  const afterPaint = () => requestAnimationFrame(() => requestAnimationFrame(next));
-  if (document.readyState === 'complete') afterPaint();
-  else window.addEventListener('load', afterPaint, { once: true });
-}
+else if (document.readyState === 'complete') showOneByOne();
+else window.addEventListener('load', showOneByOne, { once: true });
 
 // Muet sans la balise posée par le serveur (TESSERA_ANALYTICS, désactivée par défaut) : aucune requête
 const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
@@ -54,7 +56,15 @@ const syncToggles = () => {
     b.title = light ? 'Passer au thème sombre' : 'Passer au thème clair';
   });
 };
-toggles.forEach(b => b.addEventListener('click', () => toggleTheme()));
+// Au pointeur, les blocs repassent en rendu différé le temps du changement : seul ce qui est près de la fenêtre change de
+// style dans l'image qui suit le clic, le reste est remis en page un bloc par image (environ 0,2 s sur l'accueil). Sous
+// CPU ×4, bascule de l'accueil en 64 ms au lieu de 104 (56 avant la phase 5D-R), sans tâche longue ensuite. Au clavier
+// et par une aide technique qui n'émule pas de pointeur (clic de detail 0), rien n'est différé : l'arbre
+// d'accessibilité reste complet
+toggles.forEach(b => b.addEventListener('click', event => {
+  if (event.detail > 0 && deferred.length) { deferred.forEach(block => { block.style.contentVisibility = ''; }); toggleTheme(); showOneByOne(); }
+  else toggleTheme();
+}));
 syncToggles();
 // Changement ici ou dans un autre onglet (application ou site)
 subscribeTheme(syncToggles);

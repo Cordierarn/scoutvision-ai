@@ -301,8 +301,12 @@ describe('feuille de style du site', () => {
     expect(script.match(/const DEFERRED_BLOCKS = '([^']+)'/)![1].split(', ')).toEqual(selectors);
     expect(script).toMatch(/const show = \(block: HTMLElement\) => \{ block\.style\.contentVisibility = 'visible'; \};/);
     expect(script).toMatch(/if \(navigation\?\.type === 'reload' \|\| navigation\?\.type === 'back_forward'\) deferred\.forEach\(show\);/);
-    expect(script).toMatch(/const next = \(\) => \{ const block = deferred\.shift\(\); if \(block\) \{ show\(block\); requestAnimationFrame\(next\); \} \};/);
-    expect(script).toMatch(/window\.addEventListener\('load', afterPaint, \{ once: true \}\)/);
+    expect(script).toMatch(/const next = \(\) => \{ const block = queue\.shift\(\); if \(block\) \{ show\(block\); requestAnimationFrame\(next\); \} \};\s*requestAnimationFrame\(\(\) => requestAnimationFrame\(next\)\);/);
+    expect(script).toMatch(/else window\.addEventListener\('load', showOneByOne, \{ once: true \}\);/);
+    // Bascule de thème : au pointeur seulement (detail > 0), blocs remis en rendu différé puis en page un par image ; au
+    // clavier ou par une aide technique (detail 0), changement de thème seul, l'arbre d'accessibilité reste complet
+    expect(script).toMatch(/if \(event\.detail > 0 && deferred\.length\) \{ deferred\.forEach\(block => \{ block\.style\.contentVisibility = ''; \}\); toggleTheme\(\); showOneByOne\(\); \}\s*else toggleTheme\(\);/);
+    expect(script.match(/toggleTheme\(\)/g)).toHaveLength(2);
     const noScript = css.match(/([^{}]+)\{\s*content-visibility:\s*visible;\s*\}/)![1].split(',').map(x => x.trim());
     expect(noScript).toEqual([':root:not([data-theme]) .site-section', ':root:not([data-theme]) .site-narr-step', ':root:not([data-theme]) .site-stage']);
     for (const r of SITE_ROUTES) {

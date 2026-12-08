@@ -317,6 +317,27 @@ for (const [path, width, height] of [['/', 390, 844], ['/features', 390, 844], [
   check('layout', `${path} ${width} × ${height} rechargement : même contenu au même endroit`, off.length === 0, off.join(' | '));
   await ctx.close();
 }
+// Bascule de thème : au pointeur, les blocs repassent en rendu différé le temps du changement puis sont remis en page
+// (tous dans l'arbre d'accessibilité 1,5 s après, aucun décalage) ; au clavier, arbre complet dès la bascule
+for (const [path, width, height] of [['/', 1440, 900], ['/', 390, 844], ['/features', 390, 844]]) {
+  const id = `${path} ${width} × ${height}`;
+  for (const how of ['pointeur', 'clavier']) {
+    const { ctx, page } = await open(path, { viewport: { width, height } });
+    await page.waitForTimeout(400);
+    const before = await page.evaluate(() => [document.documentElement.dataset.theme, window.__cls]);
+    const toggle = page.locator('[data-theme-toggle]').first();
+    if (how === 'pointeur') await toggle.click();
+    else { await toggle.focus(); await page.keyboard.press('Enter'); }
+    const now = await axHeadings(ctx, page);
+    if (how === 'clavier') check('keyboard', `${id} bascule de thème au clavier : tous les titres restent dans l'arbre d'accessibilité`, now.shown === now.dom, `${now.shown} titre(s) sur ${now.dom}`);
+    await page.waitForTimeout(1500);
+    const n = await deferredIn(page);
+    const ax = await axHeadings(ctx, page);
+    const after = await page.evaluate(() => [document.documentElement.dataset.theme, window.__cls]);
+    check('layout', `${id} bascule de thème (${how}) : thème changé, aucun bloc sauté ensuite, tous les titres dans l'arbre d'accessibilité, aucun décalage`, after[0] !== before[0] && n === 0 && ax.shown === ax.dom && after[1] - before[1] < 0.001, `${before[0]} → ${after[0]}, ${n} bloc(s) sauté(s), ${ax.shown} titre(s) sur ${ax.dom}, CLS ${(after[1] - before[1]).toFixed(4)}`);
+    await ctx.close();
+  }
+}
 {
   const { ctx, page } = await open('/features', { viewport: { width: 768, height: 1024 } });
   const axe = await new AxeBuilder({ page }).withTags(WCAG).analyze();
