@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-05",
+  "updated": "2026-12-09",
   "launchApproval": null,
   "gates": [
     {
@@ -316,9 +316,10 @@
       "owner": "Owner",
       "evidence": [
         "docs/launch/data-provenance.md",
-        "docs/launch/data-rights.json"
+        "docs/launch/data-rights.json",
+        "docs/phase-5g/source-registry.json"
       ],
-      "next": "PitchAPI publishes no terms of use: obtain a contract or written authorisation naming display in a paid SaaS, storage and cache, CSV and PDF exports, derived indicators and AI use, with the attribution it requires"
+      "next": "PitchAPI published terms of use on 2026-11-29 (commercial use and redistribution allowed, no warranty on third-party competition data; phase 5G, docs/phase-5g/source-registry.json): the owner records a written decision on them (by, date, reference), with a legal view on competition data rights, before this gate can pass"
     },
     {
       "id": "DR-TRANSFERMARKT",
