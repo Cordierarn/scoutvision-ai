@@ -1,0 +1,27 @@
+Tessera (ScoutVision) — third-party data notices
+================================================
+
+This file lists the attributions owed for third-party data that Tessera uses or prototypes. The licence and
+decision for each source are recorded in docs/phase-5g/source-registry.json; the rights of every delivered field
+are in docs/launch/data-rights.json. No data file is distributed with this repository.
+
+Football data — PitchAPI (https://pitchapi.dev)
+  Terms of use, version of 2026-11-29: commercial use, publishing and redistribution allowed; attribution not
+  required. Tessera credits the source in the interface: « Données football : PitchAPI ».
+
+Wikidata (https://www.wikidata.org) — CC0 1.0
+  Identity and biography facts (prototype). No attribution required; credited as a courtesy.
+
+openfootball/football.json (https://github.com/openfootball/football.json) — CC0 1.0 (public domain)
+  Fixtures and results used to reconcile the primary source only (prototype). Credited as a courtesy.
+
+Soccer match event dataset — CC BY 4.0 (historical data, prototype, not distributed)
+  Pappalardo, L., Cintia, P., Rossi, A., Massucco, E., Ferragina, P., Pedreschi, D., Giannotti, F.
+  A public data set of spatio-temporal match events in soccer competitions. Scientific Data 6, 236 (2019).
+  Data: Pappalardo, L.; Massucco, E. Soccer match event dataset. figshare, collection version 5.
+  https://doi.org/10.6084/m9.figshare.c.4415000.v5
+  Events collected by Wyscout. Seasons 2017/18, UEFA Euro 2016 and FIFA World Cup 2018 only: historical data,
+  never presented as current. The CC BY 4.0 licence is the one stated for the dataset; it was not readable from the
+  figshare metadata during phase 5G and must be confirmed on the landing page before any distribution.
+
+Fonts — SIL Open Font License 1.1 (IBM Plex Sans, IBM Plex Mono, Newsreader, Archivo): texts in brand/licenses/.
