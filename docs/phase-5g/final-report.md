@@ -30,7 +30,7 @@ Machine-readable record: [source-registry.json](source-registry.json).
 
 | # | Severity | Finding | Action in 5G |
 |---|---|---|---|
-| F1 | **High (operations)** | The data workflow `update-data.yml` has failed on every run since 2026-11-09 (9 runs): `prepare_data.py` writes `NaN` into `index.json` (`rapmReliability` of BRA2, IND and JPN2, whose RAPM reliability is `NaN` in the private `rapm_summary.csv`), and `write_json(..., allow_nan=False)` aborts. Production still serves the release of 2026-11-06. | Reported, not fixed here (one subject per PR). Fix: write `null` for a non-finite reliability (`round(float(x), 2) if math.isfinite(float(x)) else None`), with a regression test, in a separate PR |
+| F1 | **High (operations)** | The data workflow `update-data.yml` has failed on every run since 2026-11-09 (9 runs): `prepare_data.py` writes `NaN` into `index.json` (`rapmReliability` of BRA2, IND and JPN2, whose RAPM reliability is `NaN` in the private `rapm_summary.csv`), and `write_json(..., allow_nan=False)` aborts. Production still serves the release of 2026-11-06. | Fixed on 2026-12-10 at the owner's request, as a separate commit of this PR: a league whose reliability the pipeline could not compute gets no `rapmReliability` field (the app then shows no reliability line, as it already does for a league without RAPM). Regression test: `scripts/tests/test_prepare_rapm_reliability.py`. Production data refreshes at the first run of the data workflow after the merge |
 | F2 | Medium (rights) | PitchAPI published terms of use on 2026-11-29 (commercial use, publishing, redistribution, derivatives allowed; attribution not required; no warranty; no claim over third-party competition data). Phase 5F had recorded "no terms published". | Licence text and next step of DR-PITCHAPI-STATS updated in data-rights.json, launch-gates.json and data-provenance.md; **state unchanged** (MANUAL_GATE, written decision required) |
 | F3 | Medium (rights) | The private pipeline still adds Transfermarkt-derived dates of birth every week (`ages` step, transfermarkt-datasets mirror), and keeps collectors for Transfermarkt and WhoScored (via a scraping service), Understat, FBref archives and a Hugging Face dump. Only `ages` runs in the scheduled workflow. | Reported; the private repository is outside this PR. Recommendation: stop the Transfermarkt step and use the Wikidata path prototyped here |
 | F4 | Medium (rights) | Legacy WhoScored-derived metrics (2021/22 to 2023/24) are delivered to Pro accounts by Product Owner decision (2026-12-05), whereas the 5G mandate asks them to stay legacy, gated and unpublished. They are unpublished (public: none) and behind the BLOCKED gate DR-WHOSCORED-METRICS; billing is off, so no Pro plan can be bought. | Reported, unchanged (an entitlement change is outside 5G); the targeted protection of 5F remains available |
@@ -67,7 +67,7 @@ pipeline. Migrations "up and down": not applicable.
 
 ## Tests
 
-- `npm run test:data`: 378 tests, OK (35 new in `scripts/tests/test_sources.py`: registry, verdicts, use guard, rejected
+- `npm run test:data`: 383 tests, OK (5 in `scripts/tests/test_prepare_rapm_reliability.py` for F1, 35 new in `scripts/tests/test_sources.py`: registry, verdicts, use guard, rejected
   hosts, switch and rollback, retries, 429, quota, cache, raw zone, null handling, units, pagination, identity and
   collisions, reconciliation, priority rule, historical guard, MD5, eligibility, comparison, NOTICE).
 - `npx vitest run`: launch registers (data rights, gates) after the licence update; the full suite and the build are
@@ -83,7 +83,7 @@ undo. Details: [runbook](runbook.md).
 
 ## Residual risks
 
-1. Production data is a month old until F1 is fixed.
+1. Production data stays a month old until this PR is merged and the data workflow runs again (F1).
 2. The PitchAPI terms remove the vendor unknown, not the rights of competition organisers; the gate needs the owner's
    written decision.
 3. Wikidata covers about 60 % of dates of birth on one league sample; coverage in smaller leagues is likely lower and
