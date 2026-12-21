@@ -21,7 +21,8 @@ PitchApi-big-5 releases ──► update-data.yml (prepare_data.py, prepare_lab.
 |---|---|---|---|---|
 | Collection | `PitchApi-big-5`, `weekly-update.yml` (Monday and Friday, 08:00 UTC) | PitchAPI | releases `data-v2-*` (tables per competition and season, `global.tar` with references and `reports/*.csv`) | collection error rate above 5 %, references shrinking |
 | Reports (RAPM, finishing, forecasts) | same workflow, `continue-on-error` | tables | `reports/rapm.csv`, `rapm_summary.csv`, `finishing.csv`, `forecast_*.csv` in `global.tar` | never: a failed report leaves the previous one in place (detected by the forecast freshness check below) |
-| Preparation | `scripts/prepare_data.py` | releases above, `market_value.parquet` | `public/data/` (JSON), `.cache/build-info.json` | missing archive, incomplete download, non-finite value in a JSON payload |
+| Unchanged source? | `scripts/release.py preflight` (scheduled and dispatched runs) | online manifest, list of source archives | `changed=true` or `false` | never: any doubt or reading error asks for the full run |
+| Preparation | `scripts/prepare_data.py` | releases above, `market_value.parquet` | `public/data/` (JSON), `.cache/build-info.json` | missing archive, download still incomplete after three attempts, non-finite value in a JSON payload |
 | Laboratory, value index, forecast research, betting seed | `prepare_lab.py`, `prepare_tpvi.py` (optional), `backtest/`, `betting/` | cached tables, football-data odds | `public/data/lab`, `public/data/forecast/replays` | any error (except the value index) |
 | Validation | `scripts/release.py validate` | `public/data/`, the online archive | manifest, state `READY` / `DEGRADED` / `BLOCKED` | `BLOCKED`, or `DEGRADED` without `allow_degraded` |
 | Publication | `scripts/release.py publish` | validated archive and manifest | online archive, backup, manifest | upload or swap failure (the original archive is put back) |
@@ -47,6 +48,7 @@ pip install -r scripts/requirements.txt
 npm run data:prepare                                     # all seasons and competitions
 python3 scripts/prepare_data.py --seasons 2026-27        # current season only
 python3 scripts/prepare_data.py --no-market-values       # without Transfermarkt
+python3 scripts/prepare_data.py --jobs 1                 # one process (reference run, same files byte for byte)
 npm run data:lab                                         # Laboratory, after prepare_data.py
 ```
 
@@ -61,6 +63,62 @@ evaluation, so a local build should not replace the published archive.
 RAPM, finishing and forecasts come from `python -m pitchapi_big5 rapm`, `finishing`
 and `forecast`, run by the PitchAPI workflow before `publish-data` (a failed report does not
 stop that workflow: see "Known limits").
+
+## Run time and parallel work
+
+Three parts of the pipeline are made of independent pieces of work and run in several processes
+(`scripts/parallel.py`): one process per core, four at most, `--jobs N` or `SCOUTVISION_JOBS=N` to choose,
+`--jobs 1` to keep everything in one process.
+
+| Step | Unit of work | Why it is independent | What stays in the main process |
+|---|---|---|---|
+| `prepare_data.py` | the three detail files of one competition × season archive (pass networks, line-ups, heatmaps) | each file is computed from one archive and read by no model | players, teams, shots, every model fitted across seasons, `index.json` (written last, once every detail file is written) |
+| `backtest.run_models` | the walk-forward of one candidate model | a model only reads the point-in-time dataset | selection, every write (predictions, registry, report), in the order of the candidates |
+| `backtest.season_replay` | the replays of one competition × season | each simulation draws from its own generator, created from the same seed | the assembly of `season_replays.json`, in the order of the tasks |
+
+Rules that keep the result independent of the number of processes:
+
+- no formula, parameter, threshold or model is involved: the functions called are the same, only the process that
+  calls them changes;
+- results are taken back in the order of the requests, never in the order of completion, and one file has one writer;
+- worker processes are started fresh (`spawn`); an error in a worker is raised unchanged in the main process, so a
+  non-finite value still stops the run and names its file, and `index.json` is not written;
+- the tests compare one process with several on fictitious data (`test_prepare_detail_files`,
+  `test_parallel_equivalence`, `test_release_preflight`), byte for byte for the files and by content hash for the
+  predictions and the replays.
+
+Measured on 2026-12-21 on the real source (collection of 2026-12-18, 75 competitions, 6 seasons), four cores,
+archives already in the cache:
+
+| Step | One process | Four processes | Same result |
+|---|---|---|---|
+| `prepare_data.py` | 788 s | 322 s | 1 117 files of 1 117 identical byte for byte (`index.json` compared without its generation date), also identical to the archive published by the sequential workflow run of the same day |
+| `backtest.run_models --phase all` | 942 s | 382 s | 41 prediction hashes of 41, selection, scores and registry identical |
+| `backtest.season_replay` | 604 s | 150 s | 402 replays of 402, same order, same result hashes |
+
+Reference on GitHub before the change (run of 2026-12-21, one process, hosted runner): preparation 15 min 19 s,
+Laboratory 2 min 49 s, value index 1 min 49 s, forecast research 23 min 59 s, betting seed 5 min 34 s, validation
+29 s, publication 35 s; 51 min 07 s in all.
+
+A scheduled or dispatched run first asks whether anything has to be computed (`release.py preflight`). The run is
+skipped, with a notice in its summary, only when the archive online is `READY`, described by its manifest, built
+by the same pipeline code (`pipelineFingerprint` of the manifest: tracked files of `scripts/` except the tests,
+`utils/rolePresets.json` and the workflow itself) from the same source archives (`sources` of the manifest, compared
+with the releases as they are now) and not older than `market_value.parquet`. Otherwise, and on any reading error,
+the full run takes place. A manual run always computes. A skipped run does not refresh the odds of football-data:
+they are read again at the next collection.
+
+Considered and not kept:
+
+- GitHub Actions cache or artifacts for the source archives or the intermediate results: this repository is
+  public and the data is private, so nothing is stored there; the only store is the private release.
+- Reusing the detail files of closed seasons from the archive online: once they are computed in parallel the
+  main process is the longest part of the preparation, so the gain would be small, for a result that would then
+  depend on the previous archive.
+- Running the Laboratory and the value index at the same time as the forecast research: the four cores are
+  already used by the steps above.
+- Rewriting the aggregations of the detail files: it would change the code that computes them, which is outside an
+  orchestration change.
 
 ## Missing values
 
@@ -111,7 +169,8 @@ days (winter break, off-season) is listed in the notes and does not change the s
 - `BLOCKED`: never published. The archive online stays served.
 
 The manifest (`scoutvision-data.manifest.json`, a separate asset of the private release, not part of the archive
-served to the application) records the release id, the pipeline commit, the four dates, the source releases read,
+served to the application) records the release id, the pipeline commit and the fingerprint of the pipeline code,
+the four dates, the source releases read,
 competitions, per-season volumes (players, teams, team matches, minutes, missing rate, players with RAPM), the
 SHA-256 of every file and of the archive, and the validation result.
 
@@ -180,7 +239,11 @@ time. No model or formula was changed.
 - The collection (`PitchApi-big-5`) runs its report step with `continue-on-error`: a failed RAPM or forecast report
   leaves the previous one in the release. The forecast freshness check detects stale forecasts; a stale RAPM report
   is not detected by a date.
-- Downloads from the source releases are not retried: a network error stops the run before anything is published.
+- A download from the source releases is tried three times; after that, the error stops the run before anything is
+  published. A run is not resumed from a failed step: it starts again, with the archives of the runner's cache only
+  (a hosted runner starts empty).
+- A pipeline change merged while the source is unchanged gives, at the next scheduled run, an archive with no new
+  match: `DEGRADED`, not published without `allow_degraded`.
 - The production server exposes no data version on a public endpoint: the installed archive is confirmed by its
   log line (`Données installées : … du <date>`) or by `index.json` read with an account.
 
@@ -188,6 +251,7 @@ time. No model or formula was changed.
 
 `.github/workflows/update-data.yml` runs every Monday and Friday at 10:30 UTC
 (after the PitchApi-big-5 update at 08:00) and on demand (*Actions* > *Run workflow*).
+A scheduled run whose result is already online stops after its first step (see "Run time and parallel work").
 It runs `scripts/prepare_data.py`, `scripts/prepare_lab.py` and `scripts/prepare_tpvi.py` (owner-only
 player value index; a failure of this last step does not block the publication; the hybrid research of
 `scripts/prepare_tpvi_hybrid.py` is run on demand only and is not part of the workflow), validates the result and publishes `scoutvision-data.tar.gz` to the
