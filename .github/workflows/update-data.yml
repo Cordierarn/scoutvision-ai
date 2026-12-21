@@ -58,29 +58,43 @@ jobs:
             exit 1
           fi
 
+      - name: Source inchangée ? (aucun calcul si l'archive en ligne est déjà ce résultat)
+        # Passages planifiés ou déclenchés par la collecte seulement : un passage manuel recalcule toujours.
+        # « changed=false » exige une archive en ligne READY, produite par ce même commit à partir des mêmes archives
+        # de la source ; au moindre doute (ou si la lecture échoue), le passage complet a lieu comme avant.
+        id: preflight
+        if: github.event_name != 'workflow_dispatch'
+        run: python3 scripts/release.py preflight
+
       - uses: actions/setup-python@v7
+        if: steps.preflight.outputs.changed != 'false'
         with:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: scripts/requirements.txt
 
       - name: Installation
+        if: steps.preflight.outputs.changed != 'false'
         run: pip install -r scripts/requirements.txt
 
       - name: Préparation des données
+        if: steps.preflight.outputs.changed != 'false'
         # Lit aussi market_value.parquet (Transfermarkt) dans la release scoutvision-data
         run: python scripts/prepare_data.py
 
       - name: Laboratoire
+        if: steps.preflight.outputs.changed != 'false'
         # Expériences sur les tables match par match (archives déjà en cache) : public/data/lab
         run: python scripts/prepare_lab.py
 
       - name: Indice de valeur sportive (TPVI)
+        if: steps.preflight.outputs.changed != 'false'
         # Recherche réservée au propriétaire (public/data/lab/tpvi) : un échec ne bloque pas la publication des données.
         continue-on-error: true
         run: python scripts/prepare_tpvi.py
 
       - name: Recherche prévision — dataset point-in-time, prévisions figées, replays de saison
+        if: steps.preflight.outputs.changed != 'false'
         # Rien de .research n'est publié : seul l'export compact public/data/forecast/replays l'est.
         # Les cotes football-data (benchmark marché historique) sont téléchargées ici si le domaine répond.
         run: |
@@ -99,6 +113,7 @@ jobs:
           python3 -m backtest.export_replays
 
       - name: Amorce du Labo paris (résultats détaillés, variante, calibration, ajustements, porte de validation)
+        if: steps.preflight.outputs.changed != 'false'
         # Publiée dans la release privée betting-odds : le workflow quotidien du Labo n'a pas besoin du cache PitchAPI
         run: |
           cd scripts
@@ -116,6 +131,7 @@ jobs:
           gh release upload betting-odds "$RUNNER_TEMP/betting-seed.tar.gz" -R "$DATA_REPO" --clobber
 
       - name: Validation de l'archive (JSON strict, schéma, complétude, fraîcheur)
+        if: steps.preflight.outputs.changed != 'false'
         # Rien n'est publié sans ce contrôle : BLOCKED arrête le workflow, l'archive en ligne reste servie.
         # Les suggestions du Labo paris (forecast/suggestions) sont ajoutées à l'archive par betting-odds.yml :
         # on reprend celles de l'archive en ligne pour ne pas les effacer jusqu'au prochain passage du Labo.
@@ -142,6 +158,7 @@ jobs:
             --build-info .cache/build-info.json --manifest "$RUNNER_TEMP/manifest.json" $ALLOW_DEGRADED
 
       - name: Publication dans la release privée (candidate, bascule, sauvegarde, relecture)
+        if: steps.preflight.outputs.changed != 'false'
         # scripts/release.py : l'archive candidate est envoyée sous un nom d'attente, vérifiée, puis mise en ligne par
         # renommage ; l'archive remplacée devient scoutvision-data.previous.tar.gz (retour arrière : release.py rollback).
         env:
