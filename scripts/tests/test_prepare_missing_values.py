@@ -66,6 +66,84 @@ class RapmReliabilityIncident(unittest.TestCase):
         self.assertNotIn("rapmReliability", index["competitions"][1])
 
 
+class RapmReliability(unittest.TestCase):
+    def test_measured_values_are_rounded_as_before(self):
+        comps = competitions()
+        missing = pdata.add_rapm_reliability(comps, summary())
+        self.assertEqual(comps["AAA"]["rapmReliability"], {"off": round(0.412, 2), "def": round(0.268, 2), "net": round(0.357, 2)})
+        self.assertEqual({k: type(v) for k, v in comps["AAA"]["rapmReliability"].items()}, {"off": float, "def": float, "net": float})
+        self.assertEqual(missing, ["BBB"])
+
+    def test_a_league_outside_the_application_is_ignored(self):
+        comps = competitions()
+        pdata.add_rapm_reliability(comps, summary())
+        self.assertEqual(sorted(comps), ["AAA", "BBB"])
+
+    def test_a_partial_reliability_is_not_delivered(self):
+        # Les trois nombres de rapmReliability sont obligatoires côté application : pas d'objet à moitié rempli
+        for value in (float("nan"), float("inf"), float("-inf"), None, pd.NA, pd.NaT, np.float64("nan"), np.float32("inf"), "", "  "):
+            with self.subTest(value=repr(value)):
+                comps, part = competitions(), summary().astype({"fiabilite_d": object})
+                part.loc[0, "fiabilite_d"] = value
+                self.assertEqual(pdata.add_rapm_reliability(comps, part), ["AAA", "BBB"])
+                self.assertNotIn("rapmReliability", comps["AAA"])
+                written({"competitions": list(comps.values())})
+
+    def test_an_empty_summary_changes_nothing(self):
+        comps = competitions()
+        self.assertEqual(pdata.add_rapm_reliability(comps, pd.DataFrame()), [])
+        self.assertEqual(comps, competitions())
+
+    def test_a_corrupted_value_stops_with_the_field_name(self):
+        for value, error in (("abc", ValueError), (True, TypeError), ([0.4], TypeError), (pd.Timestamp("2026-11-09"), TypeError)):
+            with self.subTest(value=repr(value)):
+                part = summary().astype({"fiabilite_net": object})
+                part.at[0, "fiabilite_net"] = value
+                with self.assertRaisesRegex(error, "rapm_summary.csv AAA fiabilite_net"):
+                    pdata.add_rapm_reliability(competitions(), part)
+
+
+class FiniteOrNone(unittest.TestCase):
+    def test_finite_values_are_kept_exactly(self):
+        for value in (0, 0.0, -0.4361728387895798, 1e-12, 3, np.float64(0.2464457332235399), np.int64(7), np.float32(0.5), "0.41", " -1.5 "):
+            with self.subTest(value=repr(value)):
+                result = pdata.finite_or_none(value)
+                self.assertIsInstance(result, float)
+                self.assertEqual(result, float(value))
+
+    def test_missing_values_stay_missing_and_never_become_zero(self):
+        for value in (None, pd.NA, pd.NaT, float("nan"), float("inf"), float("-inf"), np.float64("nan"), np.float32("-inf"), "", "nan", "inf"):
+            with self.subTest(value=repr(value)):
+                self.assertIsNone(pdata.finite_or_none(value))
+
+
+class StrictJson(unittest.TestCase):
+    def test_a_non_finite_value_is_refused_and_located(self):
+        payload = {"competitions": [{"key": "AAA"}, {"key": "BBB", "rapmReliability": {"off": 0.4, "def": float("nan"), "net": 0.3}}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "index.json"
+            with self.assertRaisesRegex(ValueError, r"index\.json : valeur non finie .* « competitions\[1\]\.rapmReliability\.def »"):
+                pdata.write_json(path, payload)
+            self.assertFalse(path.exists())          # rien d'écrit : pas de fichier tronqué ni de NaN publié
+
+    def test_infinities_and_numpy_scalars_are_refused_too(self):
+        for value in (float("inf"), float("-inf"), np.float64("nan")):
+            with self.subTest(value=repr(value)), tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaisesRegex(ValueError, "valeur non finie"):
+                    pdata.write_json(Path(tmp) / "x.json", {"a": [1.0, (2.0, value)]})
+
+    def test_finite_payloads_are_written_unchanged(self):
+        payload = {"a": [1, 2.5, -0.125, None, "texte", True], "b": {"c": 0.1 + 0.2}}
+        self.assertEqual(written(payload), payload)
+
+    def test_columnar_writes_null_for_every_kind_of_missing_value(self):
+        frame = pd.DataFrame({"x": [1.23456, float("nan"), float("inf")], "y": pd.array([1, pd.NA, 3], dtype="Int64"), "z": ["a", None, "c"]})
+        out = written(pdata.columnar(frame))
+        self.assertEqual(out["rows"][0], [1.235, 1, "a"])
+        self.assertEqual(out["rows"][1][:2], [None, None])
+        self.assertEqual(out["rows"][2][0], None)
+
+
 def fixtures(ref_home: float) -> pd.DataFrame:
     """Un match à venir avec cotes, au format de market._fixture_rows."""
     return pd.DataFrame({

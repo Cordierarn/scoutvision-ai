@@ -984,19 +984,83 @@ def write_reliability(out: Path, all_players: pd.DataFrame, halves: list[pd.Data
         print(f"Petits temps de jeu {season} : {len(small)} joueurs")
 
 
-def add_rapm_reliability(competitions: dict, summary: pd.DataFrame) -> None:
-    """Fiabilité du RAPM par championnat (corrélation entre moitiés de saison, pipeline)."""
+def finite_or_none(value, field: str = "valeur") -> float | None:
+    """Mesure finie, ou None quand elle manque : NaN, ±infini, None, pd.NA, pd.NaT, texte vide.
+
+    Une valeur manquante reste manquante : jamais remplacée par zéro, une moyenne ou une estimation. Un texte qui
+    n'est pas un nombre ou un type inattendu (booléen, date, liste) est une donnée corrompue, pas une valeur
+    manquante : erreur explicite qui nomme le champ."""
+    if value is None or value is pd.NA or value is pd.NaT:
+        return None
+    if isinstance(value, (bool, np.bool_)):
+        raise TypeError(f"{field} : booléen reçu à la place d'une mesure")
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            number = float(text)
+        except ValueError:
+            raise ValueError(f"{field} : « {text[:40]} » n'est pas un nombre") from None
+    elif isinstance(value, (int, float, np.integer, np.floating)):
+        number = float(value)
+    else:
+        raise TypeError(f"{field} : type {type(value).__name__} non pris en charge")
+    return number if math.isfinite(number) else None
+
+
+def add_rapm_reliability(competitions: dict, summary: pd.DataFrame) -> list[str]:
+    """Fiabilité du RAPM par championnat (corrélation entre moitiés de matchs, pipeline).
+
+    Le pipeline ne la calcule pas quand trop peu de joueurs ont assez de minutes dans les deux moitiés (cases vides de
+    rapm_summary.csv, relues en NaN). `rapmReliability` est un objet facultatif dont les trois nombres sont
+    obligatoires (services/dataLoader.ts) : une compétition dont une composante manque n'a donc pas le champ, et
+    l'application n'affiche pas de fiabilité, comme pour une compétition sans RAPM. Les valeurs finies sont arrondies
+    comme avant. Renvoie les compétitions de l'application laissées sans fiabilité."""
+    missing = []
     for _, r in summary.iterrows():
-        if r["league_key"] in competitions:
-            competitions[r["league_key"]]["rapmReliability"] = {
-                "off": round(float(r["fiabilite_o"]), 2), "def": round(float(r["fiabilite_d"]), 2),
-                "net": round(float(r["fiabilite_net"]), 2)}
+        key = r["league_key"]
+        if key not in competitions:
+            continue
+        values = {name: finite_or_none(r[col], f"rapm_summary.csv {key} {col}")
+                  for name, col in (("off", "fiabilite_o"), ("def", "fiabilite_d"), ("net", "fiabilite_net"))}
+        if any(v is None for v in values.values()):
+            missing.append(key)
+            continue
+        competitions[key]["rapmReliability"] = {name: round(v, 2) for name, v in values.items()}
+    return missing
+
+
+def non_finite_path(payload, where: str = "") -> str | None:
+    """Chemin de la première valeur non finie d'une charge JSON (« competitions[38].rapmReliability.off »)."""
+    if isinstance(payload, dict):
+        for key, value in payload.items():
+            found = non_finite_path(value, f"{where}.{key}" if where else str(key))
+            if found:
+                return found
+    elif isinstance(payload, (list, tuple)):
+        for i, value in enumerate(payload):
+            found = non_finite_path(value, f"{where}[{i}]")
+            if found:
+                return found
+    elif isinstance(payload, (float, np.floating)) and not math.isfinite(payload):
+        return where or "(racine)"
+    return None
 
 
 def write_json(path: Path, payload) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    # allow_nan=False : un NaN échoue ici au lieu de produire un JSON illisible par le navigateur
-    path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
+    # allow_nan=False : un NaN échoue ici au lieu de produire un JSON illisible par le navigateur. Le fichier n'est
+    # écrit qu'une fois la charge entière sérialisée, et l'erreur dit où se trouve la valeur.
+    try:
+        text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    except ValueError as error:
+        where = non_finite_path(payload)
+        if where is None:
+            raise
+        raise ValueError(f"{path.name} : valeur non finie (NaN ou infini) à « {where} ». Une valeur manquante "
+                         "s'écrit null ou n'est pas remise ; elle n'est jamais convertie ici en silence.") from error
+    path.write_text(text, encoding="utf-8")
 
 
 # ============================================
@@ -1189,7 +1253,10 @@ def main(argv: list[str] | None = None) -> int:
         seasons_index.append({"id": season, "players": len(players), "teams": len(teams), "competitions": comps})
         print(f"{season} : {len(players)} joueurs, {len(teams)} équipes, {len(comps)} compétitions")
 
-    add_rapm_reliability(competitions, reports["rapm_summary"])
+    unmeasured = add_rapm_reliability(competitions, reports["rapm_summary"])
+    measured = sum("rapmReliability" in c for c in competitions.values())
+    print(f"Fiabilité du RAPM : {measured} compétitions mesurées, {len(unmeasured)} sans fiabilité calculée"
+          + (f" ({', '.join(sorted(unmeasured))})" if unmeasured else ""))
 
     for comp in competitions.values():
         comp["seasons"] = sorted(set(comp["seasons"]))
