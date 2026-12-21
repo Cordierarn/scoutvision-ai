@@ -309,7 +309,8 @@ def release_assets(tag: str) -> dict[str, dict] | None:
         while True:
             releases = gh_json("api", f"repos/{DATA_REPO}/releases?per_page=100&page={page}")
             for r in releases:
-                _releases[r["tag_name"]] = {a["name"]: {"id": a["id"], "size": a["size"]} for a in r["assets"]}
+                _releases[r["tag_name"]] = {a["name"]: {"id": a["id"], "size": a["size"], "updated_at": a.get("updated_at")}
+                                            for a in r["assets"]}
             if len(releases) < 100:
                 break
             page += 1
@@ -1031,6 +1032,32 @@ def add_rapm_reliability(competitions: dict, summary: pd.DataFrame) -> list[str]
     return missing
 
 
+def source_build_info(results: pd.DataFrame, used: list[tuple[str, str]]) -> dict:
+    """Dates de la source pour le contrôle de fraîcheur (scripts/release.py), hors du dossier publié.
+
+    Trois dates distinctes de la date de génération : dernière archive publiée par la collecte, dernier match joué
+    de chaque compétition, et par release de la source la date de sa dernière archive lue. `used` liste les archives
+    (release, nom) réellement lues par ce passage."""
+    sources: dict[str, dict] = {}
+    for tag, name in used:
+        updated = ((_releases or {}).get(tag, {}).get(name) or {}).get("updated_at")
+        entry = sources.setdefault(tag, {"assets": 0, "updatedAt": None})
+        entry["assets"] += 1
+        if updated and (entry["updatedAt"] is None or updated > entry["updatedAt"]):
+            entry["updatedAt"] = updated
+    last: dict[str, str] = {}
+    if not results.empty:
+        played = results.dropna(subset=["date"])
+        last = {str(comp): date.strftime("%Y-%m-%d") for comp, date in played.groupby("competition")["date"].max().items()}
+    stamps = [e["updatedAt"] for e in sources.values() if e["updatedAt"]]
+    sha = os.environ.get("GITHUB_SHA")
+    if not sha:
+        done = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True)
+        sha = done.stdout.strip() if done.returncode == 0 else None
+    return {"pipelineSha": sha, "collectedAt": max(stamps) if stamps else None, "sources": sources,
+            "lastMatchByCompetition": last, "matches": int(len(results))}
+
+
 def non_finite_path(payload, where: str = "") -> str | None:
     """Chemin de la première valeur non finie d'une charge JSON (« competitions[38].rapmReliability.off »)."""
     if isinstance(payload, dict):
@@ -1076,6 +1103,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="market_value.parquet local (défaut : celui de la release scoutvision-data)")
     parser.add_argument("--no-market-values", action="store_true", help="ignorer les valeurs Transfermarkt")
     parser.add_argument("--out", type=Path, default=OUT_DIR, help="dossier de sortie (défaut : public/data)")
+    parser.add_argument("--build-info", type=Path, default=ROOT / ".cache" / "build-info.json",
+                        help="dates de la source pour le contrôle de fraîcheur, écrites hors du dossier publié")
     args = parser.parse_args(argv)
 
     want_seasons = {app_season(s) for s in args.seasons.split(",")} if args.seasons else None
@@ -1274,6 +1303,10 @@ def main(argv: list[str] | None = None) -> int:
             "ageCurvePairs": curves["pairs"],
         },
     })
+    info = source_build_info(all_results, [(tag, name) for tag, name, _ in selected.values()] + [("data-v2-current", "global.tar")])
+    write_json(args.build_info, info)
+    print(f"Source : dernière collecte {info['collectedAt']}, dernier match joué "
+          f"{max(info['lastMatchByCompetition'].values(), default=None)}, {info['matches']} matchs joués lus")
     print(f"Écrit dans {args.out}")
     return 0
 
