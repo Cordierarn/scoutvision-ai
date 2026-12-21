@@ -96,9 +96,26 @@ archives already in the cache:
 | `backtest.run_models --phase all` | 942 s | 382 s | 41 prediction hashes of 41, selection, scores and registry identical |
 | `backtest.season_replay` | 604 s | 150 s | 402 replays of 402, same order, same result hashes |
 
-Reference on GitHub before the change (run of 2026-12-21, one process, hosted runner): preparation 15 min 19 s,
-Laboratory 2 min 49 s, value index 1 min 49 s, forecast research 23 min 59 s, betting seed 5 min 34 s, validation
-29 s, publication 35 s; 51 min 07 s in all.
+On GitHub (hosted runner, empty cache, same source), last run before the change and first run after it, both on
+2026-12-21:
+
+| Step | Before | After |
+|---|---|---|
+| Preparation | 15 min 19 s | 10 min 21 s |
+| Laboratory | 2 min 49 s | 3 min 29 s |
+| Value index | 1 min 49 s | 1 min 53 s |
+| Forecast research | 23 min 59 s | 14 min 05 s |
+| of which candidate models | 832 s | 504 s |
+| of which season replays | 442 s | 150 s |
+| Betting seed | 5 min 34 s | 6 min 43 s |
+| Whole run | 51 min 07 s | 37 min 37 s |
+
+Both runs print the same results (volumes per season, 41 candidate lines, grid selection, scores, 400 replay
+lines). The Laboratory, the value index and the betting seed are not changed: their differences are the variation
+from one run to the next. The gain is smaller than on the four cores of the first table: a hosted runner gives
+four virtual cores, and the preparation also downloads the source archives, one after the other. The run after the
+change stopped at the validation, as the rule requires: the source had not changed since the morning run, so the
+archive had no new match (`DEGRADED`, not published).
 
 A scheduled or dispatched run first asks whether anything has to be computed (`release.py preflight`). The run is
 skipped, with a notice in its summary, only when the archive online is `READY`, described by its manifest, built
