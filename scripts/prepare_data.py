@@ -309,7 +309,8 @@ def release_assets(tag: str) -> dict[str, dict] | None:
         while True:
             releases = gh_json("api", f"repos/{DATA_REPO}/releases?per_page=100&page={page}")
             for r in releases:
-                _releases[r["tag_name"]] = {a["name"]: {"id": a["id"], "size": a["size"]} for a in r["assets"]}
+                _releases[r["tag_name"]] = {a["name"]: {"id": a["id"], "size": a["size"], "updated_at": a.get("updated_at")}
+                                            for a in r["assets"]}
             if len(releases) < 100:
                 break
             page += 1
@@ -984,10 +985,109 @@ def write_reliability(out: Path, all_players: pd.DataFrame, halves: list[pd.Data
         print(f"Petits temps de jeu {season} : {len(small)} joueurs")
 
 
+def finite_or_none(value, field: str = "valeur") -> float | None:
+    """Mesure finie, ou None quand elle manque : NaN, ±infini, None, pd.NA, pd.NaT, texte vide.
+
+    Une valeur manquante reste manquante : jamais remplacée par zéro, une moyenne ou une estimation. Un texte qui
+    n'est pas un nombre ou un type inattendu (booléen, date, liste) est une donnée corrompue, pas une valeur
+    manquante : erreur explicite qui nomme le champ."""
+    if value is None or value is pd.NA or value is pd.NaT:
+        return None
+    if isinstance(value, (bool, np.bool_)):
+        raise TypeError(f"{field} : booléen reçu à la place d'une mesure")
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            number = float(text)
+        except ValueError:
+            raise ValueError(f"{field} : « {text[:40]} » n'est pas un nombre") from None
+    elif isinstance(value, (int, float, np.integer, np.floating)):
+        number = float(value)
+    else:
+        raise TypeError(f"{field} : type {type(value).__name__} non pris en charge")
+    return number if math.isfinite(number) else None
+
+
+def add_rapm_reliability(competitions: dict, summary: pd.DataFrame) -> list[str]:
+    """Fiabilité du RAPM par championnat (corrélation entre moitiés de matchs, pipeline).
+
+    Le pipeline ne la calcule pas quand trop peu de joueurs ont assez de minutes dans les deux moitiés (cases vides de
+    rapm_summary.csv, relues en NaN). `rapmReliability` est un objet facultatif dont les trois nombres sont
+    obligatoires (services/dataLoader.ts) : une compétition dont une composante manque n'a donc pas le champ, et
+    l'application n'affiche pas de fiabilité, comme pour une compétition sans RAPM. Les valeurs finies sont arrondies
+    comme avant. Renvoie les compétitions de l'application laissées sans fiabilité."""
+    missing = []
+    for _, r in summary.iterrows():
+        key = r["league_key"]
+        if key not in competitions:
+            continue
+        values = {name: finite_or_none(r[col], f"rapm_summary.csv {key} {col}")
+                  for name, col in (("off", "fiabilite_o"), ("def", "fiabilite_d"), ("net", "fiabilite_net"))}
+        if any(v is None for v in values.values()):
+            missing.append(key)
+            continue
+        competitions[key]["rapmReliability"] = {name: round(v, 2) for name, v in values.items()}
+    return missing
+
+
+def source_build_info(results: pd.DataFrame, used: list[tuple[str, str]]) -> dict:
+    """Dates de la source pour le contrôle de fraîcheur (scripts/release.py), hors du dossier publié.
+
+    Trois dates distinctes de la date de génération : dernière archive publiée par la collecte, dernier match joué
+    de chaque compétition, et par release de la source la date de sa dernière archive lue. `used` liste les archives
+    (release, nom) réellement lues par ce passage."""
+    sources: dict[str, dict] = {}
+    for tag, name in used:
+        updated = ((_releases or {}).get(tag, {}).get(name) or {}).get("updated_at")
+        entry = sources.setdefault(tag, {"assets": 0, "updatedAt": None})
+        entry["assets"] += 1
+        if updated and (entry["updatedAt"] is None or updated > entry["updatedAt"]):
+            entry["updatedAt"] = updated
+    last: dict[str, str] = {}
+    if not results.empty:
+        played = results.dropna(subset=["date"])
+        last = {str(comp): date.strftime("%Y-%m-%d") for comp, date in played.groupby("competition")["date"].max().items()}
+    stamps = [e["updatedAt"] for e in sources.values() if e["updatedAt"]]
+    sha = os.environ.get("GITHUB_SHA")
+    if not sha:
+        done = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True)
+        sha = done.stdout.strip() if done.returncode == 0 else None
+    return {"pipelineSha": sha, "collectedAt": max(stamps) if stamps else None, "sources": sources,
+            "lastMatchByCompetition": last, "matches": int(len(results))}
+
+
+def non_finite_path(payload, where: str = "") -> str | None:
+    """Chemin de la première valeur non finie d'une charge JSON (« competitions[38].rapmReliability.off »)."""
+    if isinstance(payload, dict):
+        for key, value in payload.items():
+            found = non_finite_path(value, f"{where}.{key}" if where else str(key))
+            if found:
+                return found
+    elif isinstance(payload, (list, tuple)):
+        for i, value in enumerate(payload):
+            found = non_finite_path(value, f"{where}[{i}]")
+            if found:
+                return found
+    elif isinstance(payload, (float, np.floating)) and not math.isfinite(payload):
+        return where or "(racine)"
+    return None
+
+
 def write_json(path: Path, payload) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    # allow_nan=False : un NaN échoue ici au lieu de produire un JSON illisible par le navigateur
-    path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
+    # allow_nan=False : un NaN échoue ici au lieu de produire un JSON illisible par le navigateur. Le fichier n'est
+    # écrit qu'une fois la charge entière sérialisée, et l'erreur dit où se trouve la valeur.
+    try:
+        text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    except ValueError as error:
+        where = non_finite_path(payload)
+        if where is None:
+            raise
+        raise ValueError(f"{path.name} : valeur non finie (NaN ou infini) à « {where} ». Une valeur manquante "
+                         "s'écrit null ou n'est pas remise ; elle n'est jamais convertie ici en silence.") from error
+    path.write_text(text, encoding="utf-8")
 
 
 # ============================================
@@ -1003,6 +1103,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="market_value.parquet local (défaut : celui de la release scoutvision-data)")
     parser.add_argument("--no-market-values", action="store_true", help="ignorer les valeurs Transfermarkt")
     parser.add_argument("--out", type=Path, default=OUT_DIR, help="dossier de sortie (défaut : public/data)")
+    parser.add_argument("--build-info", type=Path, default=ROOT / ".cache" / "build-info.json",
+                        help="dates de la source pour le contrôle de fraîcheur, écrites hors du dossier publié")
     args = parser.parse_args(argv)
 
     want_seasons = {app_season(s) for s in args.seasons.split(",")} if args.seasons else None
@@ -1180,12 +1282,10 @@ def main(argv: list[str] | None = None) -> int:
         seasons_index.append({"id": season, "players": len(players), "teams": len(teams), "competitions": comps})
         print(f"{season} : {len(players)} joueurs, {len(teams)} équipes, {len(comps)} compétitions")
 
-    # Fiabilité du RAPM par championnat (corrélation entre moitiés de saison, pipeline)
-    for _, r in reports["rapm_summary"].iterrows():
-        if r["league_key"] in competitions:
-            competitions[r["league_key"]]["rapmReliability"] = {
-                "off": round(float(r["fiabilite_o"]), 2), "def": round(float(r["fiabilite_d"]), 2),
-                "net": round(float(r["fiabilite_net"]), 2)}
+    unmeasured = add_rapm_reliability(competitions, reports["rapm_summary"])
+    measured = sum("rapmReliability" in c for c in competitions.values())
+    print(f"Fiabilité du RAPM : {measured} compétitions mesurées, {len(unmeasured)} sans fiabilité calculée"
+          + (f" ({', '.join(sorted(unmeasured))})" if unmeasured else ""))
 
     for comp in competitions.values():
         comp["seasons"] = sorted(set(comp["seasons"]))
@@ -1203,6 +1303,10 @@ def main(argv: list[str] | None = None) -> int:
             "ageCurvePairs": curves["pairs"],
         },
     })
+    info = source_build_info(all_results, [(tag, name) for tag, name, _ in selected.values()] + [("data-v2-current", "global.tar")])
+    write_json(args.build_info, info)
+    print(f"Source : dernière collecte {info['collectedAt']}, dernier match joué "
+          f"{max(info['lastMatchByCompetition'].values(), default=None)}, {info['matches']} matchs joués lus")
     print(f"Écrit dans {args.out}")
     return 0
 

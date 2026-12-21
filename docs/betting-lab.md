@@ -275,7 +275,8 @@ encre neutre.
   dépassait plusieurs fois la bankroll et le cumul affiché n'était pas jouable.
 - Publication : archive du Labo (odds, vues, journal, historique des soirées, résultats et, depuis le 9 novembre 2026,
   `phase2/` sans ses tables `*_rows.parquet` ; liste unique `archive.PUBLISHED`, `python3 -m betting.archive pack|restore`)
-  dans la release privée `betting-odds` ; artefact des suggestions dans `scoutvision-data.tar.gz` lue par le serveur.
+  dans la release privée `betting-odds` ; artefact des suggestions dans `scoutvision-data.tar.gz` lue par le serveur,
+  posé par `scripts/release.py patch` (un seul fichier remplacé ; abandon si la mise à jour des données a publié entre-temps).
   L'archive est restaurée avant l'amorce, qui l'emporte donc sur ses propres fichiers (variante, calibration, ajustements).
 - Premier passage : l'archive de cotes se reconstitue par lots de 400 matchs par passage (non décomptés) ;
   les artefacts de phase 2 (variante, calibration, ajustements) sont créés s'ils manquent.

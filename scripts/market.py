@@ -92,11 +92,18 @@ def _num(df: pd.DataFrame, col: str) -> pd.Series:
     return pd.to_numeric(df[col], errors="coerce") if col in df else pd.Series(np.nan, index=df.index)
 
 
+def _valid_odds(odds: np.ndarray) -> np.ndarray:
+    """Une cote nulle ou non finie est une cote absente : 1 / 0 donnait une probabilité de marché NaN, refusée à
+    l'écriture de forecast.json (football-data publie parfois 0 pour un match sans cote). Rien d'autre ne change :
+    toute autre valeur est lue telle quelle, comme avant."""
+    return np.where(np.isfinite(odds) & (odds != 0), odds, np.nan)
+
+
 def _odds(df: pd.DataFrame, *prefixes: str) -> np.ndarray:
     """Première série de cotes 1-N-2 complète parmi les préfixes (BFEC, PSC, AvgC...)."""
     out = np.full((len(df), 3), np.nan)
     for prefix in prefixes:
-        cand = np.column_stack([_num(df, f"{prefix}{s}") for s in ("H", "D", "A")])
+        cand = _valid_odds(np.column_stack([_num(df, f"{prefix}{s}") for s in ("H", "D", "A")]))
         fill = np.isnan(out).any(axis=1) & ~np.isnan(cand).any(axis=1)
         out[fill] = cand[fill]
     return out
@@ -106,7 +113,7 @@ def _odds_ou(df: pd.DataFrame, *prefixes: str) -> np.ndarray:
     """Première paire de cotes plus / moins de 2,5 buts complète parmi les préfixes."""
     out = np.full((len(df), 2), np.nan)
     for prefix in prefixes:
-        cand = np.column_stack([_num(df, f"{prefix}>2.5"), _num(df, f"{prefix}<2.5")])
+        cand = _valid_odds(np.column_stack([_num(df, f"{prefix}>2.5"), _num(df, f"{prefix}<2.5")]))
         fill = np.isnan(out).any(axis=1) & ~np.isnan(cand).any(axis=1)
         out[fill] = cand[fill]
     return out
@@ -309,7 +316,10 @@ def attach_odds(matches: list[dict], fixtures: pd.DataFrame, mapping: dict[tuple
         r = index.get((m["competition"], m["date"], ids[0], ids[1]))
         if r is None:
             continue
-        fair = devig(np.array([[r.ref_h, r.ref_d, r.ref_a]]))[0]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            fair = devig(np.array([[r.ref_h, r.ref_d, r.ref_a]], dtype=float))[0]
+        if not np.isfinite(fair).all():
+            continue                             # cote de référence inutilisable : match sans marché, jamais de NaN
         best = [r.best_h, r.best_d, r.best_a]
         model = [m["pHome"], m["pDraw"], m["pAway"]]
         m["market"] = {

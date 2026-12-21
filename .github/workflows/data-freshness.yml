@@ -1,0 +1,58 @@
+name: Suivi des données — fraîcheur de l'archive en ligne
+
+# Lit chaque jour le manifeste de l'archive servie par l'application (release privée) et échoue si elle n'a pas été
+# régénérée depuis plus de huit jours, si elle n'a pas de manifeste, ou si l'archive en ligne n'est pas celle que le
+# manifeste décrit. La mise à jour des données tourne le lundi et le vendredi : huit jours, c'est deux passages manqués.
+# Une date de publication récente ne prouve rien : seule la date de génération du manifeste compte.
+# Aucun téléchargement des données, aucun artefact ; le journal n'affiche que des effectifs et des dates.
+
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write        # ticket d'alerte, rien d'autre
+
+concurrency:
+  group: data-freshness
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Archive en ligne (manifeste, génération, conformité)
+        env:
+          # Fine-grained PAT limité à PitchApi-big-5 (le même que la mise à jour des données)
+          GH_TOKEN: ${{ secrets.PITCHAPI_DATA_TOKEN }}
+          DATA_REPO: Cordierarn/PitchApi-big-5
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Le secret PITCHAPI_DATA_TOKEN n'est pas défini (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          python scripts/release.py status --max-age-days 8
+
+      - name: Alerte (ticket du dépôt)
+        if: failure() && github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Données en ligne périmées ou non validées"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          number="$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq "[.[] | select(.pull_request == null and .title == \"$title\") | .number][0] // empty")"
+          if [ -n "$number" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" -f body="Toujours en défaut : $url" >/dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" \
+              -f body="Le suivi quotidien signale un défaut de l'archive de données en ligne : $url. Causes possibles : mise à jour des données en échec ou arrêtée, archive remplacée sans validation. Voir docs/data-pipeline.md (« Monitoring » et « Recovery »). Fermer ce ticket après un passage réussi." >/dev/null
+          fi
