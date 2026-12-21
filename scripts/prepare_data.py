@@ -984,6 +984,15 @@ def write_reliability(out: Path, all_players: pd.DataFrame, halves: list[pd.Data
         print(f"Petits temps de jeu {season} : {len(small)} joueurs")
 
 
+def add_rapm_reliability(competitions: dict, summary: pd.DataFrame) -> None:
+    """Fiabilité du RAPM par championnat (corrélation entre moitiés de saison, pipeline)."""
+    for _, r in summary.iterrows():
+        if r["league_key"] in competitions:
+            competitions[r["league_key"]]["rapmReliability"] = {
+                "off": round(float(r["fiabilite_o"]), 2), "def": round(float(r["fiabilite_d"]), 2),
+                "net": round(float(r["fiabilite_net"]), 2)}
+
+
 def write_json(path: Path, payload) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     # allow_nan=False : un NaN échoue ici au lieu de produire un JSON illisible par le navigateur
@@ -1180,12 +1189,7 @@ def main(argv: list[str] | None = None) -> int:
         seasons_index.append({"id": season, "players": len(players), "teams": len(teams), "competitions": comps})
         print(f"{season} : {len(players)} joueurs, {len(teams)} équipes, {len(comps)} compétitions")
 
-    # Fiabilité du RAPM par championnat (corrélation entre moitiés de saison, pipeline)
-    for _, r in reports["rapm_summary"].iterrows():
-        if r["league_key"] in competitions:
-            competitions[r["league_key"]]["rapmReliability"] = {
-                "off": round(float(r["fiabilite_o"]), 2), "def": round(float(r["fiabilite_d"]), 2),
-                "net": round(float(r["fiabilite_net"]), 2)}
+    add_rapm_reliability(competitions, reports["rapm_summary"])
 
     for comp in competitions.values():
         comp["seasons"] = sorted(set(comp["seasons"]))
