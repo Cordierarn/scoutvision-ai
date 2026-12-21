@@ -29,6 +29,7 @@ Usage :
   python scripts/prepare_data.py --competitions ENG,FRA,UCL
   python scripts/prepare_data.py --market-values chemin/market_value.parquet
   python scripts/prepare_data.py --no-market-values
+  python scripts/prepare_data.py --jobs 1               # tout dans un seul processus (référence)
 
 Par défaut, market_value.parquet (sortie de `market-values` du pipeline) est lu dans
 la release privée scoutvision-data du dépôt de données.
@@ -39,6 +40,7 @@ Il faut la CLI `gh` authentifiée avec un accès en lecture au dépôt de donné
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import gzip
 import io
 import json
@@ -48,6 +50,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -56,6 +59,7 @@ import pandas as pd
 
 import market
 import models
+import parallel
 import reliability
 
 DATA_REPO = "Cordierarn/PitchApi-big-5"
@@ -336,8 +340,15 @@ def list_table_assets() -> dict[tuple[str, str], tuple[str, str, int]]:
     return assets
 
 
-def download(tag: str, name: str, size: int | None = None) -> Path:
-    """Télécharge un asset dans le cache ; réutilisé tant que la taille ne change pas."""
+DOWNLOAD_ATTEMPTS = 3
+
+
+def download(tag: str, name: str, size: int | None = None, sleep=time.sleep) -> Path:
+    """Télécharge un asset dans le cache ; réutilisé tant que la taille ne change pas.
+
+    Trois essais au plus (attente de 2 s puis 6 s) : une coupure réseau passagère ne coûte pas tout le passage.
+    Le fichier n'entre dans le cache qu'entier ; après le dernier essai, l'erreur remonte comme avant.
+    """
     dest = CACHE_DIR / tag / name
     if dest.exists() and (size is None or dest.stat().st_size == size):
         return dest
@@ -347,12 +358,21 @@ def download(tag: str, name: str, size: int | None = None) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
     print(f"  ↓ {tag}/{name}", flush=True)
     tmp = dest.with_suffix(dest.suffix + ".part")
-    with open(tmp, "wb") as fh:
-        subprocess.run(["gh", "api", "-H", "Accept: application/octet-stream",
-                        f"repos/{DATA_REPO}/releases/assets/{asset['id']}"], check=True, stdout=fh, env=gh_env())
-    if tmp.stat().st_size != asset["size"]:
-        tmp.unlink()
-        raise OSError(f"{tag}/{name} : téléchargement incomplet ({tmp.stat().st_size if tmp.exists() else 0} / {asset['size']} octets)")
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        try:
+            with open(tmp, "wb") as fh:
+                subprocess.run(["gh", "api", "-H", "Accept: application/octet-stream",
+                                f"repos/{DATA_REPO}/releases/assets/{asset['id']}"], check=True, stdout=fh, env=gh_env())
+            received = tmp.stat().st_size
+            if received != asset["size"]:
+                raise OSError(f"{tag}/{name} : téléchargement incomplet ({received} / {asset['size']} octets)")
+            break
+        except (subprocess.CalledProcessError, OSError) as error:
+            tmp.unlink(missing_ok=True)
+            if attempt == DOWNLOAD_ATTEMPTS:
+                raise
+            print(f"  ! {tag}/{name} : essai {attempt} sur {DOWNLOAD_ATTEMPTS} en échec ({type(error).__name__}), nouvel essai", flush=True)
+            sleep(2 * 3 ** (attempt - 1))
     tmp.replace(dest)
     return dest
 
@@ -1091,6 +1111,86 @@ def write_json(path: Path, payload) -> None:
 
 
 # ============================================
+# FICHIERS DE DÉTAIL (HORS DU PROCESSUS PRINCIPAL)
+# ============================================
+
+# Tables lues pour les fichiers de détail d'une archive. Ces fichiers ne dépendent que de leur archive : aucun
+# modèle ne les relit, rien ne passe d'une compétition à l'autre.
+DETAIL_TABLES = {"heatmap", "pass_network_node", "pass_network_edge", "lineup"}
+
+
+def write_detail_files(tar_path: Path, out: Path, season: str, comp: str) -> list[str]:
+    """Réseaux de passes, compositions et cartes de chaleur d'une archive compétition × saison.
+
+    Même code, que l'appel ait lieu dans le processus principal (--jobs 1) ou dans un processus à part : chaque
+    fichier a une seule archive pour source et un seul appel pour auteur, l'ordre d'exécution n'y change rien.
+    """
+    tables = read_tables(tar_path, DETAIL_TABLES)
+    written = []
+
+    def write(kind: str, payload) -> None:
+        write_json(out / kind / season / f"{comp}.json", payload)
+        written.append(f"{kind}/{season}/{comp}.json")
+
+    nodes, edges = tables.get("pass_network_node"), tables.get("pass_network_edge")
+    if nodes is not None and not nodes.empty and edges is not None and not edges.empty:
+        write("networks", build_networks(nodes, edges))
+    lineup = tables.get("lineup")
+    if lineup is not None and not lineup.empty:
+        write("lineups", build_lineups(lineup))
+    heat = tables.get("heatmap")
+    if heat is not None and not heat.empty:
+        write("heatmaps", build_heatmaps(heat))
+    return written
+
+
+class DetailFiles:
+    """Écrit les fichiers de détail sur place (jobs = 1) ou dans jobs − 1 processus à part.
+
+    Une erreur dans un processus à part remonte telle quelle dans le processus principal, au plus tard à wait() :
+    une valeur non finie arrête la mise à jour comme en exécution séquentielle, et index.json n'est pas écrit.
+    """
+
+    def __init__(self, jobs: int):
+        self.jobs = max(1, jobs)
+        self.written: list[str] = []
+        self._pending: list[tuple[str, concurrent.futures.Future]] = []
+        self._pool = parallel.pool(self.jobs - 1) if self.jobs > 1 else None
+
+    def __enter__(self) -> "DetailFiles":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        if self._pool is not None:
+            self._pool.shutdown(wait=True, cancel_futures=True)
+
+    def submit(self, tar_path: Path, out: Path, season: str, comp: str) -> None:
+        if self._pool is None:
+            self.written += write_detail_files(tar_path, out, season, comp)
+            return
+        self._collect(only_done=True)   # une archive en échec arrête la mise à jour sans attendre la fin
+        self._pending.append((f"{comp} {season}", self._pool.submit(write_detail_files, tar_path, out, season, comp)))
+
+    def wait(self) -> list[str]:
+        """Attend tous les fichiers demandés, dans l'ordre des demandes ; rend leurs chemins."""
+        self._collect(only_done=False)
+        return self.written
+
+    def _collect(self, only_done: bool) -> None:
+        waiting = []
+        for label, future in self._pending:
+            if only_done and not future.done():
+                waiting.append((label, future))
+                continue
+            try:
+                self.written += future.result()
+            except Exception as error:
+                error.add_note(f"Fichiers de détail de l'archive {label}.")
+                raise
+        self._pending = waiting
+
+
+# ============================================
 # MAIN
 # ============================================
 
@@ -1105,7 +1205,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=OUT_DIR, help="dossier de sortie (défaut : public/data)")
     parser.add_argument("--build-info", type=Path, default=ROOT / ".cache" / "build-info.json",
                         help="dates de la source pour le contrôle de fraîcheur, écrites hors du dossier publié")
+    parser.add_argument("--jobs", type=int, default=parallel.default_jobs(),
+                        help="processus utilisés (défaut : un par cœur, quatre au plus ; 1 = tout dans un seul "
+                             "processus, mêmes fichiers à l'octet près)")
     args = parser.parse_args(argv)
+    with DetailFiles(args.jobs) as details:
+        return prepare(args, details)
+
+
+def prepare(args: argparse.Namespace, details: DetailFiles) -> int:
 
     want_seasons = {app_season(s) for s in args.seasons.split(",")} if args.seasons else None
     want_comps = set(args.competitions.upper().split(",")) if args.competitions else None
@@ -1137,9 +1245,9 @@ def main(argv: list[str] | None = None) -> int:
 
     for (comp, raw_season), (tag, name, size) in sorted(selected.items()):
         season = app_season(raw_season)
-        tables = read_tables(download(tag, name, size),
-                             {"player_season", "team_season", "team_match", "shot", "match", "heatmap",
-                              "pass_network_node", "pass_network_edge", "lineup", "player_match"})
+        tar_path = download(tag, name, size)
+        tables = read_tables(tar_path, {"player_season", "team_season", "team_match", "shot", "match",
+                                        "pass_network_node", "player_match"})
         ps = tables.get("player_season")
         if ps is None or ps.empty:
             print(f"  ! {comp} {raw_season} : pas de player_season, ignoré")
@@ -1152,10 +1260,9 @@ def main(argv: list[str] | None = None) -> int:
         nodes = tables.get("pass_network_node")
         if nodes is not None and not nodes.empty:
             players = players.merge(build_network(nodes), on=["Player ID", "Team ID"], how="left")
-            edges = tables.get("pass_network_edge")
-            if edges is not None and not edges.empty:
-                write_json(args.out / "networks" / season / f"{comp}.json", build_networks(nodes, edges))
         bucket["players"].append(players.assign(_app_season=season))
+        # Réseaux de passes, compositions, cartes de chaleur : écrits à part, à partir de la même archive
+        details.submit(tar_path, args.out, season, comp)
 
         pm = tables.pop("player_match", None)
         if pm is not None and not pm.empty:
@@ -1177,15 +1284,7 @@ def main(argv: list[str] | None = None) -> int:
             write_json(args.out / "shots" / season / f"{comp}.json", columnar(shot_df))
 
         results.append(build_results(tables.get("match"), tables.get("team_match"), comp))
-        lineup = tables.get("lineup")
-        if lineup is not None and not lineup.empty:
-            write_json(args.out / "lineups" / season / f"{comp}.json", build_lineups(lineup))
-
         league = leagues.get(comp, {})
-        heat = tables.get("heatmap")
-        if heat is not None and not heat.empty:
-            write_json(args.out / "heatmaps" / season / f"{comp}.json", build_heatmaps(heat))
-
         info = competitions.setdefault(comp, {
             "key": comp, "name": league_name, "tier": int(ps["league_tier"].iloc[0]),
             # code pays FIFA de la compétition ; "INT" pour une coupe d'Europe
@@ -1289,6 +1388,10 @@ def main(argv: list[str] | None = None) -> int:
 
     for comp in competitions.values():
         comp["seasons"] = sorted(set(comp["seasons"]))
+
+    # index.json clôt la préparation : il n'est écrit qu'une fois tous les fichiers de détail écrits
+    detail_files = details.wait()
+    print(f"Fichiers de détail : {len(detail_files)} écrits ({details.jobs} processus)")
 
     write_json(index_path, {
         "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),

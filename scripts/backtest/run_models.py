@@ -6,6 +6,7 @@
   python3 -m backtest.run_models --phase final           # modèles retenus : 2025-26 (évaluation rétrospective
                                                          #   hors ajustement du modèle) et 2026-27 (figé, non évalué)
   python3 -m backtest.run_models --phase score           # scoring depuis les parquets, backtests.json
+  python3 -m backtest.run_models --jobs 1                # un seul processus (référence : mêmes prédictions)
 
 Aucune cote, aucun pari, aucune calibration post-hoc. Sorties dans .research/forecast/ (ignoré par Git).
 """
@@ -23,6 +24,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import parallel
 from forecast_models import elo, form, frequency, poisson, scoutvision, xg
 from forecast_models.base import parameters_hash
 from . import SCHEMA_VERSION, predictions, registry, scoring, walk_forward
@@ -67,22 +69,49 @@ def season_bounds(dataset: pd.DataFrame, seasons: list[str]) -> tuple[pd.Timesta
     return k.min().normalize(), k.max().normalize() + pd.Timedelta(days=1)
 
 
+# Jeu de données du processus qui exécute les walk-forwards (le processus courant, ou un processus à part)
+_DATASET: pd.DataFrame | None = None
+
+
+def _set_dataset(dataset: pd.DataFrame) -> None:
+    global _DATASET
+    _DATASET = dataset
+
+
+def _walk(task: tuple) -> tuple[pd.DataFrame, walk_forward.RunReport, dict, float]:
+    """Walk-forward d'un modèle. Rend aussi ce que le registre lit sur le modèle, relevé après l'exécution : le
+    modèle ajusté ne quitte pas le processus qui l'a ajusté."""
+    model, start, end, input_hash, wd, tiers = task
+    t0 = time.time()
+    pred, rep = walk_forward.run(model, _DATASET, start, end, input_hash, window_days=wd, context_extra={"competition_tiers": tiers})
+    pred = pred.merge(_DATASET[["match_id", "season"]], on="match_id")
+    facts = {"model_id": model.model_id, "model_version": model.model_version, "family": model.family, "parameters": model.parameters,
+             "parameters_hash": model.metadata()["parameters_hash"],
+             "features": getattr(model, "parameters", {}).get("features", "see model docstring"),
+             "uses_xg": model.uses_xg, "uses_odds": model.uses_odds}
+    return pred, rep, facts, time.time() - t0
+
+
 def run_phase(dataset: pd.DataFrame, input_hash: str, models: list, seasons: list[str], tiers: dict, quick: bool,
-              window_days_for: dict | None = None) -> dict:
-    """Walk-forward de chaque modèle sur la période des saisons demandées ; écriture par saison."""
+              window_days_for: dict | None = None, jobs: int = 1) -> dict:
+    """Walk-forward de chaque modèle sur la période des saisons demandées ; écriture par saison.
+
+    Chaque modèle ne lit que le jeu de données : les walk-forwards sont indépendants et peuvent s'exécuter dans
+    `jobs` processus. Les écritures (prédictions, registre, rapport) restent ici, modèle après modèle, dans l'ordre
+    des candidats.
+    """
     start, end = season_bounds(dataset, seasons)
     if quick:
         end = start + pd.Timedelta(days=28)
     reports = {}
-    for fam, model, grid in models:
-        t0 = time.time()
-        wd = (window_days_for or {}).get(fam)
-        pred, rep = walk_forward.run(model, dataset, start, end, input_hash, window_days=wd, context_extra={"competition_tiers": tiers})
-        pred = pred.merge(dataset[["match_id", "season"]], on="match_id")
-        key = f"{fam}:{model.metadata()['parameters_hash']}"
+    windows = [(window_days_for or {}).get(fam) for fam, _, _ in models]
+    tasks = [(model, start, end, input_hash, wd, tiers) for (_, model, _), wd in zip(models, windows)]
+    results = parallel.ordered(_walk, tasks, jobs, initializer=_set_dataset, initargs=(dataset,))
+    for (fam, _, grid), wd, (pred, rep, model, seconds) in zip(models, windows, results):
+        key = f"{fam}:{model['parameters_hash']}"
         reports[key] = {"family": fam, "model": rep.model, "grid": grid, "weeks": rep.weeks, "fixtures": rep.fixtures,
                         "predicted": rep.predicted, "reasons": rep.reasons, "byCompetition": rep.by_competition, "bySeason": rep.by_season,
-                        "fitSeconds": round(rep.fit_seconds, 1), "predictSeconds": round(rep.predict_seconds, 1), "totalSeconds": round(time.time() - t0, 1),
+                        "fitSeconds": round(rep.fit_seconds, 1), "predictSeconds": round(rep.predict_seconds, 1), "totalSeconds": round(seconds, 1),
                         "windowDays": wd, "predictionHash": {}}
         for season in seasons:
             block = pred[pred["season"] == season].drop(columns=["season"])
@@ -91,13 +120,13 @@ def run_phase(dataset: pd.DataFrame, input_hash: str, models: list, seasons: lis
             meta = predictions.write(PRED_DIR / f"{season}.parquet", block, overwrite=True)
             reports[key]["predictionHash"][season] = predictions.logical_hash(block)
             registry.upsert(OUT / "forecast_registry.json", {
-                "model_id": model.model_id, "model_version": model.model_version, "family": model.family, "parameters": model.parameters,
-                "parameters_hash": model.metadata()["parameters_hash"], "features": getattr(model, "parameters", {}).get("features", "see model docstring"),
-                "uses_xg": model.uses_xg, "uses_odds": model.uses_odds, "window": season, "window_kind": "expanding" if wd is None else f"rolling_{wd}d",
+                "model_id": model["model_id"], "model_version": model["model_version"], "family": model["family"], "parameters": model["parameters"],
+                "parameters_hash": model["parameters_hash"], "features": model["features"],
+                "uses_xg": model["uses_xg"], "uses_odds": model["uses_odds"], "window": season, "window_kind": "expanding" if wd is None else f"rolling_{wd}d",
                 "date": datetime.now(timezone.utc).isoformat(timespec="seconds"), "input_hash": input_hash,
                 "prediction_hash": reports[key]["predictionHash"][season], "matches_predicted": int(len(block)),
                 "matches_scored": 0 if season == PROSPECTIVE_SEASON else int(len(block)),
-                "status": "incomplete" if rep.predicted < 0.5 * rep.fixtures else ("baseline" if model.family == "baseline" else "challenger"),
+                "status": "incomplete" if rep.predicted < 0.5 * rep.fixtures else ("baseline" if model["family"] == "baseline" else "challenger"),
                 "note": "prédictions figées, résultats verrouillés jusqu'à la clôture de la saison" if season == PROSPECTIVE_SEASON else
                         (RETRO_LABEL if season == RETRO_SEASON else "validation"),
             })
@@ -126,6 +155,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--phase", choices=["validation", "final", "score", "all"], default="all")
     parser.add_argument("--quick", action="store_true", help="4 semaines seulement (fumée)")
+    parser.add_argument("--jobs", type=int, default=parallel.default_jobs(),
+                        help="processus utilisés pour les walk-forwards (défaut : un par cœur, quatre au plus ; 1 = séquentiel)")
     args = parser.parse_args()
     t0 = time.time()
     dataset = pd.read_parquet(OUT / "replay_pitchapi.parquet")
@@ -140,7 +171,7 @@ def main() -> int:
     if args.phase in ("validation", "all"):
         print(f"Validation {VALIDATION_SEASON} : {len(candidates(stored))} candidats", flush=True)
         reports["validation"] = run_phase(dataset, input_hash, candidates(stored), [VALIDATION_SEASON], tiers, args.quick,
-                                          window_days_for={"scoutvision_reproduced": scoutvision.WINDOW_DAYS})
+                                          window_days_for={"scoutvision_reproduced": scoutvision.WINDOW_DAYS}, jobs=args.jobs)
         reports["selection"] = select(dataset, reports["validation"])
         for fam, s in reports["selection"].items():
             print(f"  sélection {fam}: {s['parameters']} (log-loss {s['validationLogLoss']})", flush=True)
@@ -148,7 +179,7 @@ def main() -> int:
     if args.phase in ("final", "all"):
         print(f"Final : {RETRO_SEASON} ({RETRO_LABEL}) et {PROSPECTIVE_SEASON} (figé)", flush=True)
         reports["final"] = run_phase(dataset, input_hash, build_selected(reports["selection"], stored), [RETRO_SEASON, PROSPECTIVE_SEASON], tiers,
-                                     args.quick, window_days_for={"scoutvision_reproduced": scoutvision.WINDOW_DAYS})
+                                     args.quick, window_days_for={"scoutvision_reproduced": scoutvision.WINDOW_DAYS}, jobs=args.jobs)
         report_path.write_text(json.dumps(reports, indent=1, default=str))
     if args.phase in ("score", "all"):
         write_backtests(dataset, reports, meta, t0)

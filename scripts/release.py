@@ -17,6 +17,11 @@ Aucune archive n'est publiée sans être validée, et la publication ne laisse j
       Remet la sauvegarde en ligne ; l'archive retirée est gardée (`scoutvision-data.failed.tar.gz`) pour diagnostic.
   python scripts/release.py status
       Résumé du manifeste en ligne (suivi).
+  python scripts/release.py preflight
+      Avant tout calcul : la source a-t-elle changé depuis l'archive en ligne ? Écrit `changed=true|false` dans
+      $GITHUB_OUTPUT. « false » seulement si l'archive en ligne est READY, produite par le même code de pipeline
+      (empreinte des fichiers suivis de scripts/, hors tests), à partir des mêmes archives de la source ; au moindre
+      doute, « true » : le passage complet a lieu comme avant.
   python scripts/release.py drill --release <release d'essai>
       Publication, patch et retour arrière réels sur une release d'essai, avec des fichiers fictifs.
 
@@ -33,6 +38,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -42,6 +48,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
 DATA_REPO = "Cordierarn/PitchApi-big-5"
 DATA_RELEASE = "scoutvision-data"
 ARCHIVE = "scoutvision-data.tar.gz"
@@ -52,6 +59,17 @@ FAILED = "scoutvision-data.failed.tar.gz"        # archive retirée par un rollb
 MANIFEST = "scoutvision-data.manifest.json"
 MANIFEST_PREVIOUS = "scoutvision-data.manifest.previous.json"
 MANIFEST_VERSION = 1
+
+# Source lue par prepare_data.py : mêmes règles que list_table_assets et source_build_info (test d'accord)
+SOURCE_PREFIX = "data-v2-"
+SOURCE_CURRENT = "data-v2-current"
+SOURCE_GLOBAL = "global.tar"
+TABLES_ASSET = re.compile(r"^tables-(?P<comp>[A-Z0-9]+)-(?P<season>\d{4}(?:-\d{2})?)\.tar$")
+MARKET_VALUES = "market_value.parquet"
+# Ce qui, dans ce dépôt, décide du contenu des données : le pipeline, les rôles relus par le modèle de transfert, et
+# l'enchaînement des étapes. Les tests n'y changent rien.
+PIPELINE_INPUTS = ("scripts", "utils/rolePresets.json", ".github/workflows/update-data.yml")
+PIPELINE_EXCLUDED = ("scripts/tests/",)
 
 READY, DEGRADED, BLOCKED = "READY", "DEGRADED", "BLOCKED"
 
@@ -104,6 +122,27 @@ def _parse_time(text: str | None) -> datetime | None:
         return None
     value = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def pipeline_fingerprint(root: Path = ROOT) -> str | None:
+    """Empreinte du code qui fabrique les données : chemins et contenus des fichiers suivis par Git de PIPELINE_INPUTS.
+
+    Un commit qui ne touche que l'application, la documentation ou les tests garde la même empreinte. None si Git ne
+    répond pas : sans empreinte, rien ne permet de dire que le code est le même.
+    """
+    done = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--", *PIPELINE_INPUTS], capture_output=True)
+    if done.returncode != 0:
+        return None
+    names = sorted(n for n in done.stdout.decode("utf-8").split("\0") if n and not n.startswith(PIPELINE_EXCLUDED))
+    if not names:
+        return None
+    digest = hashlib.sha256()
+    for name in names:
+        path = root / name
+        if not path.is_file():
+            return None
+        digest.update(name.encode("utf-8") + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
 
 
 def _columnar(payload, path: str, required: list[str], errors: list[str]) -> tuple[list[str], list[list]]:
@@ -253,6 +292,7 @@ def build_manifest(data: Path, build_info: dict | None = None, now: datetime | N
         "manifestVersion": MANIFEST_VERSION,
         "releaseId": f"data-{generated_at.strftime('%Y%m%dT%H%M%SZ')}" if generated_at else None,
         "pipelineSha": info.get("pipelineSha") or os.environ.get("GITHUB_SHA"),
+        "pipelineFingerprint": pipeline_fingerprint(),
         "runId": os.environ.get("GITHUB_RUN_ID"),
         "dates": {
             "collectedAt": info.get("collectedAt"),                      # dernière archive publiée par la source
@@ -419,6 +459,16 @@ class Release:
 
     def assets(self) -> dict[str, dict]:
         return {a["name"]: a for a in self.info().get("assets", [])}
+
+    def all_releases(self) -> list[dict]:
+        """Toutes les releases du dépôt de données, dans l'ordre de l'API."""
+        out, page = [], 1
+        while True:
+            batch = json.loads(self.run(["api", f"repos/{self.repo}/releases?per_page=100&page={page}"]))
+            out += batch
+            if len(batch) < 100:
+                return out
+            page += 1
 
     def rename(self, asset_id: int, name: str) -> None:
         self.run(["api", "-X", "PATCH", f"repos/{self.repo}/releases/assets/{asset_id}", "-f", f"name={name}"])
@@ -696,6 +746,75 @@ def online_status(release: Release, max_age_days: float | None = None, now: date
     return not problems, problems, manifest
 
 
+def source_fingerprint(releases: list[dict]) -> dict[str, dict]:
+    """Archives de la source qu'un passage lirait maintenant : release → {assets, updatedAt}.
+
+    Même forme et mêmes règles que le bloc `sources` écrit par prepare_data.py dans le manifeste : une archive par
+    compétition × saison (une saison close prime sur data-v2-current), plus les références communes.
+    """
+    by_tag = {r["tag_name"]: {a["name"]: a for a in r.get("assets", [])} for r in releases
+              if str(r.get("tag_name", "")).startswith(SOURCE_PREFIX)}
+    tags = sorted(by_tag, key=lambda t: t == SOURCE_CURRENT)      # tri stable : data-v2-current en dernier
+    chosen: dict[tuple[str, str], tuple[str, str]] = {}
+    for tag in tags:
+        for name in by_tag[tag]:
+            m = TABLES_ASSET.match(name)
+            if m and m.group("comp") != "ALL":
+                chosen.setdefault((m.group("comp"), m.group("season")), (tag, name))
+    sources: dict[str, dict] = {}
+    for tag, name in [*chosen.values(), (SOURCE_CURRENT, SOURCE_GLOBAL)]:
+        updated = (by_tag.get(tag, {}).get(name) or {}).get("updated_at")
+        entry = sources.setdefault(tag, {"assets": 0, "updatedAt": None})
+        entry["assets"] += 1
+        if updated and (entry["updatedAt"] is None or updated > entry["updatedAt"]):
+            entry["updatedAt"] = updated
+    return sources
+
+
+def preflight(release: Release, fingerprint: str | None) -> tuple[bool, str]:
+    """La source a-t-elle changé depuis l'archive en ligne ? (à recalculer, raison).
+
+    Un passage n'est évité que si son résultat est déjà en ligne : archive READY décrite par son manifeste, produite
+    par le même code de pipeline (pipeline_fingerprint) à partir des mêmes archives de la source, valeurs de marché
+    pas plus récentes qu'elle. Toute autre situation, et toute erreur de lecture, demande le passage complet.
+    """
+    healthy, problems, manifest = online_status(release)
+    if not healthy or manifest is None:
+        return True, f"archive en ligne à remplacer ({problems[0] if problems else 'manifeste illisible'})"
+    if (manifest.get("validation") or {}).get("status") != READY:
+        return True, "l'archive en ligne n'est pas READY"
+    if not fingerprint or manifest.get("pipelineFingerprint") != fingerprint:
+        return True, "le code du pipeline a changé depuis l'archive en ligne, ou son empreinte n'y figure pas"
+    recorded = manifest.get("sources") or {}
+    live = source_fingerprint(release.all_releases())
+    if not recorded or live != recorded:
+        changed = sorted(tag for tag in set(live) | set(recorded) if live.get(tag) != recorded.get(tag))
+        return True, f"la source a changé depuis l'archive en ligne ({', '.join(changed) or 'archives inconnues du manifeste'})"
+    market = release.assets().get(MARKET_VALUES)
+    generated = _parse_time((manifest.get("dates") or {}).get("generatedAt"))
+    market_at = _parse_time((market or {}).get("updated_at"))
+    if market_at is None or generated is None or market_at > generated:
+        return True, "valeurs de marché absentes ou plus récentes que l'archive en ligne"
+    return False, (f"source inchangée depuis la collecte du {manifest['dates'].get('collectedAt')} et même code de "
+                   f"pipeline ({fingerprint[:10]}) : l'archive en ligne ({manifest['dates']['generatedAt']}) est déjà ce résultat")
+
+
+def _emit_preflight(release: Release, fingerprint: str | None) -> None:
+    try:
+        changed, reason = preflight(release, fingerprint)
+    except Exception as error:   # jamais un nouveau motif d'échec : dans le doute, le passage complet
+        changed, reason = True, f"contrôle impossible ({type(error).__name__} : {str(error)[:200]})"
+    output = os.environ.get("GITHUB_OUTPUT")
+    if output:
+        with open(output, "a", encoding="utf-8") as fh:
+            fh.write(f"changed={'true' if changed else 'false'}\n")
+    if changed:
+        _emit(f"Mise à jour à faire : {reason}.")
+    else:
+        _emit(f"Aucun calcul à refaire : {reason}.")
+        print(f"::notice::Passage sans calcul ni publication : {reason}.")
+
+
 def _emit_status(release: Release, max_age_days: float | None) -> bool:
     healthy, problems, manifest = online_status(release, max_age_days)
     if manifest:
@@ -727,6 +846,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("drill")
     st = sub.add_parser("status")
     st.add_argument("--max-age-days", type=float, help="code de sortie 3 si la génération en ligne est plus ancienne")
+    sub.add_parser("preflight")
     for s in sub.choices.values():
         s.add_argument("--repo", default=os.environ.get("DATA_REPO", DATA_REPO))
         s.add_argument("--release", default=os.environ.get("DATA_RELEASE", DATA_RELEASE))
@@ -769,6 +889,8 @@ def main(argv: list[str] | None = None) -> int:
                 _emit(f"- essai réussi : {step}")
         elif args.command == "status":
             return 0 if _emit_status(release, args.max_age_days) else 3
+        elif args.command == "preflight":
+            _emit_preflight(release, pipeline_fingerprint())
         return 0
     except ReleaseError as error:
         print(f"::error::{error}")
