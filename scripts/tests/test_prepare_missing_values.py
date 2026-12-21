@@ -172,5 +172,46 @@ class ZeroOddsIncident(unittest.TestCase):
         self.assertEqual(forecast["matches"][0]["pHome"], 0.5)
 
 
+class InvalidOdds(unittest.TestCase):
+    def test_valid_odds_are_read_exactly_as_before(self):
+        raw = pd.DataFrame({"BFEH": [2.0, 1.5], "BFED": [3.4, 4.2], "BFEA": [3.9, 7.5], "AvgH": [1.9, 1.45], "AvgD": [3.3, 4.0], "AvgA": [3.8, 7.0]})
+        np.testing.assert_array_equal(market._odds(raw, "BFE", "PS", "Avg"), [[2.0, 3.4, 3.9], [1.5, 4.2, 7.5]])
+
+    def test_a_series_with_an_invalid_odds_is_incomplete_and_the_next_one_is_used(self):
+        for bad in (0.0, float("inf"), float("-inf")):
+            with self.subTest(bad=bad):
+                raw = pd.DataFrame({"BFEH": [bad], "BFED": [3.4], "BFEA": [3.9], "AvgH": [1.9], "AvgD": [3.3], "AvgA": [3.8]})
+                np.testing.assert_array_equal(market._odds(raw, "BFE", "PS", "Avg"), [[1.9, 3.3, 3.8]])
+                self.assertTrue(np.isnan(market._odds(raw, "BFE")).all())          # aucune série valide : cote absente
+
+    def test_over_under_odds_follow_the_same_rule(self):
+        raw = pd.DataFrame({"Avg>2.5": [0.0, 1.9], "Avg<2.5": [1.95, 1.95]})
+        out = market._odds_ou(raw, "Avg")
+        self.assertTrue(np.isnan(out[0]).all())
+        np.testing.assert_array_equal(out[1], [1.9, 1.95])
+
+    def test_every_other_value_is_read_as_before(self):
+        # Seules les valeurs qui faisaient échouer l'écriture changent de traitement : à intrants identiques, les
+        # évaluations déjà publiées gardent leurs chiffres, y compris sur une ligne douteuse de la source.
+        raw = pd.DataFrame({"Avg>2.5": [2.6, 1.01], "Avg<2.5": [-0.25, 41.0]})
+        np.testing.assert_array_equal(market._odds_ou(raw, "Avg"), [[2.6, -0.25], [1.01, 41.0]])
+
+    def test_fair_probabilities_of_valid_odds_are_unchanged(self):
+        matches = upcoming()
+        self.assertEqual(market.attach_odds(matches, fixtures(2.0), MAPPING, TEAM_IDS), 1)
+        expected = market.devig(np.array([[2.0, 3.4, 3.9]]))[0]
+        self.assertEqual(matches[0]["market"]["fair"], [round(float(x), 3) for x in expected])
+        self.assertAlmostEqual(sum(expected), 1.0, places=12)
+        self.assertEqual(matches[0]["market"]["best"], [2.1, 3.5, 4.0])
+        written({"matches": matches})
+
+    def test_an_infinite_or_negative_reference_never_reaches_the_file(self):
+        for bad in (float("inf"), -2.0):
+            with self.subTest(bad=bad):
+                matches = upcoming()
+                market.attach_odds(matches, fixtures(bad), MAPPING, TEAM_IDS)
+                written({"matches": matches})
+
+
 if __name__ == "__main__":
     unittest.main()
