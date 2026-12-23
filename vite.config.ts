@@ -128,6 +128,12 @@ function publishLogo(): Plugin {
 }
 
 /**
+ * Navigateurs pris en charge par le build : liste fixée ici, car la valeur par défaut de Vite change d'une version
+ * majeure à l'autre (Vite 8 partirait de Chrome 111 et Safari 16.4). C'est celle de Vite 6, inchangée.
+ */
+const BROWSER_TARGETS = ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'];
+
+/**
  * Script de démarrage du thème (theme/boot.js, généré depuis les jetons) : script classique et bloquant, pour poser
  * le thème avant le premier rendu sans script en ligne (interdit par la politique de sécurité). Vite ne regroupe que
  * les modules et laisse cette balise telle quelle ; le fichier est donc déclaré dans chaque page par un lien
@@ -183,6 +189,7 @@ export default defineConfig(({ mode, isSsrBuild }) => {
         copyPublicDir: false,
         rollupOptions: { input: { production: path.resolve(__dirname, 'server/production.ts'), migrate: path.resolve(__dirname, 'server/db/migrateCli.ts'), admin: path.resolve(__dirname, 'server/account/adminCli.ts'), launch: path.resolve(__dirname, 'server/launch/main.ts') } },
       } : {
+        target: BROWSER_TARGETS,
         // public/ contient les données privées (public/data) : rien n'en est copié dans dist/
         copyPublicDir: false,
         // Manifeste : le serveur y lit les fichiers publics de la page de connexion

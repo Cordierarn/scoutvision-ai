@@ -13,7 +13,7 @@ with models validated out of sample.
 
 ![React](https://img.shields.io/badge/React-19.2-blue?logo=react)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue?logo=typescript)
-![Vite](https://img.shields.io/badge/Vite-6.2-purple?logo=vite)
+![Vite](https://img.shields.io/badge/Vite-8-purple?logo=vite)
 ![Python](https://img.shields.io/badge/Python-3.11-yellow?logo=python)
 
 </div>
