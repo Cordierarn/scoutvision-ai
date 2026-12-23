@@ -16,13 +16,14 @@ import json
 
 from . import registry
 from .http import Fetcher
-from .identity import IdentityLink, IdentityMap, name_score, normalize
+from .identity import IdentityLink, IdentityMap, country_codes, name_score, normalize
 
 ENDPOINT = "https://query.wikidata.org"
-USER_AGENT = "TesseraSourcesPrototype/0.1 (football data pipeline; read-only)"
+# Ni le nom du produit ni une adresse personnelle ne partent vers un service externe
+USER_AGENT = "football-identity-research/0.2 (read-only; low-rate batches)"
 BATCH = 25
 FOOTBALLER = "Q937857"
-FOOT = {"Q3029952": "Right", "Q789447": "Left", "Q2843477": "Both"}  # droitier, gaucher, ambidextre (P552)
+FOOT = {"Q1843233": "Right", "Q2183543": "Left", "Q457332": "Both"}  # pied dominant (P8006) ; P552 est la main dominante
 
 # Deux temps : QID par libellé (index des libellés), puis faits par QID ; une seule requête lourde expire
 FIND = """SELECT DISTINCT ?item ?label WHERE {
@@ -30,15 +31,17 @@ FIND = """SELECT DISTINCT ?item ?label WHERE {
   { ?item rdfs:label ?label } UNION { ?item skos:altLabel ?label }
   ?item wdt:P106 wd:%s .
 }"""
-DETAILS = """SELECT ?item ?dob (COUNT(DISTINCT ?ref) AS ?dobRefs) ?height ?foot
+DAY_PRECISION = 11  # wikibase:timePrecision ; 9 = année, 10 = mois, rendus « 1er janvier » ou « 1er du mois »
+DETAILS = """SELECT ?item ?dob ?dobPrecision (COUNT(DISTINCT ?ref) AS ?dobRefs) ?height ?foot
  (GROUP_CONCAT(DISTINCT ?clubLabel; separator="|") AS ?clubs) (GROUP_CONCAT(DISTINCT ?iso; separator="|") AS ?countries) WHERE {
   VALUES ?item { %s }
-  OPTIONAL { ?item p:P569 ?st . ?st ps:P569 ?dob . OPTIONAL { ?st prov:wasDerivedFrom ?ref } }
+  OPTIONAL { ?item p:P569 ?st . ?st psv:P569 [ wikibase:timeValue ?dob ; wikibase:timePrecision ?dobPrecision ] ; wikibase:rank ?dobRank .
+    FILTER(?dobRank != wikibase:DeprecatedRank) OPTIONAL { ?st prov:wasDerivedFrom ?ref } }
   OPTIONAL { ?item p:P2048/psn:P2048/wikibase:quantityAmount ?height }
-  OPTIONAL { ?item wdt:P552 ?foot }
+  OPTIONAL { ?item wdt:P8006 ?foot }
   OPTIONAL { ?item wdt:P54 ?club . ?club rdfs:label ?clubLabel . FILTER(LANG(?clubLabel) = "en") }
   OPTIONAL { ?item wdt:P27/wdt:P298 ?iso }
-} GROUP BY ?item ?dob ?height ?foot"""
+} GROUP BY ?item ?dob ?dobPrecision ?height ?foot"""
 
 
 def _literal(name: str) -> str:
@@ -80,7 +83,8 @@ def parse(data: dict, retrieved_at: str) -> list[dict]:
         rec = rows.setdefault(qid, {"qid": qid, "label": v.get("label"), "dob": set(), "dob_refs": 0,
                                                       "height_cm": set(), "foot": set(), "clubs": set(), "countries": set(),
                                                       "retrieved_at": retrieved_at})
-        if v.get("dob"):
+        # Une date connue à l'année ou au mois près n'est pas une date de naissance
+        if v.get("dob") and int(v.get("dobPrecision") or DAY_PRECISION) == DAY_PRECISION:
             rec["dob"].add(v["dob"][:10])
             rec["dob_refs"] = max(rec["dob_refs"], int(float(v.get("dobRefs") or 0)))
         if v.get("height"):
@@ -110,7 +114,7 @@ def link_players(players: list[dict], candidates: list[dict]) -> IdentityMap:
         cands = by_name.get(normalize(p["name"]), [])
         for c in {c["qid"]: c for c in cands}.values():
             club = max((name_score(t, cl, club=True) for t in p.get("teams") or [] for cl in c["clubs"]), default=0.0)
-            nat = 1.0 if p.get("country") and p["country"] in c["countries"] else 0.0
+            nat = 1.0 if country_codes(p.get("country")) & set(c["countries"]) else 0.0
             score = round(0.5 * 1.0 + 0.4 * (1.0 if club >= 0.85 else 0.0) + 0.1 * nat, 3)
             evidence = [f"name", f"club {club:.2f}", f"nationality {int(nat)}", f"candidates {len(cands)}"]
             imap.add(IdentityLink("player", p["player_id"], "wikidata", c["qid"], score, evidence))

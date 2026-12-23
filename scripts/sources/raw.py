@@ -14,6 +14,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import threading
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -43,6 +44,8 @@ def clean_params(params: dict | None) -> dict:
 class RawZone:
     def __init__(self, root: Path = DEFAULT_ROOT):
         self.root = Path(root)
+        self._lock = threading.Lock()
+        self._index: dict[str, tuple[int, dict]] = {}   # source → (taille du manifeste lue, dernière lecture par requête)
 
     def _blob(self, source: str, terms: str | None, sha: str) -> Path:
         return self.root / source / (terms or "unversioned") / f"{sha}.json.gz"
@@ -50,17 +53,21 @@ class RawZone:
     def put(self, source: str, endpoint: str, params: dict | None, payload: bytes, *, retrieved_at: str,
             api_version: str | None, terms_version: str | None, status: int = 200) -> RawRecord:
         sha = hashlib.sha256(payload).hexdigest()
-        blob = self._blob(source, terms_version, sha)
-        if not blob.exists():
-            blob.parent.mkdir(parents=True, exist_ok=True)
-            tmp = blob.with_suffix(".tmp")
-            tmp.write_bytes(gzip.compress(payload, mtime=0))
-            tmp.replace(blob)
         rec = RawRecord(source, endpoint, clean_params(params), sha, len(payload), retrieved_at, api_version, terms_version, status)
-        manifest = self.root / source / "manifest.jsonl"
-        manifest.parent.mkdir(parents=True, exist_ok=True)
-        with manifest.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(asdict(rec), ensure_ascii=False, sort_keys=True) + "\n")
+        with self._lock:
+            blob = self._blob(source, terms_version, sha)
+            if not blob.exists():
+                blob.parent.mkdir(parents=True, exist_ok=True)
+                tmp = blob.with_suffix(".tmp")
+                tmp.write_bytes(gzip.compress(payload, mtime=0))
+                tmp.replace(blob)
+            manifest = self.root / source / "manifest.jsonl"
+            manifest.parent.mkdir(parents=True, exist_ok=True)
+            index = self._load_index(source)
+            with manifest.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(asdict(rec), ensure_ascii=False, sort_keys=True) + "\n")
+            self._remember(index, rec)
+            self._index[source] = (manifest.stat().st_size, index)
         return rec
 
     def get(self, rec: RawRecord) -> bytes:
@@ -76,6 +83,25 @@ class RawZone:
         return [RawRecord(**json.loads(line)) for line in manifest.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     def latest(self, source: str, endpoint: str, params: dict | None = None) -> RawRecord | None:
-        want = clean_params(params)
-        hits = [r for r in self.records(source) if r.endpoint == endpoint and r.params == want and r.status == 200]
-        return max(hits, key=lambda r: r.retrieved_at) if hits else None
+        with self._lock:
+            return self._load_index(source).get(self._key(endpoint, clean_params(params)))
+
+    @staticmethod
+    def _key(endpoint: str, params: dict) -> tuple[str, str]:
+        return endpoint, json.dumps(params, sort_keys=True)
+
+    def _remember(self, index: dict, rec: RawRecord) -> None:
+        key = self._key(rec.endpoint, rec.params)
+        if rec.status == 200 and (key not in index or rec.retrieved_at >= index[key].retrieved_at):
+            index[key] = rec
+
+    def _load_index(self, source: str) -> dict:
+        """Dernière lecture par requête ; relu seulement si le manifeste a changé (des milliers de lectures par passage)."""
+        manifest = self.root / source / "manifest.jsonl"
+        size = manifest.stat().st_size if manifest.exists() else 0
+        if self._index.get(source, (-1, None))[0] != size:
+            index: dict = {}
+            for rec in self.records(source):
+                self._remember(index, rec)
+            self._index[source] = (size, index)
+        return self._index[source][1]
