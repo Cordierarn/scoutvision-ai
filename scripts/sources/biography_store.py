@@ -107,8 +107,11 @@ def overlay(table: dict, records: dict[str, dict]) -> tuple[dict, list[dict], li
         for f, c in FIELDS.items():
             fact = rec[f] if rec else None
             ok = bool(fact) and bio.usable(fact)
-            source[c] = "wikidata" if ok else "legacy" if row[col[c]] is not None else None
-            if ok and row[col[c]] is None:
+            current = row[col[c]]
+            # Une ligne d'une autre saison peut porter une autre valeur : elle garde alors son origine
+            same = current is None or (current[:10] if isinstance(current, str) else round(current)) == (fact or {}).get("new")
+            source[c] = "wikidata" if ok and same else "legacy" if current is not None else None
+            if ok and current is None:
                 changes.append({"row": n, "column": c, "old": None, "new": fact["new"], "qid": rec["qid"], "statements": fact["statements"]})
                 row[col[c]] = fact["new"]
         reference = bio.season_reference(row[col["League"]])

@@ -10,7 +10,7 @@ not modified.
 **READY WITH MANUAL GATES**, for a small subset only. The tool, the mapping, the provenance per value and the rollback work.
 The data does not allow a general replacement:
 
-- 7,763 of 38,792 players (20 %) are linked with high confidence; 20,892 stay ambiguous and wait for validation.
+- 7,760 of 38,792 players (20 %) are linked with high confidence; 20,892 stay ambiguous and wait for validation.
 - 2,037 of the 26,147 current dates of birth (7.8 %) are confirmed by a Wikidata statement that has a source outside the
   databases the registry refuses. The other 24,110 have no cleared replacement today.
 - 188 of 19,202 heights (1.0 %) are in the same position. The preferred foot has no usable alternative.
@@ -27,7 +27,7 @@ question for counsel, so it is kept apart, not accepted.
 | Date of birth | Transfermarkt 24,037 players, Wikidata 2,109, unknown 1 | `RESTRICTED`, DR-BIOGRAPHIES | not served (checked on `/players/{id}`) | P569, partial | player card | yes / no / no / owner only |
 | Age | computed by the pipeline from the date | `UNCERTAIN`, DR-AGE | not served | computable from P569 | base, card, filters, comparison, similarity, prospect hunter, small samples, team pages, recruitment, age curves, transfer model, elevator, CSV, PDF, AI facts | yes / yes / yes / yes |
 | Height | Transfermarkt | `RESTRICTED`, DR-BIOGRAPHIES | not served | P2048, weak | player card, profile filters, AI facts, PDF | yes / no / no / owner only |
-| Preferred foot | Transfermarkt | `RESTRICTED`, DR-BIOGRAPHIES | not served | P8006, 340 of 7,763 linked players | as height | yes / no / no / owner only |
+| Preferred foot | Transfermarkt | `RESTRICTED`, DR-BIOGRAPHIES | not served | P8006, 340 of 7,763 players checked | as height | yes / no / no / owner only |
 | Nationality | PitchAPI `country_code` | `UNCERTAIN`, DR-PITCHAPI-STATS | yes | P27, cross-check only | base, card, filters, AI facts, PDF | yes / yes / yes / yes |
 | Photo | PitchAPI | DR-PLAYER-PHOTOS | yes | out of scope | every view | unchanged |
 | Name, club, position, minutes | PitchAPI | DR-PITCHAPI-STATS | yes | identity evidence only | every view | unchanged |
@@ -50,17 +50,17 @@ The current date of birth is never evidence. It can only take confidence away. A
 
 | Decision | Players | Main reasons |
 |---|---:|---|
-| HIGH_CONFIDENCE | 7,763 | |
+| HIGH_CONFIDENCE | 7,760 | |
 | AMBIGUOUS | 20,892 | 10,337 single candidate of the same nationality but no common club; 8,539 single candidate without either; 1,929 homonyms; 86 one club and another nationality; 1 two candidates at the same club |
 | NO_MATCH | 10,002 | 9,782 without any candidate of this name; 220 contradicted |
-| CONFLICT | 135 | 91 different dates of birth; 44 players sharing an item |
+| CONFLICT | 138 | 94 different dates of birth, three of them vague dates of another year; 44 players sharing an item |
 
 **Checks after the decision**, on data the rule does not read:
 
 - Dates of birth: 6,922 of 7,013 equal (98.7 %). Of the 91 others, 80 are within a year, 5 share the day and month, 6 are far
   apart. All 91 are withdrawn. The rule was tightened once after a first run where these last two
   groups held 19 cases instead of 11, so this rate is not a fully independent estimate.
-- The private pipeline had found an item by its own rule for 6,395 of the linked players: 6,380 are the same.
+- The private pipeline had found an item by its own rule for 6,393 of the linked players: 6,378 are the same.
 - 722 linked players have no current date, so nothing checks them; at the observed rate, about one would be a wrong person.
 
 ## Field rule
@@ -72,14 +72,14 @@ follows the same rule and must be between 150 and 215 cm.
 |---|---:|---:|---|
 | ready | 2,201 | 379 | 2,037 dates equal, 164 new; 188 heights equal, 119 new, 72 differ by 1 to 3 cm and are not applied |
 | restricted_reference | 3,458 | 172 | the only named source is a refused database |
-| review_reference | 1,953 | 5,620 | no reference, or a contributed database |
-| fact_ambiguous | 151 | 8 | several values, or a year only |
-| conflict | 91 | 428 | nothing is replaced; for heights, more than 3 cm apart |
+| review_reference | 1,953 | 5,618 | no reference, or a contributed database |
+| fact_ambiguous | 148 | 8 | several values, or a year only |
+| conflict | 94 | 427 | nothing is replaced; for heights, more than 3 cm apart |
 | absent | 0 | 1,188 | |
-| identity_pending | 30,938 | 30,997 | no link, so no fact is read |
+| identity_pending | 30,938 | 31,000 | no link, so no fact is read |
 
-**Preferred foot.** Phase 5G read P552, which is the dominant hand, and found nothing. The right property, P8006, exists for 340 of
-the 7,763 linked players (4 %), 91 of them with a reference of any kind. That is too little to replace anything: the current gate
+**Preferred foot.** Phase 5G read P552, which is the dominant hand, and found nothing. The right property, P8006, exists for 340 of the
+7,763 linked players checked (4 %), 91 of them with a reference of any kind. That is too little to replace anything: the current gate
 stays, and no value is read into the records.
 
 "Independent" means "not one of the refused databases". It is not a legal clearance: 1,357 of the 2,201 ready dates cite one

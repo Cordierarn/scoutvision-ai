@@ -80,7 +80,7 @@ class RawZone:
         manifest = self.root / source / "manifest.jsonl"
         if not manifest.exists():
             return []
-        return [RawRecord(**json.loads(line)) for line in manifest.read_text(encoding="utf-8").splitlines() if line.strip()]
+        return [RawRecord(**json.loads(line)) for line in manifest.read_text(encoding="utf-8").split("\n") if line.strip()]
 
     def latest(self, source: str, endpoint: str, params: dict | None = None) -> RawRecord | None:
         with self._lock:

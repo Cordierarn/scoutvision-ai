@@ -57,6 +57,12 @@ class PrototypeDefects(unittest.TestCase):
             clock[0] = NOW + dt.timedelta(days=3)
             self.assertEqual(f.get_dated_json("sparql", {"query": "x"}), ({}, NOW.isoformat()))
 
+    def test_raw_zone_reads_a_query_with_a_unicode_line_separator(self):
+        with tempfile.TemporaryDirectory() as d:
+            put = lambda q: RawZone(Path(d)).put("wikidata", "sparql", {"query": q}, b"{}", retrieved_at="t", api_version=None, terms_version=None)
+            put("Alban\u2028Testard")
+            self.assertIsNotNone(RawZone(Path(d)).latest("wikidata", "sparql", {"query": "Alban\u2028Testard"}))
+
     def test_error_message_does_not_print_the_query(self):
         f = Fetcher("wikidata", "https://example.test", transport=lambda *a: (431, {}, b""))
         with self.assertRaises(SourceError) as ctx:
@@ -209,6 +215,12 @@ class FieldTests(unittest.TestCase):
         self.assertEqual((r["birth_date"]["old"], r["birth_date"]["new"]), ("2001-09-05", "2001-05-09"))
         self.assertFalse(bio.usable(r["birth_date"]) or bio.usable(r["height"]))
 
+    def test_a_vague_date_that_contradicts_the_current_one_is_a_conflict(self):
+        wrong = self.migrate(player(birth_date="2003-05-09"), item(dob="1990-01-01", precision=9, height=181.0))
+        self.assertEqual((wrong["identity"]["status"], wrong["birth_date"]["new"], bio.usable(wrong["height"])), (bio.CONFLICT, None, False))
+        same_year = self.migrate(player(birth_date="2003-05-09"), item(dob="2003-01-01", precision=9, height=181.0))
+        self.assertEqual((same_year["identity"]["status"], bio.usable(same_year["height"])), (bio.HIGH, True))
+
     def test_vague_or_multiple_dates_give_no_value(self):
         self.assertIsNone(bio.choose_birth_date(item(dob="2001-01-01", precision=9))["value"])
         two = item()
@@ -284,6 +296,19 @@ class CandidateCopyTests(unittest.TestCase):
         self.assertEqual(after["rows"][0][9:12], [24, "2001-05-09", None])
         provenance = json.loads((self.target / "provenance" / "2025-26.json").read_text())
         self.assertEqual(provenance["rows"], [["wikidata", None, "wikidata"], ["wikidata", "legacy", "wikidata"]])
+
+    def test_a_row_that_differs_from_the_fact_keeps_its_own_origin(self):
+        self.records[1]["height"] = {"old": 182, "new": 182, "effect": "equal", "status": bio.READY, "statements": ["s"]}
+        store.build_candidate(self.data, self.records, self.target, "2026-12-23")   # la ligne de cette saison porte 180
+        provenance = json.loads((self.target / "provenance" / "2025-26.json").read_text())
+        self.assertEqual((provenance["rows"][1][1], self.read(self.target)["rows"][1][11]), ("legacy", 180.0))
+
+    def test_rollback_without_a_copy_says_so(self):
+        from unittest import mock
+        from sources.__main__ import main
+
+        with mock.patch.object(store, "OUT", Path(self.dir.name) / "vide"):
+            self.assertEqual(main(["biography-rollback"]), 1)
 
     def test_rollback_restores_the_release_and_detects_a_change(self):
         store.build_candidate(self.data, self.records, self.target, "2026-12-23")

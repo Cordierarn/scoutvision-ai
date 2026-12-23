@@ -202,6 +202,9 @@ def read_origins(path: str) -> dict[tuple[str, str], str]:
 def cmd_biography_rollback(_args) -> int:
     from . import biography_store as store
 
+    if not (store.OUT / "candidate" / "manifest.json").exists():
+        print("aucune copie candidate : rien à annuler", file=sys.stderr)
+        return 1
     result = store.check_rollback(DATA, store.OUT / "candidate")
     print(json.dumps(result, indent=1))
     return 0 if result and all(all(v.values()) for v in result.values()) else 1

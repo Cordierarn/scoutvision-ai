@@ -283,6 +283,12 @@ def choose_birth_date(it: dict) -> dict:
     return _fact(values.pop(), _references(full), full)
 
 
+def _may_be(birth: str, it: dict) -> bool:
+    """Une des dates de la fiche, à sa précision (jour, mois, année), peut être celle-ci."""
+    length = {DAY: 10, DAY - 1: 7}
+    return any(s["value"][:length.get(s["precision"], 4)] == birth[:length.get(s["precision"], 4)] for s in best_rank(it["dob"]) if s["precision"] >= 9)
+
+
 def choose_height(it: dict) -> dict:
     best = best_rank(it["height"])
     if not best:
@@ -317,6 +323,8 @@ def migrate(players: dict[str, Player], decisions: dict[str, Decision], items: d
         it = items.get(d.qid) if d.status == HIGH else None
         birth = compare_fact(p.birth_date, choose_birth_date(it) if it else _fact(None, PENDING))
         height = compare_fact(p.height, choose_height(it) if it else _fact(None, PENDING), HEIGHT_TOLERANCE)
+        if it and p.birth_date and birth["status"] == FACT_AMBIGUOUS and not _may_be(p.birth_date, it):
+            birth["status"] = FIELD_CONFLICT
         identity = asdict(d)
         del identity["player_id"]
         if birth["status"] == FIELD_CONFLICT:
