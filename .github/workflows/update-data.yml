@@ -12,12 +12,23 @@ on:
     - cron: "30 10 * * 1"
     - cron: "30 10 * * 5"
   workflow_dispatch:
+    inputs:
+      action:
+        description: "update : régénérer et publier ; rollback : remettre en ligne l'archive précédente ; drill : essai de bascule sur une release temporaire"
+        type: choice
+        options: [update, rollback, drill]
+        default: update
+      allow_degraded:
+        description: "Publier une archive DEGRADED (fraîcheur non démontrée) : décision du propriétaire, motifs dans le résumé"
+        type: boolean
+        default: false
   # Déclenchement immédiat depuis le workflow de PitchApi-big-5 (voir README)
   repository_dispatch:
     types: [pitchapi-data-updated]
 
 permissions:
   contents: read
+  issues: write        # ticket d'alerte en cas d'échec (dernière étape), rien d'autre
 
 concurrency:
   group: update-data
@@ -30,6 +41,8 @@ env:
 
 jobs:
   prepare:
+    # Passages planifiés, déclenchés par la collecte, ou manuels avec l'action « update »
+    if: github.event_name != 'workflow_dispatch' || inputs.action == 'update'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -45,29 +58,43 @@ jobs:
             exit 1
           fi
 
+      - name: Source inchangée ? (aucun calcul si l'archive en ligne est déjà ce résultat)
+        # Passages planifiés ou déclenchés par la collecte seulement : un passage manuel recalcule toujours.
+        # « changed=false » exige une archive en ligne READY, produite par ce même commit à partir des mêmes archives
+        # de la source ; au moindre doute (ou si la lecture échoue), le passage complet a lieu comme avant.
+        id: preflight
+        if: github.event_name != 'workflow_dispatch'
+        run: python3 scripts/release.py preflight
+
       - uses: actions/setup-python@v7
+        if: steps.preflight.outputs.changed != 'false'
         with:
           python-version: "3.11"
           cache: pip
           cache-dependency-path: scripts/requirements.txt
 
       - name: Installation
+        if: steps.preflight.outputs.changed != 'false'
         run: pip install -r scripts/requirements.txt
 
       - name: Préparation des données
+        if: steps.preflight.outputs.changed != 'false'
         # Lit aussi market_value.parquet (Transfermarkt) dans la release scoutvision-data
         run: python scripts/prepare_data.py
 
       - name: Laboratoire
+        if: steps.preflight.outputs.changed != 'false'
         # Expériences sur les tables match par match (archives déjà en cache) : public/data/lab
         run: python scripts/prepare_lab.py
 
       - name: Indice de valeur sportive (TPVI)
+        if: steps.preflight.outputs.changed != 'false'
         # Recherche réservée au propriétaire (public/data/lab/tpvi) : un échec ne bloque pas la publication des données.
         continue-on-error: true
         run: python scripts/prepare_tpvi.py
 
       - name: Recherche prévision — dataset point-in-time, prévisions figées, replays de saison
+        if: steps.preflight.outputs.changed != 'false'
         # Rien de .research n'est publié : seul l'export compact public/data/forecast/replays l'est.
         # Les cotes football-data (benchmark marché historique) sont téléchargées ici si le domaine répond.
         run: |
@@ -86,6 +113,7 @@ jobs:
           python3 -m backtest.export_replays
 
       - name: Amorce du Labo paris (résultats détaillés, variante, calibration, ajustements, porte de validation)
+        if: steps.preflight.outputs.changed != 'false'
         # Publiée dans la release privée betting-odds : le workflow quotidien du Labo n'a pas besoin du cache PitchAPI
         run: |
           cd scripts
@@ -102,34 +130,105 @@ jobs:
           gh release view betting-odds -R "$DATA_REPO" >/dev/null 2>&1 || gh release create betting-odds -R "$DATA_REPO" --latest=false --prerelease --title "Labo paris — archive de cotes" --notes "Archive privée du Labo paris (amorce, cotes Winamax FR via OddsPapi, journal, historique des soirées)."
           gh release upload betting-odds "$RUNNER_TEMP/betting-seed.tar.gz" -R "$DATA_REPO" --clobber
 
-      - name: Publication dans la release privée
+      - name: Validation de l'archive (JSON strict, schéma, complétude, fraîcheur)
+        if: steps.preflight.outputs.changed != 'false'
+        # Rien n'est publié sans ce contrôle : BLOCKED arrête le workflow, l'archive en ligne reste servie.
         # Les suggestions du Labo paris (forecast/suggestions) sont ajoutées à l'archive par betting-odds.yml :
         # on reprend celles de l'archive en ligne pour ne pas les effacer jusqu'au prochain passage du Labo.
+        env:
+          ALLOW_DEGRADED: ${{ inputs.allow_degraded && '--allow-degraded' || '' }}
         run: |
+          mkdir -p "$RUNNER_TEMP/previous" "$RUNNER_TEMP/previous-data"
           if gh release download "$DATA_RELEASE" -R "$DATA_REPO" -p scoutvision-data.tar.gz -D "$RUNNER_TEMP/previous" --clobber; then
-            if tar -xzf "$RUNNER_TEMP/previous/scoutvision-data.tar.gz" -C public/data --wildcards "*forecast/suggestions/*"; then
+            tar -xzf "$RUNNER_TEMP/previous/scoutvision-data.tar.gz" -C "$RUNNER_TEMP/previous-data"
+            rm -f "$RUNNER_TEMP/previous/scoutvision-data.tar.gz"
+            if [ -d "$RUNNER_TEMP/previous-data/forecast/suggestions" ]; then
+              mkdir -p public/data/forecast && cp -r "$RUNNER_TEMP/previous-data/forecast/suggestions" public/data/forecast/
               echo "Suggestions du Labo paris reprises de l'archive en ligne"
             else
-              echo "::warning::suggestions du Labo paris non reprises de l'archive en ligne (code de sortie $?, trace ci-dessus) : absentes de la publication jusqu'au prochain passage du Labo"
+              echo "::warning::pas de suggestions du Labo paris dans l'archive en ligne : absentes de la publication jusqu'au prochain passage du Labo"
             fi
           else
-            echo "::warning::archive scoutvision-data précédente non téléchargée (code de sortie $?, trace ci-dessus) : première publication, ou release indisponible ; suggestions du Labo paris absentes jusqu'au prochain passage du Labo"
+            echo "::warning::archive scoutvision-data précédente non téléchargée (code de sortie $?, trace ci-dessus) : première publication, ou release indisponible ; pas de comparaison, suggestions du Labo paris absentes jusqu'au prochain passage du Labo"
           fi
-          tar -czf "$RUNNER_TEMP/scoutvision-data.tar.gz" -C public/data .
+          gh release download "$DATA_RELEASE" -R "$DATA_REPO" -p scoutvision-data.manifest.json -D "$RUNNER_TEMP/previous" --clobber \
+            || echo "Pas de manifeste en ligne (archive publiée avant les manifestes)"
+          python scripts/release.py validate --data public/data --previous "$RUNNER_TEMP/previous-data" \
+            --previous-manifest "$RUNNER_TEMP/previous/scoutvision-data.manifest.json" \
+            --build-info .cache/build-info.json --manifest "$RUNNER_TEMP/manifest.json" $ALLOW_DEGRADED
+
+      - name: Publication dans la release privée (candidate, bascule, sauvegarde, relecture)
+        if: steps.preflight.outputs.changed != 'false'
+        # scripts/release.py : l'archive candidate est envoyée sous un nom d'attente, vérifiée, puis mise en ligne par
+        # renommage ; l'archive remplacée devient scoutvision-data.previous.tar.gz (retour arrière : release.py rollback).
+        env:
+          ALLOW_DEGRADED: ${{ inputs.allow_degraded && '--allow-degraded' || '' }}
+        run: |
           if ! gh release view "$DATA_RELEASE" -R "$DATA_REPO" >/dev/null 2>&1; then
             gh release create "$DATA_RELEASE" -R "$DATA_REPO" --latest=false \
               --title "Données ScoutVision" \
               --notes "Données préparées pour l'app ScoutVision par Cordierarn/scoutvision-ai (scripts/prepare_data.py). Récupération : npm run data:pull."
           fi
-          gh release upload "$DATA_RELEASE" "$RUNNER_TEMP/scoutvision-data.tar.gz" -R "$DATA_REPO" --clobber
+          tar -czf "$RUNNER_TEMP/scoutvision-data.tar.gz" -C public/data .
+          python scripts/release.py publish --archive "$RUNNER_TEMP/scoutvision-data.tar.gz" --manifest "$RUNNER_TEMP/manifest.json" $ALLOW_DEGRADED
 
-      - name: Résumé
+      - name: Alerte en cas d'échec (ticket du dépôt)
+        # Un échec planifié est passé inaperçu du 9 novembre au 18 décembre 2026 : un ticket est ouvert, ou complété
+        # s'il existe déjà. Il ne contient que le lien du passage, jamais de donnée.
+        if: failure() && github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python3 - >> "$GITHUB_STEP_SUMMARY" <<'PY'
-          import json
-          index = json.load(open("public/data/index.json"))
-          print(f"### Données ScoutVision du {index['generatedAt']}\n")
-          print("| Saison | Joueurs | Équipes | Compétitions |\n|---|---|---|---|")
-          for s in index["seasons"]:
-              print(f"| {s['id']} | {s['players']} | {s['teams']} | {len(s['competitions'])} |")
-          PY
+          title="Mise à jour des données en échec"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          number="$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" --jq "[.[] | select(.pull_request == null and .title == \"$title\") | .number][0] // empty")"
+          if [ -n "$number" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" -f body="Nouvel échec : $url" >/dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" \
+              -f body="Le workflow « Mise à jour des données ScoutVision » a échoué : $url. L'archive en ligne n'a pas été remplacée et reste servie. Diagnostic et relance : docs/data-pipeline.md (« Recovery »). Fermer ce ticket après un passage réussi." >/dev/null
+          fi
+
+  rollback:
+    # Retour arrière manuel : remet en ligne scoutvision-data.previous.tar.gz, garde l'archive retirée pour diagnostic.
+    # Même groupe de concurrence que la mise à jour : jamais en même temps qu'une publication.
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'rollback'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ secrets.PITCHAPI_DATA_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Retour à l'archive précédente
+        run: |
+          python scripts/release.py rollback
+          python scripts/release.py status
+
+  drill:
+    # Essai réel de publication, de patch et de retour arrière sur une release temporaire du dépôt de données, avec des
+    # fichiers fictifs : exerce les appels GitHub et les droits du jeton sans toucher à l'archive servie.
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'drill'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ secrets.PITCHAPI_DATA_TOKEN }}
+      DRILL_RELEASE: scoutvision-data-drill
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Release d'essai
+        run: |
+          gh release delete "$DRILL_RELEASE" -R "$DATA_REPO" --yes --cleanup-tag >/dev/null 2>&1 || true
+          gh release create "$DRILL_RELEASE" -R "$DATA_REPO" --latest=false --prerelease \
+            --title "Essai de bascule (temporaire)" --notes "Release temporaire de scripts/release.py drill, fichiers fictifs."
+      - name: Publication, patch et retour arrière sur la release d'essai
+        run: python scripts/release.py drill --release "$DRILL_RELEASE"
+      - name: Suppression de la release d'essai
+        if: always()
+        run: gh release delete "$DRILL_RELEASE" -R "$DATA_REPO" --yes --cleanup-tag
+

@@ -14,7 +14,7 @@ Read-only audit of `server/billing/` on 2026-12-04 (no Stripe call was made from
 | Keys | `sk_live_` and `rk_live_` refused; test key, `whsec_` secret, `price_` id, optional `bpc_` portal configuration | `server/config.ts` |
 | Live objects | `livemode` is fixed to `false`; a live customer, session, event, subscription or price is rejected | `server/billing/service.ts` |
 | Admin | `billing-check stripe` fails on a live key | `server/account/adminCli.ts` |
-| API version | **not pinned**: `new Stripe(key)` without `apiVersion`, so the account follows the SDK's default (SDK `^23.2.0`) | `server/billing/stripeGateway.ts` |
+| API version | set in the code (`STRIPE_API_VERSION` = `2026-11-18.endive`), whatever the installed SDK; not yet exercised against Stripe's test servers | `server/billing/stripeGateway.ts` |
 | Checkout | price only from `TESSERA_BILLING_PRICE_PRO` (request body ignored), `mode=subscription`, `locale=fr`, idempotent customer per account, return URLs on the public origin, duplicate subscription refused (409), owner refused, test-account allowlist, 6 per 10 min | `server/billing/service.ts` |
 | Portal | customer from the database only, return to `/compte`, configuration from the dashboard | same |
 | Webhooks | signature checked (300 s tolerance) before any session logic; idempotence table (ids only, no payload); event content never trusted: the subscription is re-read from Stripe under an advisory lock; 503 with `Retry-After` on failure | `server/billing/service.ts` |
@@ -62,7 +62,7 @@ Before any live work, run once on a **staging** instance (never production) with
 | Gap | Gate | Resolution |
 |---|---|---|
 | Live code path absent (by design) | STRIPE-LIVE-CODE-PATH | separate PR: allow `TESSERA_BILLING=live`, live keys and `livemode=true` objects behind an explicit flag, with the whole suite duplicated for live |
-| API version not pinned | STRIPE-API-VERSION | separate PR setting `apiVersion` to the version the account is tested with |
+| API version set in the code but not yet confirmed against the Stripe account | STRIPE-API-VERSION | confirm it during STRIPE-TEST-E2E, then the owner closes the gate |
 | Refunds and disputes | STRIPE-REFUNDS-DISPUTES | policy decision; then subscribe `charge.refunded`, `charge.dispute.created/closed` and define their effect on access |
 | Tax | TAX-* | above |
 | Portal configuration | STRIPE-PORTAL-CONFIG | cancel at period end, no plan switch, invoice history, set in the live dashboard |

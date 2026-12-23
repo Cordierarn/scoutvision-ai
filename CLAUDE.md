@@ -28,10 +28,16 @@ PitchAPI. Vue d'ensemble : [README](README.md). État des chantiers et décision
   remise qu'une fois classée. Facturation : Stripe en mode essai seulement, désactivée par défaut ; un abonnement
   n'ouvre une offre que d'après l'état relu chez Stripe (jamais le contenu d'un événement, jamais la requête du
   navigateur) ; toute règle de statut modifiée incrémente `BILLING_POLICY_VERSION`.
+- **Une valeur manquante reste manquante.** Jamais remplacée par zéro, une moyenne ou une estimation ; le JSON
+  écrit par le pipeline est strict (`allow_nan=False`) et une valeur non finie arrête la mise à jour en nommant son
+  chemin. Aucune archive de données n'est publiée sans `scripts/release.py validate` (READY, DEGRADED, BLOCKED), et
+  jamais par `gh release upload --clobber` : la publication passe par `release.py publish` ou `patch`. Le pipeline
+  ne met en parallèle que des travaux indépendants (`scripts/parallel.py`) : le nombre de processus change la durée,
+  jamais un fichier, et un test compare un processus à plusieurs.
 - **Aucun score n'est un verdict.** Un résultat négatif est un résultat valide et reste documenté. Le marché
   de clôture est la référence des prévisions ; la validation est hors échantillon et point-in-time.
 - **Langue.** Interface, commits, PR et docs de travail en français ; nombres au format `fr-FR`.
-  Docs de travail = `docs/roadmap.md`, `docs/betting-lab.md`, `CLAUDE.md`, les skills de `.claude/`. Le README et
+  Docs de travail = `docs/roadmap.md`, `docs/betting-lab.md`, `CLAUDE.md`, `docs/agents/`, les skills de `.claude/`. Le README et
   les docs de méthodologie (`docs/methodology.md`, `tactical-roles.md`, `recruitment-model.md`, `forecast-research.md`,
   `ai-reports.md`, `deployment.md`, `data-*.md`, `design-system.md`, `laboratory.md`, `player-value-index.md`, les docs de `brand/`, `docs/phase-5d/`, `docs/phase-5d-r/` et `docs/launch/`) restent en anglais. On ne traduit
   pas un document existant d'une langue vers l'autre.
@@ -64,10 +70,10 @@ explicitement demandée. Liste à jour : [`.claude/skills/frontend-quality/SKILL
 | `server/launch/` | Portes de lancement commercial (phase 5E) et registre des droits des données (phase 5F, `dataRights.ts`, `docs/launch/data-rights.json`) : validation du registre `docs/launch/launch-gates.json`, identité légale publiable, verdict `npm run check:launch` ; aucun PASS juridique, fiscal, de prix, de marque, de droits ou Stripe live sans approbation écrite ; [docs/launch/](docs/launch/PHASE_5E_LAUNCH_GATES.md) |
 | `server/entitlements/` | Offres et droits (catalogue `plans.ts`, fichiers `/data` selon l'offre, quotas IA en base), derrière `TESSERA_ENTITLEMENTS` ; le propriétaire n'est pas une offre ; [docs/entitlements.md](docs/entitlements.md) |
 | `server/billing/` | Facturation Stripe en mode essai seulement (souscription, portail, webhooks vérifiés, état relu chez Stripe, règle des statuts `policy.ts`), derrière `TESSERA_BILLING` (désactivée par défaut) ; seul `stripeGateway.ts` importe le SDK ; [docs/billing.md](docs/billing.md) |
-| `scripts/` | Pipeline Python : `prepare_data.py`, `models.py`, `lab.py`, `backtest/` (prévisions), `betting/` (Labo paris), `tpvi.py` + `plus_minus.py` + `prepare_tpvi.py` (indice de valeur sportive, réservé au propriétaire, sans donnée Transfermarkt ni WhoScored ; [docs/player-value-index.md](docs/player-value-index.md)), `tpvi_hybrid.py` + `prepare_tpvi_hybrid.py` (étude de l'hybride indice + note du fournisseur : rapport de recherche seulement, l'indice v1.0 n'y est jamais modifié), `tests/` (unittest) |
-| `docs/` | Méthodologie, modèles, déploiement, Labo paris ; `docs/launch/` : préparation au lancement (audit, sécurité ASVS, observabilité, registre des traitements, droits des personnes, provenance des données, Stripe live) |
+| `scripts/` | Pipeline Python : `prepare_data.py`, `models.py`, `lab.py`, `backtest/` (prévisions), `betting/` (Labo paris), `tpvi.py` + `plus_minus.py` + `prepare_tpvi.py` (indice de valeur sportive, réservé au propriétaire, sans donnée Transfermarkt ni WhoScored ; [docs/player-value-index.md](docs/player-value-index.md)), `tpvi_hybrid.py` + `prepare_tpvi_hybrid.py` (étude de l'hybride indice + note du fournisseur : rapport de recherche seulement, l'indice v1.0 n'y est jamais modifié), `release.py` (validation de l'archive de données, manifeste, publication par bascule, retour arrière, contrôle « source inchangée » avant tout calcul ; [docs/data-pipeline.md](docs/data-pipeline.md)), `parallel.py` (travaux indépendants répartis entre processus, résultats repris dans l'ordre des demandes : `--jobs 1` donne les mêmes fichiers), `tests/` (unittest) |
+| `docs/` | Méthodologie, modèles, déploiement, Labo paris ; `docs/launch/` : préparation au lancement (audit, sécurité ASVS, observabilité, registre des traitements, droits des personnes, provenance des données, Stripe live) ; `docs/agents/` : emploi des skills externes facultatifs |
 | `brand/` | Identité Tessera : jetons DTCG canoniques (`tokens/tessera.tokens.json`, seule source des couleurs et de la typographie de l'application depuis la phase 5C.1), `DESIGN.md`, logos, livre de marque, modèles ; fichiers dérivés générés par `npm run brand:build` (CSS, Tailwind, `theme/tokens.generated.ts`, `theme/boot.js`, `components/brand/logo.generated.ts`), jamais modifiés à la main ; [brand/README.md](brand/README.md) |
-| `.github/workflows/` | Données (lundi et vendredi), cotes de recherche, cycle quotidien du Labo paris, `ci.yml` (audit npm de production, types, Vitest, build, unittest, pages publiques dans Chromium avec axe et Lighthouse CI, et chaîne d'approvisionnement : secrets sur tout l'historique, audit npm bloquant, SBOM, revue des dépendances si la variable `DEPENDENCY_REVIEW=on` est posée, à chaque PR) ; `.github/dependabot.yml` : mises à jour npm et Actions groupées |
+| `.github/workflows/` | Données (lundi et vendredi ; rien n'est publié sans `release.py validate`), suivi quotidien de la fraîcheur de l'archive en ligne (`data-freshness.yml`), cotes de recherche, cycle quotidien du Labo paris, `ci.yml` (audit npm de production, types, Vitest, build, unittest, pages publiques dans Chromium avec axe et Lighthouse CI, et chaîne d'approvisionnement : secrets sur tout l'historique, audit npm bloquant, SBOM, revue des dépendances si la variable `DEPENDENCY_REVIEW=on` est posée, à chaque PR) ; `.github/dependabot.yml` : mises à jour npm et Actions groupées |
 
 ## Commandes
 
@@ -77,6 +83,8 @@ npm run dev                # http://localhost:3000
 npx tsc --noEmit -p .
 npm test                   # Vitest
 npm run test:data          # Python (unittest)
+python3 scripts/release.py status    # archive de données en ligne : état, dates (collecte, dernier match, génération, publication), volumes ; validate / publish / patch / rollback : docs/data-pipeline.md
+python3 scripts/prepare_data.py --jobs 1   # préparation dans un seul processus (référence ; défaut : un processus par cœur, quatre au plus, ou SCOUTVISION_JOBS) ; mêmes fichiers à l'octet près
 npm run data:tpvi          # indice de valeur sportive : public/data/lab/tpvi (après les données ; archives PitchAPI en cache)
 npm run research:tpvi-hybrid   # étude de l'hybride indice + note du fournisseur : public/data/lab/tpvi-hybrid/research.json (à la demande, environ quatre minutes)
 npm run brand:build        # identité Tessera : régénère brand/ et les modules de thème de l'application depuis les jetons (-- --check en contrôle)
@@ -98,3 +106,25 @@ node dist-server/admin.js show <e-mail|uuid>   # comptes : activate / suspend / 
 - Correction de CI : reproduire l'étape en local, écrire d'abord un test qui échoue, puis corriger.
 - Un test ne dépend jamais de la date du jour : horloge figée (vi.setSystemTime, ou date injectée côté Python).
 - En cas de doute sur le périmètre, demander plutôt que trancher.
+
+## Agent skills
+
+Skills externes facultatifs (plugin `mattpocock-skills`, portée utilisateur). Présents : méthode de travail, jamais
+autorisation ; ce fichier, les skills du projet et le mandat du Product Owner l'emportent. Absents (cas courant d'une
+session cloud) : la tâche continue avec ce fichier et les skills du projet, sans rien installer ni copier dans
+`.claude/skills`. Conditions d'emploi : `docs/agents/skills.md`.
+
+### Issue tracker
+
+Issues GitHub de ce dépôt public ; rien n'y est créé, commenté ni étiqueté sans demande du Product Owner. Voir
+`docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Vocabulaire par défaut du plugin ; seul `wontfix` existe, les autres ne se créent que sur demande. Voir
+`docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Contexte unique : `GLOSSARY.md` à la racine (créé au premier terme tranché) ; les décisions vont dans le tableau
+« Décisions » de `docs/roadmap.md`. Voir `docs/agents/domain.md`.

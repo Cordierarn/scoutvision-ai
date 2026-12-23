@@ -29,6 +29,7 @@ Usage :
   python scripts/prepare_data.py --competitions ENG,FRA,UCL
   python scripts/prepare_data.py --market-values chemin/market_value.parquet
   python scripts/prepare_data.py --no-market-values
+  python scripts/prepare_data.py --jobs 1               # tout dans un seul processus (référence)
 
 Par défaut, market_value.parquet (sortie de `market-values` du pipeline) est lu dans
 la release privée scoutvision-data du dépôt de données.
@@ -39,6 +40,7 @@ Il faut la CLI `gh` authentifiée avec un accès en lecture au dépôt de donné
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import gzip
 import io
 import json
@@ -48,6 +50,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -56,6 +59,7 @@ import pandas as pd
 
 import market
 import models
+import parallel
 import reliability
 
 DATA_REPO = "Cordierarn/PitchApi-big-5"
@@ -309,7 +313,8 @@ def release_assets(tag: str) -> dict[str, dict] | None:
         while True:
             releases = gh_json("api", f"repos/{DATA_REPO}/releases?per_page=100&page={page}")
             for r in releases:
-                _releases[r["tag_name"]] = {a["name"]: {"id": a["id"], "size": a["size"]} for a in r["assets"]}
+                _releases[r["tag_name"]] = {a["name"]: {"id": a["id"], "size": a["size"], "updated_at": a.get("updated_at")}
+                                            for a in r["assets"]}
             if len(releases) < 100:
                 break
             page += 1
@@ -335,8 +340,15 @@ def list_table_assets() -> dict[tuple[str, str], tuple[str, str, int]]:
     return assets
 
 
-def download(tag: str, name: str, size: int | None = None) -> Path:
-    """Télécharge un asset dans le cache ; réutilisé tant que la taille ne change pas."""
+DOWNLOAD_ATTEMPTS = 3
+
+
+def download(tag: str, name: str, size: int | None = None, sleep=time.sleep) -> Path:
+    """Télécharge un asset dans le cache ; réutilisé tant que la taille ne change pas.
+
+    Trois essais au plus (attente de 2 s puis 6 s) : une coupure réseau passagère ne coûte pas tout le passage.
+    Le fichier n'entre dans le cache qu'entier ; après le dernier essai, l'erreur remonte comme avant.
+    """
     dest = CACHE_DIR / tag / name
     if dest.exists() and (size is None or dest.stat().st_size == size):
         return dest
@@ -346,12 +358,21 @@ def download(tag: str, name: str, size: int | None = None) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
     print(f"  ↓ {tag}/{name}", flush=True)
     tmp = dest.with_suffix(dest.suffix + ".part")
-    with open(tmp, "wb") as fh:
-        subprocess.run(["gh", "api", "-H", "Accept: application/octet-stream",
-                        f"repos/{DATA_REPO}/releases/assets/{asset['id']}"], check=True, stdout=fh, env=gh_env())
-    if tmp.stat().st_size != asset["size"]:
-        tmp.unlink()
-        raise OSError(f"{tag}/{name} : téléchargement incomplet ({tmp.stat().st_size if tmp.exists() else 0} / {asset['size']} octets)")
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        try:
+            with open(tmp, "wb") as fh:
+                subprocess.run(["gh", "api", "-H", "Accept: application/octet-stream",
+                                f"repos/{DATA_REPO}/releases/assets/{asset['id']}"], check=True, stdout=fh, env=gh_env())
+            received = tmp.stat().st_size
+            if received != asset["size"]:
+                raise OSError(f"{tag}/{name} : téléchargement incomplet ({received} / {asset['size']} octets)")
+            break
+        except (subprocess.CalledProcessError, OSError) as error:
+            tmp.unlink(missing_ok=True)
+            if attempt == DOWNLOAD_ATTEMPTS:
+                raise
+            print(f"  ! {tag}/{name} : essai {attempt} sur {DOWNLOAD_ATTEMPTS} en échec ({type(error).__name__}), nouvel essai", flush=True)
+            sleep(2 * 3 ** (attempt - 1))
     tmp.replace(dest)
     return dest
 
@@ -984,10 +1005,189 @@ def write_reliability(out: Path, all_players: pd.DataFrame, halves: list[pd.Data
         print(f"Petits temps de jeu {season} : {len(small)} joueurs")
 
 
+def finite_or_none(value, field: str = "valeur") -> float | None:
+    """Mesure finie, ou None quand elle manque : NaN, ±infini, None, pd.NA, pd.NaT, texte vide.
+
+    Une valeur manquante reste manquante : jamais remplacée par zéro, une moyenne ou une estimation. Un texte qui
+    n'est pas un nombre ou un type inattendu (booléen, date, liste) est une donnée corrompue, pas une valeur
+    manquante : erreur explicite qui nomme le champ."""
+    if value is None or value is pd.NA or value is pd.NaT:
+        return None
+    if isinstance(value, (bool, np.bool_)):
+        raise TypeError(f"{field} : booléen reçu à la place d'une mesure")
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            number = float(text)
+        except ValueError:
+            raise ValueError(f"{field} : « {text[:40]} » n'est pas un nombre") from None
+    elif isinstance(value, (int, float, np.integer, np.floating)):
+        number = float(value)
+    else:
+        raise TypeError(f"{field} : type {type(value).__name__} non pris en charge")
+    return number if math.isfinite(number) else None
+
+
+def add_rapm_reliability(competitions: dict, summary: pd.DataFrame) -> list[str]:
+    """Fiabilité du RAPM par championnat (corrélation entre moitiés de matchs, pipeline).
+
+    Le pipeline ne la calcule pas quand trop peu de joueurs ont assez de minutes dans les deux moitiés (cases vides de
+    rapm_summary.csv, relues en NaN). `rapmReliability` est un objet facultatif dont les trois nombres sont
+    obligatoires (services/dataLoader.ts) : une compétition dont une composante manque n'a donc pas le champ, et
+    l'application n'affiche pas de fiabilité, comme pour une compétition sans RAPM. Les valeurs finies sont arrondies
+    comme avant. Renvoie les compétitions de l'application laissées sans fiabilité."""
+    missing = []
+    for _, r in summary.iterrows():
+        key = r["league_key"]
+        if key not in competitions:
+            continue
+        values = {name: finite_or_none(r[col], f"rapm_summary.csv {key} {col}")
+                  for name, col in (("off", "fiabilite_o"), ("def", "fiabilite_d"), ("net", "fiabilite_net"))}
+        if any(v is None for v in values.values()):
+            missing.append(key)
+            continue
+        competitions[key]["rapmReliability"] = {name: round(v, 2) for name, v in values.items()}
+    return missing
+
+
+def source_build_info(results: pd.DataFrame, used: list[tuple[str, str]]) -> dict:
+    """Dates de la source pour le contrôle de fraîcheur (scripts/release.py), hors du dossier publié.
+
+    Trois dates distinctes de la date de génération : dernière archive publiée par la collecte, dernier match joué
+    de chaque compétition, et par release de la source la date de sa dernière archive lue. `used` liste les archives
+    (release, nom) réellement lues par ce passage."""
+    sources: dict[str, dict] = {}
+    for tag, name in used:
+        updated = ((_releases or {}).get(tag, {}).get(name) or {}).get("updated_at")
+        entry = sources.setdefault(tag, {"assets": 0, "updatedAt": None})
+        entry["assets"] += 1
+        if updated and (entry["updatedAt"] is None or updated > entry["updatedAt"]):
+            entry["updatedAt"] = updated
+    last: dict[str, str] = {}
+    if not results.empty:
+        played = results.dropna(subset=["date"])
+        last = {str(comp): date.strftime("%Y-%m-%d") for comp, date in played.groupby("competition")["date"].max().items()}
+    stamps = [e["updatedAt"] for e in sources.values() if e["updatedAt"]]
+    sha = os.environ.get("GITHUB_SHA")
+    if not sha:
+        done = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True)
+        sha = done.stdout.strip() if done.returncode == 0 else None
+    return {"pipelineSha": sha, "collectedAt": max(stamps) if stamps else None, "sources": sources,
+            "lastMatchByCompetition": last, "matches": int(len(results))}
+
+
+def non_finite_path(payload, where: str = "") -> str | None:
+    """Chemin de la première valeur non finie d'une charge JSON (« competitions[38].rapmReliability.off »)."""
+    if isinstance(payload, dict):
+        for key, value in payload.items():
+            found = non_finite_path(value, f"{where}.{key}" if where else str(key))
+            if found:
+                return found
+    elif isinstance(payload, (list, tuple)):
+        for i, value in enumerate(payload):
+            found = non_finite_path(value, f"{where}[{i}]")
+            if found:
+                return found
+    elif isinstance(payload, (float, np.floating)) and not math.isfinite(payload):
+        return where or "(racine)"
+    return None
+
+
 def write_json(path: Path, payload) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    # allow_nan=False : un NaN échoue ici au lieu de produire un JSON illisible par le navigateur
-    path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
+    # allow_nan=False : un NaN échoue ici au lieu de produire un JSON illisible par le navigateur. Le fichier n'est
+    # écrit qu'une fois la charge entière sérialisée, et l'erreur dit où se trouve la valeur.
+    try:
+        text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    except ValueError as error:
+        where = non_finite_path(payload)
+        if where is None:
+            raise
+        raise ValueError(f"{path.name} : valeur non finie (NaN ou infini) à « {where} ». Une valeur manquante "
+                         "s'écrit null ou n'est pas remise ; elle n'est jamais convertie ici en silence.") from error
+    path.write_text(text, encoding="utf-8")
+
+
+# ============================================
+# FICHIERS DE DÉTAIL (HORS DU PROCESSUS PRINCIPAL)
+# ============================================
+
+# Tables lues pour les fichiers de détail d'une archive. Ces fichiers ne dépendent que de leur archive : aucun
+# modèle ne les relit, rien ne passe d'une compétition à l'autre.
+DETAIL_TABLES = {"heatmap", "pass_network_node", "pass_network_edge", "lineup"}
+
+
+def write_detail_files(tar_path: Path, out: Path, season: str, comp: str) -> list[str]:
+    """Réseaux de passes, compositions et cartes de chaleur d'une archive compétition × saison.
+
+    Même code, que l'appel ait lieu dans le processus principal (--jobs 1) ou dans un processus à part : chaque
+    fichier a une seule archive pour source et un seul appel pour auteur, l'ordre d'exécution n'y change rien.
+    """
+    tables = read_tables(tar_path, DETAIL_TABLES)
+    written = []
+
+    def write(kind: str, payload) -> None:
+        write_json(out / kind / season / f"{comp}.json", payload)
+        written.append(f"{kind}/{season}/{comp}.json")
+
+    nodes, edges = tables.get("pass_network_node"), tables.get("pass_network_edge")
+    if nodes is not None and not nodes.empty and edges is not None and not edges.empty:
+        write("networks", build_networks(nodes, edges))
+    lineup = tables.get("lineup")
+    if lineup is not None and not lineup.empty:
+        write("lineups", build_lineups(lineup))
+    heat = tables.get("heatmap")
+    if heat is not None and not heat.empty:
+        write("heatmaps", build_heatmaps(heat))
+    return written
+
+
+class DetailFiles:
+    """Écrit les fichiers de détail sur place (jobs = 1) ou dans jobs − 1 processus à part.
+
+    Une erreur dans un processus à part remonte telle quelle dans le processus principal, au plus tard à wait() :
+    une valeur non finie arrête la mise à jour comme en exécution séquentielle, et index.json n'est pas écrit.
+    """
+
+    def __init__(self, jobs: int):
+        self.jobs = max(1, jobs)
+        self.written: list[str] = []
+        self._pending: list[tuple[str, concurrent.futures.Future]] = []
+        self._pool = parallel.pool(self.jobs - 1) if self.jobs > 1 else None
+
+    def __enter__(self) -> "DetailFiles":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        if self._pool is not None:
+            self._pool.shutdown(wait=True, cancel_futures=True)
+
+    def submit(self, tar_path: Path, out: Path, season: str, comp: str) -> None:
+        if self._pool is None:
+            self.written += write_detail_files(tar_path, out, season, comp)
+            return
+        self._collect(only_done=True)   # une archive en échec arrête la mise à jour sans attendre la fin
+        self._pending.append((f"{comp} {season}", self._pool.submit(write_detail_files, tar_path, out, season, comp)))
+
+    def wait(self) -> list[str]:
+        """Attend tous les fichiers demandés, dans l'ordre des demandes ; rend leurs chemins."""
+        self._collect(only_done=False)
+        return self.written
+
+    def _collect(self, only_done: bool) -> None:
+        waiting = []
+        for label, future in self._pending:
+            if only_done and not future.done():
+                waiting.append((label, future))
+                continue
+            try:
+                self.written += future.result()
+            except Exception as error:
+                error.add_note(f"Fichiers de détail de l'archive {label}.")
+                raise
+        self._pending = waiting
 
 
 # ============================================
@@ -1003,7 +1203,17 @@ def main(argv: list[str] | None = None) -> int:
                         help="market_value.parquet local (défaut : celui de la release scoutvision-data)")
     parser.add_argument("--no-market-values", action="store_true", help="ignorer les valeurs Transfermarkt")
     parser.add_argument("--out", type=Path, default=OUT_DIR, help="dossier de sortie (défaut : public/data)")
+    parser.add_argument("--build-info", type=Path, default=ROOT / ".cache" / "build-info.json",
+                        help="dates de la source pour le contrôle de fraîcheur, écrites hors du dossier publié")
+    parser.add_argument("--jobs", type=int, default=parallel.default_jobs(),
+                        help="processus utilisés (défaut : un par cœur, quatre au plus ; 1 = tout dans un seul "
+                             "processus, mêmes fichiers à l'octet près)")
     args = parser.parse_args(argv)
+    with DetailFiles(args.jobs) as details:
+        return prepare(args, details)
+
+
+def prepare(args: argparse.Namespace, details: DetailFiles) -> int:
 
     want_seasons = {app_season(s) for s in args.seasons.split(",")} if args.seasons else None
     want_comps = set(args.competitions.upper().split(",")) if args.competitions else None
@@ -1035,9 +1245,9 @@ def main(argv: list[str] | None = None) -> int:
 
     for (comp, raw_season), (tag, name, size) in sorted(selected.items()):
         season = app_season(raw_season)
-        tables = read_tables(download(tag, name, size),
-                             {"player_season", "team_season", "team_match", "shot", "match", "heatmap",
-                              "pass_network_node", "pass_network_edge", "lineup", "player_match"})
+        tar_path = download(tag, name, size)
+        tables = read_tables(tar_path, {"player_season", "team_season", "team_match", "shot", "match",
+                                        "pass_network_node", "player_match"})
         ps = tables.get("player_season")
         if ps is None or ps.empty:
             print(f"  ! {comp} {raw_season} : pas de player_season, ignoré")
@@ -1050,10 +1260,9 @@ def main(argv: list[str] | None = None) -> int:
         nodes = tables.get("pass_network_node")
         if nodes is not None and not nodes.empty:
             players = players.merge(build_network(nodes), on=["Player ID", "Team ID"], how="left")
-            edges = tables.get("pass_network_edge")
-            if edges is not None and not edges.empty:
-                write_json(args.out / "networks" / season / f"{comp}.json", build_networks(nodes, edges))
         bucket["players"].append(players.assign(_app_season=season))
+        # Réseaux de passes, compositions, cartes de chaleur : écrits à part, à partir de la même archive
+        details.submit(tar_path, args.out, season, comp)
 
         pm = tables.pop("player_match", None)
         if pm is not None and not pm.empty:
@@ -1075,15 +1284,7 @@ def main(argv: list[str] | None = None) -> int:
             write_json(args.out / "shots" / season / f"{comp}.json", columnar(shot_df))
 
         results.append(build_results(tables.get("match"), tables.get("team_match"), comp))
-        lineup = tables.get("lineup")
-        if lineup is not None and not lineup.empty:
-            write_json(args.out / "lineups" / season / f"{comp}.json", build_lineups(lineup))
-
         league = leagues.get(comp, {})
-        heat = tables.get("heatmap")
-        if heat is not None and not heat.empty:
-            write_json(args.out / "heatmaps" / season / f"{comp}.json", build_heatmaps(heat))
-
         info = competitions.setdefault(comp, {
             "key": comp, "name": league_name, "tier": int(ps["league_tier"].iloc[0]),
             # code pays FIFA de la compétition ; "INT" pour une coupe d'Europe
@@ -1180,15 +1381,17 @@ def main(argv: list[str] | None = None) -> int:
         seasons_index.append({"id": season, "players": len(players), "teams": len(teams), "competitions": comps})
         print(f"{season} : {len(players)} joueurs, {len(teams)} équipes, {len(comps)} compétitions")
 
-    # Fiabilité du RAPM par championnat (corrélation entre moitiés de saison, pipeline)
-    for _, r in reports["rapm_summary"].iterrows():
-        if r["league_key"] in competitions:
-            competitions[r["league_key"]]["rapmReliability"] = {
-                "off": round(float(r["fiabilite_o"]), 2), "def": round(float(r["fiabilite_d"]), 2),
-                "net": round(float(r["fiabilite_net"]), 2)}
+    unmeasured = add_rapm_reliability(competitions, reports["rapm_summary"])
+    measured = sum("rapmReliability" in c for c in competitions.values())
+    print(f"Fiabilité du RAPM : {measured} compétitions mesurées, {len(unmeasured)} sans fiabilité calculée"
+          + (f" ({', '.join(sorted(unmeasured))})" if unmeasured else ""))
 
     for comp in competitions.values():
         comp["seasons"] = sorted(set(comp["seasons"]))
+
+    # index.json clôt la préparation : il n'est écrit qu'une fois tous les fichiers de détail écrits
+    detail_files = details.wait()
+    print(f"Fichiers de détail : {len(detail_files)} écrits ({details.jobs} processus)")
 
     write_json(index_path, {
         "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -1203,6 +1406,10 @@ def main(argv: list[str] | None = None) -> int:
             "ageCurvePairs": curves["pairs"],
         },
     })
+    info = source_build_info(all_results, [(tag, name) for tag, name, _ in selected.values()] + [("data-v2-current", "global.tar")])
+    write_json(args.build_info, info)
+    print(f"Source : dernière collecte {info['collectedAt']}, dernier match joué "
+          f"{max(info['lastMatchByCompetition'].values(), default=None)}, {info['matches']} matchs joués lus")
     print(f"Écrit dans {args.out}")
     return 0
 

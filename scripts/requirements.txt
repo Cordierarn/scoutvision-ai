@@ -1,4 +1,7 @@
-pandas>=2.0
-pyarrow>=14
-requests>=2.31
-scipy>=1.11
+# Bornes hautes sur la version majeure : la mise à jour des données installe ces paquets à chaque passage, et une
+# version majeure peut casser le pipeline sans changement du dépôt (pandas 4 refusera le fillna de build_players,
+# qu'il signale déjà par un Pandas4Warning). Monter une borne se fait dans une PR, avec les tests.
+pandas>=2.0,<4
+pyarrow>=14,<28
+requests>=2.31,<3
+scipy>=1.11,<2
