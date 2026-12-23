@@ -5,9 +5,15 @@ Client OddsPapi (v4) pour le Labo paris.
 - limitation de débit par endpoint, reprise sur 429 (délai annoncé par l'API) et 5xx (backoff
   exponentiel), 3 tentatives au plus ; après le troisième échec, erreur explicite et rien d'écrit ;
 - compteur de requêtes mensuel persistant (`.research/betting/quota.json`) qui bloque l'appel qui
-  dépasserait le quota ;
+  dépasserait le quota ; `/account` et `/historical-odds` ne sont pas décomptés (règle d'OddsPapi, vérifiée sur le
+  compteur du serveur), et `/account` n'est jamais refusé : c'est lui qui dit quand le quota est remis à zéro ;
+- deux 429 distincts : `RATE_LIMITED` (attendre puis reprendre) et `REQUEST_LIMIT_EXCEEDED` (quota épuisé : aucune
+  reprise, `QuotaExceeded`) ; clé refusée : `AccessRefused`, sans reprise ;
 - cache disque des réponses (une réponse relue ne compte pas) ;
-- fenêtre de fixtures découpée par 10 jours, bookmakers découpés par 3.
+- fenêtre de fixtures découpée par 10 jours, bookmakers découpés par 3 (historiques), cotes courantes par lots de
+  5 tournois (une requête par lot, un bookmaker par requête).
+
+Règles et quotas lus le 23 décembre 2026 : https://oddspapi.io/docs/requests-and-quota et /docs/errors.
 
 L'accès HTTP est injectable (`http=`) : les tests tournent sans réseau.
 """
@@ -30,6 +36,8 @@ from .env import api_key as default_api_key
 BASE_URL = "https://api.oddspapi.io/v4"
 FIXTURE_WINDOW_DAYS = 10
 MAX_BOOKMAKERS_PER_CALL = 3
+MAX_TOURNAMENTS_PER_CALL = 5            # /odds-by-tournaments : cinq tournois au plus pour une requête décomptée
+UNCOUNTED = frozenset({"account", "historical-odds"})   # jamais décomptés ; l'historique est refusé une fois le quota épuisé
 DEFAULT_BUDGET = 250
 # Délai minimal entre deux appels d'un même endpoint (429 constaté à 0,9 s sur /fixtures ; 5 s annoncés sur /historical-odds)
 MIN_INTERVAL = {"fixtures": 1.5, "historical-odds": 6.5, "odds-by-tournaments": 2.0, "odds": 1.0}
@@ -42,7 +50,19 @@ Http = Callable[[str, dict], HttpResponse]
 
 
 class OddsPapiError(RuntimeError):
-    pass
+    """Échec d'un appel ; `status` et `code` (code d'erreur d'OddsPapi) quand le serveur a répondu."""
+
+    def __init__(self, message: str, *, status: int | None = None, code: str | None = None) -> None:
+        super().__init__(message)
+        self.status, self.code = status, code
+
+
+class AccessRefused(OddsPapiError):
+    """Clé absente, invalide ou abonnement inactif (401, 402, 403) : aucune reprise n'y changera rien."""
+
+
+class FixtureNotFinished(OddsPapiError):
+    """Plan gratuit : l'historique n'est servi que pour une rencontre terminée (403 RESTRICTED_ACCESS)."""
 
 
 def restricted_bookmakers(message: str) -> list[str]:
@@ -53,6 +73,15 @@ def restricted_bookmakers(message: str) -> list[str]:
 
 class QuotaExceeded(OddsPapiError):
     pass
+
+
+def error_code(body: bytes) -> str | None:
+    """Code d'erreur d'OddsPapi (`error.code`), None si le corps n'est pas une erreur lisible."""
+    try:
+        error = json.loads(body.decode("utf-8")).get("error")
+        return error.get("code") if isinstance(error, dict) else None
+    except (ValueError, AttributeError):
+        return None
 
 
 def _redact(text: str, key: str) -> str:
@@ -97,6 +126,11 @@ class Quota:
     @property
     def remaining(self) -> int:
         return self.budget - self.used
+
+    def exhaust(self) -> None:
+        """Quota épuisé d'après le serveur."""
+        self.used = max(self.used, self.budget)
+        self.save()
 
     def charge(self, endpoint: str, status: int, at: str) -> None:
         self.used += 1
@@ -155,7 +189,9 @@ class OddsPapiClient:
             if (self._now() - fetched).total_seconds() <= ttl:
                 self.cache_hits += 1
                 return meta["body"]
-        if self.quota.remaining < self.max_attempts:  # chaque tentative compte : garder la place des reprises
+        counted = endpoint not in UNCOUNTED
+        # chaque tentative décomptée compte : garder la place des reprises ; l'historique demande un quota non épuisé
+        if (counted and self.quota.remaining < self.max_attempts) or (endpoint != "account" and self.quota.remaining <= 0):
             raise QuotaExceeded(f"Quota OddsPapi atteint ({self.quota.used}/{self.quota.budget} pour {self.quota.month}) : appel {endpoint} refusé.")
         url = f"{self.base_url}/{endpoint}"
         query = {"apiKey": self._key, **params}
@@ -168,7 +204,8 @@ class OddsPapiClient:
             except Exception as exc:  # réseau : traité comme un 5xx
                 status, headers, body = 599, {}, self.redact(str(exc)).encode()
             at = self._now().isoformat(timespec="seconds")
-            self.quota.charge(endpoint, status, at)  # le serveur compte chaque appel, 429 et 5xx compris (mesuré)
+            if counted:
+                self.quota.charge(endpoint, status, at)  # le serveur compte chaque appel, 429 et 5xx compris (mesuré)
             if status == 200:
                 try:
                     data = json.loads(body.decode("utf-8"))
@@ -179,6 +216,10 @@ class OddsPapiClient:
                     cache.write_text(json.dumps({"endpoint": endpoint, "params": params, "fetchedAt": at, "body": data}, ensure_ascii=False), encoding="utf-8")
                 return data
             text = self.redact(body.decode("utf-8", "replace")[:300])
+            code = error_code(body)
+            if status == 429 and code == "REQUEST_LIMIT_EXCEEDED":
+                self.quota.exhaust()          # le serveur fait foi, même si le compteur local était en retard
+                raise QuotaExceeded(f"Quota OddsPapi épuisé d'après le serveur : appel {endpoint} refusé.", status=status, code=code)
             if status == 429:
                 delay = self._retry_delay(body, attempt)
                 self.min_interval[endpoint] = max(self.min_interval.get(endpoint, DEFAULT_INTERVAL), delay + 0.5)
@@ -189,7 +230,12 @@ class OddsPapiClient:
             elif status == 404:
                 return None
             else:
-                raise OddsPapiError(f"OddsPapi {endpoint} → {status} : {text}")
+                message = f"OddsPapi {endpoint} → {status} : {text}"
+                if endpoint == "historical-odds" and status == 403 and "finished fixtures" in text:
+                    raise FixtureNotFinished(message, status=status, code=code)
+                if status in (401, 402) or (status == 403 and not restricted_bookmakers(text)):
+                    raise AccessRefused(message, status=status, code=code)
+                raise OddsPapiError(message, status=status, code=code)
             if attempt < self.max_attempts:
                 self._sleep(delay)
         raise OddsPapiError(f"OddsPapi {endpoint} : {self.max_attempts} échecs, dernier {last_error}. Rien n'a été écrit.")
@@ -215,7 +261,7 @@ class OddsPapiClient:
         return self.get("markets", sportId=sport_id)
 
     def account(self) -> dict:
-        """Compte (facture un appel) ; la clé et l'e-mail sont retirés de la réponse renvoyée."""
+        """Compte : appel jamais décompté ni refusé, même quota épuisé ; clé et e-mail retirés de la réponse renvoyée."""
         data = self.get("account", use_cache=False)
         data = dict(data)
         data.pop("api_key", None)
@@ -268,12 +314,23 @@ class OddsPapiClient:
         return merged
 
     def odds_by_tournaments(self, tournament_ids: list[int], bookmakers: list[str]) -> list[dict]:
-        """Cotes courantes de toutes les rencontres à venir des tournois (un appel par tournoi, bookmakers par 3)."""
+        """Cotes courantes de toutes les rencontres à venir des tournois : une requête décomptée par lot de cinq tournois et
+        par bookmaker (l'API n'accepte qu'un bookmaker par requête)."""
         out: dict[str, dict] = {}
-        for tid in tournament_ids:
-            for i in range(0, len(bookmakers), MAX_BOOKMAKERS_PER_CALL):
-                chunk = bookmakers[i:i + MAX_BOOKMAKERS_PER_CALL]
-                for fx in self._get_bookmakers("odds-by-tournaments", chunk, use_cache=False, tournamentIds=tid) or []:
+        for bookmaker in bookmakers:
+            if bookmaker in self.restricted:
+                continue
+            for i in range(0, len(tournament_ids), MAX_TOURNAMENTS_PER_CALL):
+                batch = ",".join(str(t) for t in tournament_ids[i:i + MAX_TOURNAMENTS_PER_CALL])
+                try:
+                    page = self.get("odds-by-tournaments", use_cache=False, bookmaker=bookmaker, tournamentIds=batch)
+                except OddsPapiError as exc:
+                    if exc.code != "RESTRICTED_ACCESS" or not restricted_bookmakers(str(exc)):
+                        raise
+                    self.restricted.add(bookmaker)
+                    print(f"OddsPapi : bookmaker hors abonnement, ignoré : {bookmaker}", flush=True)
+                    break
+                for fx in page or []:
                     cur = out.setdefault(fx["fixtureId"], {**fx, "bookmakerOdds": {}})
                     cur["bookmakerOdds"].update(fx.get("bookmakerOdds", {}))
         return list(out.values())

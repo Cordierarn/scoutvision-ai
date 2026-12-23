@@ -175,6 +175,14 @@ export interface SuggestionsIndex {
   criterion?: ClvBlock & { checkDate: string; since: string; profiles: SuggestionProfile[]; selections: number; settled: number; matches: number;
     minSettled: number; enoughBets: boolean; clvPositive: boolean; standBy: boolean };
   history?: HistoryDay[];
+  /** État de la collecte des cotes au dernier passage ; absent des artefacts antérieurs au 23 décembre 2026. */
+  collection?: OddsCollection;
+}
+/** Collecte des cotes d'un passage : complète, limitée par le quota du fournisseur, quota épuisé, ou en erreur. */
+export interface OddsCollection {
+  status: 'complete' | 'limited' | 'exhausted' | 'error' | 'unknown';
+  at: string | null; refreshed: string[]; reason: string | null; lastPullAt: string | null;
+  quota: { plan: string | null; limit: number; used: number; resetsAt: string } | null;
 }
 /** Statut d'un pari réglé sur le score réel (demi-gains et remboursements des handicaps asiatiques). */
 export type BetStatus = 'won' | 'lost' | 'void' | 'half_won' | 'half_lost' | 'pending';
