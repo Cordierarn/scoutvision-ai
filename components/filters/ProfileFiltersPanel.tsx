@@ -5,6 +5,8 @@
  * (clubs de la saison chargée, nationalités présentes) ; la logique de filtrage est dans
  * utils/profileFilters.ts. Sous chaque champ incomplet : nombre de joueurs écartés faute de donnée et
  * option pour les inclure.
+ * Pied fort et taille viennent de Transfermarkt : sans `players.bio` (retenue serveur, phase 5F), une phrase remplace
+ * ces deux filtres ; une condition déjà posée reste visible et retirable par sa puce.
  */
 
 import React, { useId, useMemo } from 'react';
@@ -13,6 +15,7 @@ import { dataLoader } from '../../services/dataLoader';
 import { nationName, NATION_GROUPS, NATION_GROUPS_NOTE } from '../../utils/nations';
 import { FEET, FOOT_LABELS, HEIGHT_RANGE, MissingField, ProfileFilters } from '../../utils/profileFilters';
 import { ComboOption, MultiCombobox } from '../ui/MultiCombobox';
+import { can, currentEntitlements, lockedMessage } from '../../services/entitlements';
 
 const nf = new Intl.NumberFormat('fr-FR');
 
@@ -124,6 +127,11 @@ export const ProfileFiltersPanel: React.FC<{
         {value.nations.length > 0 && <MissingNote field="nation" count={missing.nation} value={value} onChange={onChange} />}
       </div>
 
+      {!can('players.bio') ? (
+        <p className="text-xs text-ink-3 leading-relaxed md:col-span-2 xl:col-span-1" data-filter="bio-locked">
+          {lockedMessage('Pied fort et taille', currentEntitlements(), 'players.bio')}
+        </p>
+      ) : <>
       <fieldset>
         <legend className="sv-label mb-1">Pied fort</legend>
         <div className="flex flex-wrap gap-1">
@@ -148,6 +156,7 @@ export const ProfileFiltersPanel: React.FC<{
         </div>
         {(value.heightMin !== null || value.heightMax !== null) && <MissingNote field="height" count={missing.height} value={value} onChange={onChange} />}
       </fieldset>
+      </>}
     </div>
   );
 };

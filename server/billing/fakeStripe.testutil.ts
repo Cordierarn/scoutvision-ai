@@ -7,6 +7,7 @@
  */
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { STRIPE_API_VERSION } from './stripeGateway';
 
 export interface FakeSubscription {
   id: string;
@@ -139,7 +140,7 @@ export async function startFakeStripe(clock: { now: number }) {
   /** Événement tel que Stripe l'envoie ; `payload` est le corps brut à signer */
   function event(type: string, object: Record<string, unknown>, opts: { id?: string; livemode?: boolean; created?: number } = {}) {
     const id = opts.id ?? next('evt');
-    const payload = JSON.stringify({ id, object: 'event', api_version: '2026-11-18.endive', type, livemode: opts.livemode ?? false, created: s(opts.created ?? clock.now), data: { object } });
+    const payload = JSON.stringify({ id, object: 'event', api_version: STRIPE_API_VERSION, type, livemode: opts.livemode ?? false, created: s(opts.created ?? clock.now), data: { object } });
     return { id, payload };
   }
 

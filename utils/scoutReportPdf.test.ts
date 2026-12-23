@@ -53,6 +53,13 @@ describe('pdfText / pdfFileName', () => {
 });
 
 describe('buildReportPdf : couverture puis quatre pages', () => {
+  it('phase 5F : la note de méthode cite les sources (PitchAPI, titulaires des photos et logos, calculs Tessera)', () => {
+    const all = pdfPageTexts(buildReportPdf(full(), { now: NOW })).join(' ').replace(/\s+/g, ' ');
+    expect(all).toContain('statistiques, matchs, photos et logos fournis par PitchAPI');
+    expect(all).toContain('restent la propriété de leurs titulaires');
+    expect(all).toContain('calculés par Tessera');
+  });
+
   it('page 1 = couverture ; page 2 = identité, rôles, synthèse du profil ; pages 3 à 5 = impact, métriques, scouting ; pied de page numéroté sur les pages de contenu', () => {
     const built = buildReportPdf(full(), { now: NOW });
     const { doc, pages, audit } = built;

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-04",
+  "updated": "2026-12-05",
   "launchApproval": null,
   "gates": [
     {
@@ -176,6 +176,18 @@
       "next": "Confirm the Config Var is set (the server now logs a warning at start-up when it is missing in a Supabase mode)"
     },
     {
+      "id": "TECH-DATA-RIGHTS-REGISTRY",
+      "category": "TECHNICAL",
+      "title": "Data rights registry consistent with the server: every withheld field gated, no CLEAR without evidence, every delivered column classified",
+      "state": "PASS",
+      "owner": "Engineering",
+      "evidence": [
+        "docs/launch/data-rights.json",
+        "server/launch/dataRights.ts",
+        "server/launch/dataRights.test.ts"
+      ]
+    },
+    {
       "id": "LEGAL-IDENTITY",
       "category": "LEGAL",
       "title": "Publisher identity: name or company, legal form, registration (SIREN/RCS), VAT number, address, publication director",
@@ -299,13 +311,14 @@
     {
       "id": "DR-PITCHAPI-STATS",
       "category": "DATA_RIGHTS",
-      "title": "Licence or contract allowing commercial redistribution of the PitchAPI statistics shown to customers",
+      "title": "PitchAPI data shown to customers (identity, statistics, events, nationality) and its use in exports and AI prompts: written authorisation for paid redistribution",
       "state": "MANUAL_GATE",
       "owner": "Owner",
       "evidence": [
-        "docs/launch/data-provenance.md"
+        "docs/launch/data-provenance.md",
+        "docs/launch/data-rights.json"
       ],
-      "next": "Obtain and file the contract or written licence covering paid redistribution"
+      "next": "PitchAPI publishes no terms of use: obtain a contract or written authorisation naming display in a paid SaaS, storage and cache, CSV and PDF exports, derived indicators and AI use, with the attribution it requires"
     },
     {
       "id": "DR-TRANSFERMARKT",
@@ -360,9 +373,10 @@
       "owner": "Owner + legal counsel",
       "evidence": [
         "docs/launch/data-provenance.md",
+        "docs/launch/data-rights.json",
         "server/privateServer.ts"
       ],
-      "next": "Licence covering commercial display, or withhold photos for customer accounts in a separate reviewed PR (the gate then becomes NOT_APPLICABLE with that PR as evidence); photos are shown to every account today"
+      "next": "Kept by Product Owner decision (phase 5F), attributed to PitchAPI and their holders; lift with written confirmation of the image rights PitchAPI grants for commercial display, or a legal opinion. Targeted fallback if refused: withhold the Image field and /cdn/images/players for customer accounts"
     },
     {
       "id": "DR-CLUB-LOGOS",
@@ -372,21 +386,39 @@
       "owner": "Owner + legal counsel",
       "evidence": [
         "docs/launch/data-provenance.md",
+        "docs/launch/data-rights.json",
         "server/privateServer.ts"
       ],
-      "next": "Licence or legal opinion on referential use, or withhold logos for customer accounts in a separate reviewed PR (the gate then becomes NOT_APPLICABLE); logos are shown to every account today"
+      "next": "Kept by Product Owner decision (phase 5F), attributed; lift with a legal opinion on referential use of club logos or a licence. Competition badges are drawn by Tessera. Targeted fallback if refused: withhold logos for customer accounts"
     },
     {
       "id": "DR-BIOGRAPHIES",
       "category": "DATA_RIGHTS",
-      "title": "Player biographical attributes shown to every plan (height, preferred foot, date of birth, age: 98.9 % Transfermarkt-derived per decision 5C.3B-S); no biography text exists",
+      "title": "Height, preferred foot and date of birth (Transfermarkt-derived): withheld from every customer account since entitlements version 4 (phase 5F); no biography text exists",
       "state": "BLOCKED",
       "owner": "Owner + legal counsel",
       "evidence": [
         "docs/launch/data-provenance.md",
-        "docs/roadmap.md"
+        "docs/launch/data-rights.json",
+        "server/entitlements/datasets.ts"
       ],
-      "next": "Written rights, a licensed or CC0 source, or a dedicated server rule withholding these fields for customer accounts (separate phase, ENTITLEMENTS_VERSION); until then customer access is limited to a closed non-commercial pilot"
+      "next": "Opens only with the Transfermarkt licence (DR-TRANSFERMARKT) through TESSERA_DATA_RIGHTS; age is tracked by DR-AGE",
+      "requires": [
+        "DR-TRANSFERMARKT"
+      ],
+      "scope": "feature"
+    },
+    {
+      "id": "DR-AGE",
+      "category": "DATA_RIGHTS",
+      "title": "Player age in whole years (computed from dates of birth that are 98.9 % Transfermarkt-derived), kept for every plan by Product Owner decision (phase 5F)",
+      "state": "MANUAL_GATE",
+      "owner": "Owner + legal counsel",
+      "evidence": [
+        "docs/launch/data-provenance.md",
+        "docs/launch/data-rights.json"
+      ],
+      "next": "Legal opinion on whether whole-year ages reuse the Transfermarkt database, or recomputation from a cleared source; age curves follow this gate"
     },
     {
       "id": "DR-WHOSCORED-METRICS",
@@ -396,9 +428,21 @@
       "owner": "Owner + legal counsel",
       "evidence": [
         "docs/launch/data-provenance.md",
-        "docs/roadmap.md"
+        "docs/launch/data-rights.json"
       ],
-      "next": "Licence, replacement by a cleared source, or exclusion of those season rows for customer accounts in a separate reviewed PR"
+      "next": "Kept by Product Owner decision (2026-12-05), which is not a validation of the rights: stays BLOCKED until a written licence covers commercial use, or the owner decides to withhold (proposed targeted protection) or replace them"
+    },
+    {
+      "id": "DR-FLAGS",
+      "category": "DATA_RIGHTS",
+      "title": "Country flags hotlinked from flagcdn.com (terms not verified; third-party request from the application)",
+      "state": "MANUAL_GATE",
+      "owner": "Owner",
+      "evidence": [
+        "docs/launch/data-rights.json",
+        "utils/flags.ts"
+      ],
+      "next": "Read and file the flagcdn terms, or self-host public-domain flags (also removes a third-party request, privacy register open point 2)"
     },
     {
       "id": "DR-FONTS",
@@ -919,6 +963,7 @@
         "TECH-AUTH-SMOKE-PROD",
         "TECH-DB-ROLE",
         "TECH-PUBLIC-ORIGIN",
+        "TECH-DATA-RIGHTS-REGISTRY",
         "LEGAL-IDENTITY",
         "LEGAL-CONTACT",
         "LEGAL-NOTICE",
@@ -932,8 +977,9 @@
         "DR-PITCHAPI-STATS",
         "DR-PLAYER-PHOTOS",
         "DR-CLUB-LOGOS",
-        "DR-BIOGRAPHIES",
+        "DR-AGE",
         "DR-WHOSCORED-METRICS",
+        "DR-FLAGS",
         "DR-FONTS",
         "TM-CLEARANCE",
         "TM-FILING",

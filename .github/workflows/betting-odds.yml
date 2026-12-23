@@ -37,13 +37,13 @@ jobs:
       # Fine-grained PAT limité à PitchApi-big-5 (releases privées) ; aussi lu par scripts/pull_data.sh
       GH_TOKEN: ${{ secrets.PITCHAPI_DATA_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 20
 
@@ -148,9 +148,7 @@ jobs:
           gh release upload betting-odds betting-odds.tar.gz --repo "$DATA_REPO" --clobber
 
       - name: Publication des suggestions dans l'archive de données du serveur
-        run: |
-          gh release download scoutvision-data -R "$DATA_REPO" -p scoutvision-data.tar.gz -D "$RUNNER_TEMP" --clobber
-          mkdir -p data-release && tar -xzf "$RUNNER_TEMP/scoutvision-data.tar.gz" -C data-release
-          mkdir -p data-release/forecast/suggestions && cp public/data/forecast/suggestions/index.json data-release/forecast/suggestions/index.json
-          tar -czf "$RUNNER_TEMP/scoutvision-data.tar.gz" -C data-release .
-          gh release upload scoutvision-data "$RUNNER_TEMP/scoutvision-data.tar.gz" --repo "$DATA_REPO" --clobber
+        # scripts/release.py patch : un seul fichier de l'archive en ligne est remplacé, sans toucher aux dates des
+        # données ni à la sauvegarde. Si la mise à jour des données a publié entre la lecture et la bascule, le patch
+        # est abandonné (l'archive fraîche reste en ligne) et le prochain passage du Labo le refait.
+        run: python3 scripts/release.py patch --file forecast/suggestions/index.json --source public/data/forecast/suggestions/index.json

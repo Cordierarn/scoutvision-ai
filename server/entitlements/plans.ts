@@ -26,7 +26,7 @@
  *              pas une protection. Ce que le compte ne doit pas voir n'est jamais remis (périmètre de données).
  */
 
-export const ENTITLEMENTS_VERSION = 3;
+export const ENTITLEMENTS_VERSION = 4;
 
 export type Enforcement = 'dataset' | 'endpoint' | 'client';
 
@@ -54,6 +54,8 @@ export const CUSTOMER_FEATURES = {
   // Valeurs, contrats et valeur estimée viennent de Transfermarkt ; le Recrutement s'appuie sur ces valeurs
   'recruitment.use': { label: 'Recrutement', enforcement: 'dataset', rights: 'transfermarkt' },
   'market.values': { label: 'Valeurs de marché et contrats', enforcement: 'dataset', rights: 'transfermarkt' },
+  // Taille, pied fort et date de naissance : attributs repris de Transfermarkt par le pipeline (version 4, phase 5F)
+  'players.bio': { label: 'Taille, pied fort et date de naissance', enforcement: 'dataset', rights: 'transfermarkt' },
   'comparison.use': { label: 'Comparaison', enforcement: 'client' },
   'similarity.use': { label: 'Joueurs similaires', enforcement: 'client' },
   'prospects.use': { label: 'Chasseur de pépites', enforcement: 'client' },

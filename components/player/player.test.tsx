@@ -34,7 +34,7 @@ const player = (over: Partial<PlayerData> = {}): PlayerData => ({
 
 const entitlements = (features: Record<string, boolean>): ClientEntitlements => ({
   plan: 'free', label: 'Free', features, data: { seasons: null, competitions: null }, quotas: null,
-  upgrade: { eligible: true, plan: 'pro', label: 'Pro' }, pending: ['market.values', 'recruitment.use'],
+  upgrade: { eligible: true, plan: 'pro', label: 'Pro' }, pending: ['market.values', 'recruitment.use', 'players.bio'],
 });
 
 afterEach(() => { setEntitlements(null); vi.unstubAllGlobals(); setStorageNamespace('__invalide__ !'); });
@@ -207,22 +207,23 @@ describe('fiche complète : sections, actions et droits', () => {
     expect(html).toContain('data-action="generate"');
   });
 
-  it('compte client sans droit Transfermarkt ni export : valeur, estimation et contrat verrouillés ; taille et pied affichés', () => {
-    setEntitlements(entitlements({ 'export.pdf': false, 'market.values': false, 'recruitment.use': false }));
+  it('compte client sans droit Transfermarkt ni export : valeur, estimation et contrat verrouillés ; taille et pied retenus (5F)', () => {
+    setEntitlements(entitlements({ 'export.pdf': false, 'market.values': false, 'recruitment.use': false, 'players.bio': false }));
     const html = render();
     expect(html).not.toContain('data-profile="market"');
     expect(html).toContain('data-profile="market-locked"');
     expect(html).toContain('Valeur marché, valeur estimée et contrat : fonction indisponible pour le moment.');
-    // Non-régression 5C.3B-S : la taille et le pied ne dépendent d'aucune offre
-    expect(html).toMatch(/data-fact="taille"[\s\S]*?181 cm/);
-    expect(html).toMatch(/data-fact="pied"[\s\S]*?Gauche/);
+    // Phase 5F (droits version 4) : taille, pied et date de naissance retenus par le serveur ; la fiche dit pourquoi
+    expect(html).toMatch(/data-fact="taille"[\s\S]*?Indisponible pour le moment/);
+    expect(html).toMatch(/data-fact="pied"[\s\S]*?Indisponible pour le moment/);
+    expect(html).not.toContain('181 cm');
     expect(html).not.toContain('data-action="export"');
     expect(html).toContain('Export PDF : fonction incluse dans l&#x27;offre Pro');
     expect(html).toContain('Valeur de marché et estimation : fonction indisponible pour le moment.');
   });
 
-  it('compte Pro (export permis, droit Transfermarkt en attente) : taille et pied affichés, valeur et contrat verrouillés', () => {
-    setEntitlements(entitlements({ 'export.pdf': true, 'market.values': false, 'recruitment.use': false }));
+  it('droit Transfermarkt confirmé (players.bio) : taille et pied affichés, comme avant la phase 5F', () => {
+    setEntitlements(entitlements({ 'export.pdf': true, 'market.values': false, 'recruitment.use': false, 'players.bio': true }));
     const html = render();
     expect(html).toMatch(/data-fact="taille"[\s\S]*?181 cm/);
     expect(html).toMatch(/data-fact="pied"[\s\S]*?Gauche/);

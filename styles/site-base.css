@@ -1,0 +1,9 @@
+/*
+ * Tessera - base des pages publiques (site.html)
+ *
+ * La feuille de l'application (jetons de marque, polices, couches Tailwind, classes .sv-*) compilée avec la
+ * configuration des pages publiques (tailwind.site.config.js) : seules les classes de leur balisage, variables --tw-*
+ * posées là où elles servent. Même rendu ; feuille plus légère et style plus court au premier affichage.
+ */
+@import './index.css';
+@config '../tailwind.site.config.js';

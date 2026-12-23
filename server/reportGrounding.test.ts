@@ -51,6 +51,18 @@ const reportOf = async (r: ReturnType<typeof run>['result']) => {
 };
 
 describe('faits envoyés au modèle', () => {
+  it('phase 5F : ligne d\'un compte client (taille, pied, date de naissance et valeurs remis à null par le serveur) → aucun de ces faits n\'est envoyé', () => {
+    const withheld = buildReportFacts({ ...keeper, Height: null, Foot: null, 'Birth date': null, 'Market value': null, 'Estimated value': null, 'Contract expires': null } as unknown as typeof keeper, options);
+    expect(withheld.player).not.toHaveProperty('heightCm');
+    expect(withheld.player).not.toHaveProperty('preferredFoot');
+    expect(withheld.player).not.toHaveProperty('birthDate');
+    expect(withheld.player.age).toBe(21);
+    // Témoin : avec les champs remis (propriétaire), ces faits figurent bien dans le prompt
+    expect(buildScoutReportPrompt(facts, options)).toMatch(/heightCm[\s\S]*preferredFoot/);
+    const prompt = buildScoutReportPrompt(withheld, options);
+    expect(prompt).not.toMatch(/heightCm|preferredFoot|birthDate|11 000 000|marketValueTransfermarkt"\s*:\s*\d/);
+  });
+
   it('séparent la valeur Transfermarkt et l\'estimation ScoutVision, sans la ligne brute ambiguë', () => {
     expect(facts.values).toEqual({ marketValueTransfermarkt: '11 M€', estimatedValueScoutVision: '6,1 M€', estimatedValueTypicalError: '×1,7' });
     expect(JSON.stringify(facts)).not.toMatch(/Market value|Estimated value|11000000/);

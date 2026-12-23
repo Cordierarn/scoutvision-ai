@@ -426,9 +426,9 @@ const PlayerCard: React.FC<PlayerCardProps> = ({ player, onBack, allPlayers }) =
   const comparableRows = evolutionRows.filter(e => e.comparable);
 
   // Valeur, estimation et contrat (Transfermarkt) : seulement si le compte y a droit ; le serveur les remet déjà à
-  // null sans ce droit, l'affichage ne protège rien. Taille et pied restent affichés pour toutes les offres (5C.3B-S).
+  // null sans ce droit, l'affichage ne protège rien. Taille, pied et date de naissance suivent `players.bio` (5F).
   const transfermarkt = can('market.values');
-  const facts = heroFacts(player, bestRoles[0]);
+  const facts = heroFacts(player, bestRoles[0], can('players.bio'));
   const seasonText = getSeasonLabel(playerSeason);
   const competitionName = dataLoader.getCompetition(player.Competition)?.name ?? player.Competition ?? 'compétition inconnue';
 

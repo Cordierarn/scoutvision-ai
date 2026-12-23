@@ -14,6 +14,7 @@ matchs restants ont une prédiction ; COVERED_ONLY sert au diagnostic seulement.
 
   cd scripts && python3 -m backtest.season_replay                 # toutes les ligues supportées × 2 saisons × 4 points × 4 modèles (+ marché)
   cd scripts && python3 -m backtest.season_replay --competition ENG --season 2024-25 --date 2025-01-01
+  cd scripts && python3 -m backtest.season_replay --jobs 1        # un seul processus (référence : mêmes replays)
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import parallel
 from forecast_models.base import OUTCOME_INDEX, PROB_COLUMNS
 from . import competition_rules as cr, predictions
 from .run_models import GRIDS, OUT, PRED_DIR, RETRO_SEASON, VALIDATION_SEASON
@@ -305,7 +307,7 @@ def validate(summary: dict, actual: dict, rules: cr.CompetitionRules) -> dict:
 # ORCHESTRATION
 # ============================================
 
-def prediction_lookup(season: str, selection: dict, model: str, market: pd.DataFrame | None) -> pd.DataFrame | None:
+def prediction_lookup(season: str, selection: dict, model: str, market: pd.DataFrame | None, pred_dir: Path = PRED_DIR) -> pd.DataFrame | None:
     """Prédictions figées d'un modèle (ou probabilités de clôture du marché), indexées par match_id."""
     if model == MARKET:
         if market is None:
@@ -315,7 +317,7 @@ def prediction_lookup(season: str, selection: dict, model: str, market: pd.DataF
         m = m.rename(columns=dict(zip(cols, PROB_COLUMNS))).assign(model_id=MARKET, model_version="closing", fitted_at=pd.NaT, prediction_created_at=None,
                                                                    expected_goals_home=np.nan, expected_goals_away=np.nan)
         return m.set_index("match_id")
-    preds = predictions.read(PRED_DIR / f"{season}.parquet")
+    preds = predictions.read(pred_dir / f"{season}.parquet")
     block = preds[preds["model_id"] == model]
     if model in GRIDS and selection and model in selection:
         block = block[block["parameters_hash"] == selection[model]["parameters_hash"]]
@@ -381,12 +383,60 @@ def result_hash(result: dict) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
 
 
+# Entrées communes à toutes les compétitions × saisons, posées une fois par processus
+_SHARED: dict = {}
+
+
+def _set_shared(dataset: pd.DataFrame, selection: dict, market: pd.DataFrame | None, models: list[str], date: str | None,
+                quick: bool, n_sims: int, seed: int, pred_dir: Path = PRED_DIR) -> None:
+    _SHARED.update(dataset=dataset, selection=selection, market=market, models=models, date=date, quick=quick,
+                   n_sims=n_sims, seed=seed, pred_dir=pred_dir)
+
+
+def replay_season(task: tuple[str, str]) -> tuple[list[dict], list[dict], list[str]]:
+    """Replays d'une compétition × saison : (replays, impact de la politique de buts, lignes du journal).
+
+    Chaque simulation tire d'un générateur créé avec la même graine (simulate) : son résultat ne dépend ni du
+    processus ni de ce qui a été simulé avant elle.
+    """
+    comp, season = task
+    dataset, selection, market, models = _SHARED["dataset"], _SHARED["selection"], _SHARED["market"], _SHARED["models"]
+    n_sims, seed = _SHARED["n_sims"], _SHARED["seed"]
+    replays, impact, lines = [], [], []
+    matches = season_matches(dataset, comp, season)
+    if matches.empty:
+        return [{"competition": comp, "season": season, "status": "no_data"}], impact, lines
+    dates = {"custom": pd.Timestamp(_SHARED["date"])} if _SHARED["date"] else replay_dates(matches)
+    if _SHARED["quick"]:
+        dates = {k: v for k, v in list(dates.items())[:2]}
+    for model in models:
+        lookup = prediction_lookup(season, selection, model, market, _SHARED["pred_dir"])
+        for label, date in dates.items():
+            r = run_replay(dataset, comp, season, date, label, model, lookup, n_sims, seed)
+            r["resultHash"] = result_hash(r)
+            replays.append(r)
+            status = r["status"] if r["status"] != "ok" else f"MAE rang {r['errors']['maeRank']} pts {r['errors']['maePoints']} approx {r['approximateTiebreakShare']} ({r['seconds']}s)"
+            lines.append(f"  {comp} {season} {label:6s} {model:24s} {status}")
+            # impact de la politique de différence de buts, au point q50
+            if r["status"] == "ok" and label == "q50" and r["goalPolicy"] != "none":
+                alt = run_replay(dataset, comp, season, date, label, model, lookup, n_sims, seed, goal_policy="none")
+                d_title = np.mean([abs(r["teams_summary"][t]["objectives"].get("title", 0) - alt["teams_summary"][t]["objectives"].get("title", 0)) for t in r["teams_summary"]])
+                d_rel = np.mean([abs(r["teams_summary"][t]["objectives"].get("relegation", 0) - alt["teams_summary"][t]["objectives"].get("relegation", 0)) for t in r["teams_summary"]])
+                d_rank = np.mean([abs(r["teams_summary"][t]["rank"]["mean"] - alt["teams_summary"][t]["rank"]["mean"]) for t in r["teams_summary"]])
+                impact.append({"competition": comp, "season": season, "model": model, "policy": r["goalPolicy"], "approximateShareNone": alt["approximateTiebreakShare"],
+                               "approximateSharePolicy": r["approximateTiebreakShare"], "meanAbsDeltaTitle": round(float(d_title), 5),
+                               "meanAbsDeltaRelegation": round(float(d_rel), 5), "meanAbsDeltaMeanRank": round(float(d_rank), 4)})
+    return replays, impact, lines
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--competition"); parser.add_argument("--season"); parser.add_argument("--date")
     parser.add_argument("--models", default=",".join(MODELS + [MARKET]))
     parser.add_argument("--n-sims", type=int, default=N_SIMS); parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--quick", action="store_true", help="une ligue, deux points de replay")
+    parser.add_argument("--jobs", type=int, default=parallel.default_jobs(),
+                        help="processus utilisés (défaut : un par cœur, quatre au plus ; 1 = séquentiel)")
     args = parser.parse_args()
     t0 = time.time()
     dataset = pd.read_parquet(OUT / "replay_pitchapi.parquet")
@@ -397,31 +447,14 @@ def main() -> int:
     seasons = [args.season] if args.season else [VALIDATION_SEASON, RETRO_SEASON]
     models = args.models.split(",")
     replays, impact = [], []
-    for comp in comps:
-        for season in seasons:
-            matches = season_matches(dataset, comp, season)
-            if matches.empty:
-                replays.append({"competition": comp, "season": season, "status": "no_data"}); continue
-            dates = {"custom": pd.Timestamp(args.date)} if args.date else replay_dates(matches)
-            if args.quick:
-                dates = {k: v for k, v in list(dates.items())[:2]}
-            for model in models:
-                lookup = prediction_lookup(season, selection, model, market)
-                for label, date in dates.items():
-                    r = run_replay(dataset, comp, season, date, label, model, lookup, args.n_sims, args.seed)
-                    r["resultHash"] = result_hash(r)
-                    replays.append(r)
-                    status = r["status"] if r["status"] != "ok" else f"MAE rang {r['errors']['maeRank']} pts {r['errors']['maePoints']} approx {r['approximateTiebreakShare']} ({r['seconds']}s)"
-                    print(f"  {comp} {season} {label:6s} {model:24s} {status}", flush=True)
-                    # impact de la politique de différence de buts, au point q50
-                    if r["status"] == "ok" and label == "q50" and r["goalPolicy"] != "none":
-                        alt = run_replay(dataset, comp, season, date, label, model, lookup, args.n_sims, args.seed, goal_policy="none")
-                        d_title = np.mean([abs(r["teams_summary"][t]["objectives"].get("title", 0) - alt["teams_summary"][t]["objectives"].get("title", 0)) for t in r["teams_summary"]])
-                        d_rel = np.mean([abs(r["teams_summary"][t]["objectives"].get("relegation", 0) - alt["teams_summary"][t]["objectives"].get("relegation", 0)) for t in r["teams_summary"]])
-                        d_rank = np.mean([abs(r["teams_summary"][t]["rank"]["mean"] - alt["teams_summary"][t]["rank"]["mean"]) for t in r["teams_summary"]])
-                        impact.append({"competition": comp, "season": season, "model": model, "policy": r["goalPolicy"], "approximateShareNone": alt["approximateTiebreakShare"],
-                                       "approximateSharePolicy": r["approximateTiebreakShare"], "meanAbsDeltaTitle": round(float(d_title), 5),
-                                       "meanAbsDeltaRelegation": round(float(d_rel), 5), "meanAbsDeltaMeanRank": round(float(d_rank), 4)})
+    tasks = [(comp, season) for comp in comps for season in seasons]
+    shared = (dataset, selection, market, models, args.date, args.quick, args.n_sims, args.seed, PRED_DIR)
+    # Une compétition × saison par tâche ; résultats et journal repris dans l'ordre des tâches
+    for season_replays, season_impact, lines in parallel.ordered(replay_season, tasks, args.jobs, initializer=_set_shared, initargs=shared):
+        replays += season_replays
+        impact += season_impact
+        for line in lines:
+            print(line, flush=True)
     ok = [r for r in replays if r["status"] == "ok"]
     curve = {}
     for r in ok:

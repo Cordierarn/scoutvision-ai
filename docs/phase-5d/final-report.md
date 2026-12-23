@@ -3,6 +3,10 @@
 Base commit `683f3e9`. Baseline: [baseline.md](baseline.md). Plan and decision log: [plan.md](plan.md).
 The production address is written `<prod>`.
 
+> **Phase 5D-R.** The visual language of the public pages and the structure of the home page were redesigned in
+> phase 5D-R ([final report](../phase-5d-r/final-report.md)); routes, metadata, indexing, offers and legal drafts of
+> this phase are unchanged.
+
 > **Merge and deployment evidence.** A file cannot contain the SHA of the merge commit that adds it. The PR number,
 > the CI results on the final commit, the merge SHA, the Heroku deployment status and the public smoke test are
 > recorded in the closing comment of the Phase 5D pull request and in the phase hand-over message.

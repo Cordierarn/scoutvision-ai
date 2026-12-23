@@ -107,12 +107,19 @@ describe('périmètres d\'offres futures', () => {
 describe('champs retenus : valeurs de marché recopiées dans les fichiers joueurs', () => {
   const free = resolveEntitlements({ owner: false, assignment: null, now: 0 });
   const MARKET = ['Market value', 'Contract expires', 'Estimated value'];
+  const BIO = ['Birth date', 'Foot', 'Height'];
   const column = (data: { columns: string[]; rows: unknown[][] }, name: string) => data.rows.map(r => r[data.columns.indexOf(name)]);
 
   it('chaque champ retenu dépend d\'une fonction client ; Pro ne retient rien, Free retient les trois champs de marché', () => {
     for (const feature of Object.values(FIELD_FEATURES)) expect(CUSTOMER_FEATURE_IDS).toContain(feature);
     expect(withheldFields(pro)).toEqual([]);
-    expect(withheldFields(free).sort()).toEqual([...MARKET].sort());
+    expect(withheldFields({ ...free, features: { ...free.features, 'players.bio': true } }).sort()).toEqual([...MARKET].sort());
+  });
+
+  it('version 4 (phase 5F) : taille, pied et date de naissance retenus sans players.bio ; âge, photo et logo jamais retenus', () => {
+    expect(Object.entries(FIELD_FEATURES).filter(([, f]) => f === 'players.bio').map(([k]) => k).sort()).toEqual(BIO);
+    expect(withheldFields(free).sort()).toEqual([...BIO, ...MARKET].sort());
+    for (const kept of ['Age', 'Image', 'Team logo', 'Passport country', 'Player', 'Rating']) expect(FIELD_FEATURES).not.toHaveProperty(kept);
   });
 
   it('withholdColumns : colonnes conservées, valeurs à null, source non modifiée', () => {

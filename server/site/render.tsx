@@ -9,7 +9,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { SitePage } from '../../components/site/pages';
 import type { SiteContext } from '../../components/site/context';
 import type { SiteRoute } from '../../components/site/routes';
+import { frenchTypography } from './typography';
 
+/** Balisage du corps, avec les espaces insécables de la typographie française (server/site/typography.ts) */
 export function renderSitePage(route: SiteRoute, ctx: SiteContext): string {
-  return renderToStaticMarkup(<SitePage route={route} ctx={ctx} />);
+  return frenchTypography(renderToStaticMarkup(<SitePage route={route} ctx={ctx} />));
 }

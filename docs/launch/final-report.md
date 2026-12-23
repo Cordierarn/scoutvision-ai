@@ -34,8 +34,10 @@ models, `db/migrations/`, datasets, Stripe configuration, Heroku Config Vars, Su
 
 - Production monitoring, uptime monitoring and backups are not verified (owner gates).
 - If production used a non-EU Sentry DSN, error monitoring is now off until an EU DSN is set.
-- Player photos, club logos and biographical attributes (height, foot, date of birth, age: mostly Transfermarkt-derived)
-  are shown to every account, and part of the 2021/22-2023/24 metrics is reconstructed from WhoScored, without a
+- *Updated by phase 5F ([data rights report](PHASE_5F_DATA_RIGHTS.md)): height, foot and date of birth are now
+  withheld from customer accounts; age, photos and logos are kept under manual legal gates.* Player photos, club logos
+  and biographical attributes (height, foot, date of birth, age: mostly Transfermarkt-derived) were shown to every
+  account, and part of the 2021/22-2023/24 metrics is reconstructed from WhoScored, without a
   right on file: they block the GO until licensed, replaced or withheld (decision 5C.3B-S already limits customer
   access to a closed non-commercial pilot).
 - Authenticated production behaviour was not re-tested in this phase (no dedicated test account).

@@ -1,7 +1,7 @@
 # Phase 5E — launch gates registry
 
 Registry of every condition for a commercial launch of Tessera in France and the EU. The machine-readable source is
-[launch-gates.json](launch-gates.json); this page mirrors it (a test keeps both in sync). Updated 2026-12-04.
+[launch-gates.json](launch-gates.json); this page mirrors it (a test keeps both in sync). Updated 2026-12-05.
 
 **Tessera is not launched.** Indexing stays closed, billing stays in test mode, and no legal text is validated. A
 launch needs every gate lifted **and** the owner's explicit GO recorded as `launchApproval`.
@@ -30,8 +30,8 @@ verdict:
 | `READY WITH MANUAL GATES` | technical base holds; human gates, identity or GO still open | 1 |
 | `TECHNICALLY READY` | every gate `PASS` or `NOT_APPLICABLE`, identity complete, GO recorded | 0 |
 
-Current verdict: **READY WITH MANUAL GATES** — counts: PASS 15, MANUAL_GATE 43,
-BLOCKED 16, NOT_APPLICABLE 1 (total 75). `launchApproval` is empty.
+Current verdict: **READY WITH MANUAL GATES** — counts: PASS 16, MANUAL_GATE 45,
+BLOCKED 16, NOT_APPLICABLE 1 (total 78). `launchApproval` is empty.
 
 ## Changing a gate
 
@@ -62,6 +62,7 @@ BLOCKED 16, NOT_APPLICABLE 1 (total 75). `launchApproval` is empty.
 | `TECH-AUTH-SMOKE-PROD` | **MANUAL_GATE** | Authenticated production smoke test with a dedicated test account (login, refresh, logout, protected routes, Free/Pro, isolation, recruitment restricted) | Owner | [audit.md#authenticated-tests](audit.md#authenticated-tests) | Provide a dedicated, non-owner test account (Free and Pro) whose credentials are stored outside the repository, then run the documented smoke test |
 | `TECH-DB-ROLE` | **MANUAL_GATE** | Production database role: least privilege for the app; RLS has no policies and isolation is enforced in application queries | Owner | [audit.md#database-and-rls](audit.md#database-and-rls) | Check which role DATABASE_URL uses in production; if it is postgres or the table owner, plan a dedicated role with grants limited to the tessera schema |
 | `TECH-PUBLIC-ORIGIN` | **MANUAL_GATE** | TESSERA_PUBLIC_ORIGIN set in production so e-mail links never depend on the Host header | Owner | [config.ts](../../server/config.ts), [auth-email.md#redirect-urls](auth-email.md#redirect-urls) | Confirm the Config Var is set (the server now logs a warning at start-up when it is missing in a Supabase mode) |
+| `TECH-DATA-RIGHTS-REGISTRY` | **PASS** | Data rights registry consistent with the server: every withheld field gated, no CLEAR without evidence, every delivered column classified | Engineering | [data-rights.json](data-rights.json), [dataRights.ts](../../server/launch/dataRights.ts), [dataRights.test.ts](../../server/launch/dataRights.test.ts) |  |
 
 ### LEGAL
 
@@ -82,14 +83,16 @@ BLOCKED 16, NOT_APPLICABLE 1 (total 75). `launchApproval` is empty.
 
 | Gate | State | Title | Owner | Evidence | Next step |
 |---|---|---|---|---|---|
-| `DR-PITCHAPI-STATS` | **MANUAL_GATE** | Licence or contract allowing commercial redistribution of the PitchAPI statistics shown to customers | Owner | [data-provenance.md](data-provenance.md) | Obtain and file the contract or written licence covering paid redistribution |
+| `DR-PITCHAPI-STATS` | **MANUAL_GATE** | PitchAPI data shown to customers (identity, statistics, events, nationality) and its use in exports and AI prompts: written authorisation for paid redistribution | Owner | [data-provenance.md](data-provenance.md), [data-rights.json](data-rights.json) | PitchAPI publishes no terms of use: obtain a contract or written authorisation naming display in a paid SaaS, storage and cache, CSV and PDF exports, derived indicators and AI use, with the attribution it requires |
 | `DR-TRANSFERMARKT` | **BLOCKED** | Transfermarkt-derived data: commercial redistribution right | Owner + legal counsel | [data-provenance.md](data-provenance.md), [plans.ts](../../server/entitlements/plans.ts) | Written licence from the rights holder; until then TESSERA_DATA_RIGHTS stays empty and the features stay withheld — restricted feature: blocks that feature, not the launch |
 | `DR-MARKET-VALUES-CONTRACTS` | **BLOCKED** | Market values and contract data | Owner + legal counsel | [data-provenance.md](data-provenance.md), [plans.ts](../../server/entitlements/plans.ts) | Same licence as DR-TRANSFERMARKT (requires DR-TRANSFERMARKT) — restricted feature: blocks that feature, not the launch |
 | `DR-RECRUITMENT` | **BLOCKED** | Recruitment module (depends on Transfermarkt-derived data) | Owner | [data-provenance.md](data-provenance.md), [plans.ts](../../server/entitlements/plans.ts) | Opens only after DR-TRANSFERMARKT; never by a plan change alone (requires DR-TRANSFERMARKT) — restricted feature: blocks that feature, not the launch |
-| `DR-PLAYER-PHOTOS` | **BLOCKED** | Player photos served through /cdn (image rights of players and photographers) | Owner + legal counsel | [data-provenance.md](data-provenance.md), [privateServer.ts](../../server/privateServer.ts) | Licence covering commercial display, or withhold photos for customer accounts in a separate reviewed PR (the gate then becomes NOT_APPLICABLE with that PR as evidence); photos are shown to every account today |
-| `DR-CLUB-LOGOS` | **BLOCKED** | Club and competition logos (trademarks of third parties) | Owner + legal counsel | [data-provenance.md](data-provenance.md), [privateServer.ts](../../server/privateServer.ts) | Licence or legal opinion on referential use, or withhold logos for customer accounts in a separate reviewed PR (the gate then becomes NOT_APPLICABLE); logos are shown to every account today |
-| `DR-BIOGRAPHIES` | **BLOCKED** | Player biographical attributes shown to every plan (height, preferred foot, date of birth, age: 98.9 % Transfermarkt-derived per decision 5C.3B-S); no biography text exists | Owner + legal counsel | [data-provenance.md](data-provenance.md), [roadmap.md](../../docs/roadmap.md) | Written rights, a licensed or CC0 source, or a dedicated server rule withholding these fields for customer accounts (separate phase, ENTITLEMENTS_VERSION); until then customer access is limited to a closed non-commercial pilot |
-| `DR-WHOSCORED-METRICS` | **BLOCKED** | Advanced metrics reconstructed from WhoScored (Opta) events for seasons 2021/22 to 2023/24 (upstream reserved to internal, private use) | Owner + legal counsel | [data-provenance.md](data-provenance.md), [roadmap.md](../../docs/roadmap.md) | Licence, replacement by a cleared source, or exclusion of those season rows for customer accounts in a separate reviewed PR |
+| `DR-PLAYER-PHOTOS` | **BLOCKED** | Player photos served through /cdn (image rights of players and photographers) | Owner + legal counsel | [data-provenance.md](data-provenance.md), [data-rights.json](data-rights.json), [privateServer.ts](../../server/privateServer.ts) | Kept by Product Owner decision (phase 5F), attributed to PitchAPI and their holders; lift with written confirmation of the image rights PitchAPI grants for commercial display, or a legal opinion. Targeted fallback if refused: withhold the Image field and /cdn/images/players for customer accounts |
+| `DR-CLUB-LOGOS` | **BLOCKED** | Club and competition logos (trademarks of third parties) | Owner + legal counsel | [data-provenance.md](data-provenance.md), [data-rights.json](data-rights.json), [privateServer.ts](../../server/privateServer.ts) | Kept by Product Owner decision (phase 5F), attributed; lift with a legal opinion on referential use of club logos or a licence. Competition badges are drawn by Tessera. Targeted fallback if refused: withhold logos for customer accounts |
+| `DR-BIOGRAPHIES` | **BLOCKED** | Height, preferred foot and date of birth (Transfermarkt-derived): withheld from every customer account since entitlements version 4 (phase 5F); no biography text exists | Owner + legal counsel | [data-provenance.md](data-provenance.md), [data-rights.json](data-rights.json), [datasets.ts](../../server/entitlements/datasets.ts) | Opens only with the Transfermarkt licence (DR-TRANSFERMARKT) through TESSERA_DATA_RIGHTS; age is tracked by DR-AGE (requires DR-TRANSFERMARKT) — restricted feature: blocks that feature, not the launch |
+| `DR-AGE` | **MANUAL_GATE** | Player age in whole years (computed from dates of birth that are 98.9 % Transfermarkt-derived), kept for every plan by Product Owner decision (phase 5F) | Owner + legal counsel | [data-provenance.md](data-provenance.md), [data-rights.json](data-rights.json) | Legal opinion on whether whole-year ages reuse the Transfermarkt database, or recomputation from a cleared source; age curves follow this gate |
+| `DR-WHOSCORED-METRICS` | **BLOCKED** | Advanced metrics reconstructed from WhoScored (Opta) events for seasons 2021/22 to 2023/24 (upstream reserved to internal, private use) | Owner + legal counsel | [data-provenance.md](data-provenance.md), [data-rights.json](data-rights.json) | Kept by Product Owner decision (2026-12-05), which is not a validation of the rights: stays BLOCKED until a written licence covers commercial use, or the owner decides to withhold (proposed targeted protection) or replace them |
+| `DR-FLAGS` | **MANUAL_GATE** | Country flags hotlinked from flagcdn.com (terms not verified; third-party request from the application) | Owner | [data-rights.json](data-rights.json), [flags.ts](../../utils/flags.ts) | Read and file the flagcdn terms, or self-host public-domain flags (also removes a third-party request, privacy register open point 2) |
 | `DR-FONTS` | **PASS** | Brand and interface fonts (Archivo, Newsreader, IBM Plex Sans and Mono) | Engineering | [OFL-ibmplexsans.txt](../../brand/licenses/OFL-ibmplexsans.txt), [OFL-newsreader.txt](../../brand/licenses/OFL-newsreader.txt), [OFL-archivo.txt](../../brand/licenses/OFL-archivo.txt), [OFL-ibmplexmono.txt](../../brand/licenses/OFL-ibmplexmono.txt) | approval: SIL Open Font License 1.1 (licence texts shipped with the fonts), 2026-12-04 |
 | `DR-BETTING-SOURCES` | **NOT_APPLICABLE** | Odds sources of the betting lab (owner-only, never in any plan) | Owner | [plans.ts](../../server/entitlements/plans.ts), [betting-lab.md](../../docs/betting-lab.md) |  |
 
@@ -172,8 +175,8 @@ BLOCKED 16, NOT_APPLICABLE 1 (total 75). `launchApproval` is empty.
 
 Publisher identity and contact · lawyer review · CGU, CGV, privacy notice, cookies, DPAs · consumer mediator ·
 VAT / OSS / invoicing · Pro price incl. and excl. VAT · trademark clearance and domain · data rights (PitchAPI
-statistics, photos, logos, biographical attributes, WhoScored-reconstructed metrics; market values, contracts and
-recruitment stay withheld) · SMTP provider, sender domain, SPF, DKIM,
+written authorisation, photos, logos, age, flags, WhoScored-reconstructed metrics (kept, rights not validated); market values, contracts,
+recruitment, height, foot and date of birth stay withheld — [data-rights.json](data-rights.json)) · SMTP provider, sender domain, SPF, DKIM,
 DMARC, templates, redirect allowlist, abuse controls · Stripe test end-to-end, activation, refunds and disputes,
 portal, API version, then live · production error monitoring, uptime and status page, backups and restore test ·
 analytics provider in production · support channel · marketing · indexing and search engine submission · GO.

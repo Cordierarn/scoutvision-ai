@@ -82,7 +82,7 @@ describe('affirmations publiques ↔ catalogue', () => {
   });
 
   it('fonctions retenues nommées depuis le catalogue ; aucune phrase sans fonction retenue', () => {
-    expect(withheldSentence(ctx())).toMatch(/^ : c'est le cas aujourd'hui de « .+ »/);
+    expect(withheldSentence(ctx())).toMatch(/^ : c'est le cas aujourd'hui de «\u00a0.+\u00a0»/);
     expect(withheldSentence(ctx({ withheld: [] }))).toBe('');
   });
 

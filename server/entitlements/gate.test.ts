@@ -295,6 +295,8 @@ describe('offre Pro', () => {
  */
 describe('droits de données non confirmés (défaut du serveur)', () => {
   const MARKET = ['Market value', 'Contract expires', 'Estimated value'];
+  // Phase 5F (droits version 4) : attributs biographiques repris de Transfermarkt
+  const BIO = ['Height', 'Foot', 'Birth date'];
 
   it('offre Pro : valeurs de marché et modèle de transfert refusés, « pas disponible pour le moment », sans promesse de montée en gamme', async () => {
     const g = await startGate({ dataRights: [] });
@@ -308,16 +310,24 @@ describe('droits de données non confirmés (défaut du serveur)', () => {
     }
   });
 
-  it('offre Pro : fichiers joueurs complets en lignes, champs de marché à null ; saisons, compétitions et IA inchangées', async () => {
+  it('offre Pro : fichiers joueurs complets en lignes, champs de marché, taille, pied et date de naissance à null ; âge, photo, logo, saisons, compétitions et IA inchangés', async () => {
     const g = await startGate({ dataRights: [] });
     for (const season of SEASONS) {
       const players = await (await get(g, 'pro', `/data/players/${season}.json`)).json() as { columns: string[]; rows: unknown[][] };
       const source = playersOf(season);
       expect(players.columns).toEqual(source.columns);
       expect(players.rows.length).toBe(source.rows.length);
-      const market = MARKET.map(c => source.columns.indexOf(c));
-      expect(players.rows).toEqual(source.rows.map(r => r.map((v, k) => (market.includes(k) ? null : v))));
+      const withheld = [...MARKET, ...BIO].map(c => source.columns.indexOf(c));
+      expect(withheld.every(i => i >= 0)).toBe(true);
+      expect(players.rows).toEqual(source.rows.map(r => r.map((v, k) => (withheld.includes(k) ? null : v))));
+      for (const kept of ['Age', 'Image', 'Team logo']) {
+        const i = source.columns.indexOf(kept);
+        expect(players.rows.every(r => r[i] !== null), kept).toBe(true);
+      }
     }
+    // Free sans droit confirmé : mêmes champs retenus, dans son périmètre
+    const free = await (await get(g, 'free', `/data/players/${LATEST}.json`)).json() as { columns: string[]; rows: unknown[][] };
+    for (const name of BIO) expect(free.rows.every(r => r[free.columns.indexOf(name)] === null), name).toBe(true);
     expect(await status(get(g, 'pro', `/data/shots/${SEASONS[0]}/POR.json`))).toBe(200);
     expect(((await (await get(g, 'pro', '/data/index.json')).json()) as { hasMarketValues: boolean; seasons: unknown[] })).toMatchObject({ hasMarketValues: false });
     expect(await status(ai(g, 'pro', '/api/scout-report'))).toBe(200);
@@ -327,7 +337,7 @@ describe('droits de données non confirmés (défaut du serveur)', () => {
     const g = await startGate({ dataRights: [] });
     for (const who of ['pro', 'free'] as Who[]) {
       const session = await (await get(g, who, '/api/auth/session')).json() as { entitlements: { features: Record<string, boolean>; pending: string[] } };
-      expect(session.entitlements.pending).toEqual(['recruitment.use', 'market.values']);
+      expect(session.entitlements.pending).toEqual(['recruitment.use', 'market.values', 'players.bio']);
       expect(session.entitlements.features['recruitment.use']).toBe(false);
       expect(session.entitlements.features['market.values']).toBe(false);
     }

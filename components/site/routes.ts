@@ -7,7 +7,8 @@
  * - `draft` : page de structure à faire valider (mentions légales, confidentialité, conditions). Jamais indexée,
  *   jamais dans le plan du site, bandeau « Projet » visible.
  * - `requires: 'contact'` : la page n'existe que si le serveur a une adresse de contact (TESSERA_CONTACT_EMAIL) ;
- *   sans elle, 404 et aucun lien.
+ *   sans elle, aucun lien n'y mène et le chemin n'est pas public : le garde le traite comme un chemin de
+ *   l'application (redirection 302 vers la connexion), comme tout chemin inconnu.
  * - L'application garde ses propres chemins : un compte connecté qui ouvre `/` reçoit l'application, comme avant ;
  *   les autres pages publiques s'affichent à tous.
  */

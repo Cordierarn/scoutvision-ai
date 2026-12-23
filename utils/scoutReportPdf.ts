@@ -28,6 +28,7 @@ import {
   drawTextBlock, fmtDate, fr, lineHeight, pdfText, signed, span,
 } from './scoutReportPdfKit';
 import { loadPdfFonts } from './scoutReportPdfFonts';
+import { DATA_SOURCES_NOTE } from './dataAttribution';
 
 export { pdfText };
 export type { PdfAudit, PdfFonts, PdfImage };
@@ -564,12 +565,15 @@ function annexes({ c, record, summary }: Ctx) {
   c.closeSection();
 }
 
+// Mention des sources, imprimée dans chaque document (phase 5F) : le PDF redistribue des données du fournisseur
+// et peut imprimer la photo du joueur sur la couverture.
 function methodology({ c, record, facts, summary, options, statusLabel }: Ctx) {
   const snap = record.dataSnapshot;
   const dataDate = snap.dataUpdatedAt ?? options.dataGeneratedAt;
   const lines = [
     `Dossier ${statusLabel(record.status).toLowerCase()} créé le ${fmtDate(record.createdAt)}, modifié le ${fmtDate(record.updatedAt)} ; données Tessera du ${dataDate ? fmtDate(dataDate) : 'date non renseignée'} figées dans le dossier (snapshot) ; export du ${fmtDate((options.now ?? new Date()).toISOString())}.`,
     `Ligne joueur-saison ${record.player.playerSeasonId} : ${record.player.team}, ${record.player.competitionName ?? record.player.competition}, saison ${record.player.season}. Un joueur a un dossier par club et par compétition.`,
+    DATA_SOURCES_NOTE,
     'Percentiles : rang (0-100) parmi les joueurs du même groupe de poste, du même niveau de compétition et de la même saison ; ils classent un volume, pas une qualité. Métriques « inv. » : moins c\'est mieux.',
     'Indice de rôle Tessera : composite pondéré de percentiles (0-100), le même que celui du Chasseur de pépites ; ce n\'est ni un percentile ni une note globale.',
     'RAPM : plus-minus régularisé sur deux saisons (xG par 90, net = offensif + défensif) avec la fiabilité de la ligue ; finition : buts au-delà de l\'xG par 100 tirs, resserrée vers la moyenne ; part des passes : réseau de passes de l\'équipe.',

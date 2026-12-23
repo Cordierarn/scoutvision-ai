@@ -2,28 +2,108 @@
  * Tessera - pages publiques (site.html) : complément de styles/index.css
  *
  * Aucune couleur écrite ici : variables --ts-* des jetons de marque. Typographie d'affichage des jetons
- * (display-xl, display-l, title-page), largeur de contenu de la marque (layout-content-max).
- * Mouvement : transitions de couleur courtes seulement ; rien ne bouge en mouvement réduit.
+ * (display-xl, display-l, title-page), largeur de contenu et grille de 12 colonnes de la marque.
+ * Phase 5D-R (« Evidence Assembly Room ») : primitives de components/site/primitives.tsx.
+ * Mouvement : couche ajoutée sur [data-motion], seulement sous prefers-reduced-motion: no-preference (et
+ * @supports (animation-timeline: view()) pour ce qui suit le défilement) ; transform seulement, jamais la mise en
+ * page ni l'opacité d'un chiffre. Le balisage rendu est l'état final : sans ce bloc, rien ne manque.
  */
 
 /* La feuille de l'application fige le corps (l'application a ses propres zones de défilement) ; le site défile */
 body.site-body { overflow: auto; overflow-x: clip; }
 
-.site-wrap { max-width: var(--ts-layout-content-max); margin-inline: auto; padding-inline: max(5vw, var(--ts-layout-margin-min)); }
+/* ---------- Jetons du site, dérivés des jetons de marque (aucune valeur de couleur) ---------- */
+:root {
+  /* Durées et courbe : celles de la marque, ramenées à 0 par les jetons en mouvement réduit */
+  --site-motion-assemble: var(--ts-duration-emphasis);
+  --site-motion-ease: var(--ts-easing-enter);
+  /* Décalage entre deux pièces, distance de départ d'une pièce, profondeur (échelle de départ) */
+  --site-motion-stagger: 40ms;
+  --site-motion-offset: 12px;
+  --site-motion-offset-far: 32px;
+  --site-motion-depth: 0.97;
+  /* Séquence de défilement : position des étapes collées */
+  --site-narrative-top: max(32px, 10vh);
+}
 
+.site-wrap { max-width: var(--ts-layout-content-max); margin-inline: auto; padding-inline: max(5vw, var(--ts-layout-margin-min)); }
+/* Grilles à une colonne : une piste qui peut rétrécir (sinon le contenu le plus large impose sa largeur à 320 px) */
+:is(.site-hero-grid, .site-narr, .site-narr-step, .site-method, .site-previews, .site-chain, .site-stage, .site-stage-features, .site-gov, .site-ledger-row, .site-step, .site-vp-cols) { grid-template-columns: minmax(0, 1fr); }
+
+/* ---------- Typographie (tailles d'affichage réduites sous 768 px, brand/DESIGN.md) ---------- */
 .site-display { font: var(--ts-type-display-l); letter-spacing: var(--ts-type-display-l-tracking); color: var(--ts-color-text-primary); }
+@media (max-width: 767px) { .site-display { font-size: 40px; line-height: 1.1; } }
 @media (min-width: 1024px) {
   .site-display { font: var(--ts-type-display-xl); letter-spacing: var(--ts-type-display-xl-tracking); }
 }
 .site-h2 { font: var(--ts-type-title-page); letter-spacing: var(--ts-type-title-page-tracking); color: var(--ts-color-text-primary); }
+@media (max-width: 767px) { .site-h2 { font-size: 26px; line-height: 1.2; } }
 .site-h3 { font: var(--ts-type-title-section); color: var(--ts-color-text-primary); }
 .site-lead { font: var(--ts-type-body-l); color: var(--ts-color-text-secondary); max-width: 62ch; }
 .site-text { font: var(--ts-type-body); color: var(--ts-color-text-secondary); max-width: 68ch; }
 .site-note { font: var(--ts-type-footnote); color: var(--ts-color-text-tertiary); }
 .site-eyebrow { font: var(--ts-type-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ts-color-text-tertiary); }
+.site-index { font-variant-numeric: tabular-nums; color: var(--ts-color-text-secondary); padding-right: 10px; margin-right: 10px; border-right: 1px solid var(--ts-color-border-strong); }
+.site-num { text-align: right; font-variant-numeric: tabular-nums lining-nums; }
+/* Coupures : titres équilibrés (pas de mot seul en dernière ligne d'un titre), paragraphes sans veuve, là où le
+   navigateur le permet ; ailleurs, coupure ordinaire. Plages de nombres insécables (server/site/typography.ts) */
+:is(.site-display, .site-h2, .site-h3, .site-proof-title) { text-wrap: balance; }
+:is(.site-lead, .site-text, .site-note, .site-frag-body) { text-wrap: pretty; }
+.site-nobr { white-space: nowrap; }
+.site-icon { width: 20px; height: 20px; stroke-width: 1.5; color: var(--ts-color-text-secondary); flex-shrink: 0; }
 
+/* ---------- Sections : couture en haut, bandes de surface ---------- */
 .site-section { border-top: 1px solid var(--ts-color-border-subtle); padding-block: 64px; }
-@media (min-width: 1024px) { .site-section { padding-block: 88px; } }
+@media (min-width: 1024px) { .site-section { padding-block: 96px; } }
+/* Rendu différé hors écran, sur l'accueil seulement (sections qui suivent son ouverture) : le navigateur ne calcule
+   ni styles ni mise en page d'une section éloignée de la vue (contenu toujours présent pour l'accessibilité, la
+   recherche et le clavier). L'accueil pèse plus de mille éléments : sans cela, sous CPU ×4 (médianes de 9 passes,
+   accueil de la phase 5D contre première version de cet accueil), le premier affichage reculait de 264 à 324 ms
+   (bureau) et de 256 à 328 ms (mobile), le changement de thème de 96 à 160 ms. Une page courte n'y gagne rien :
+   toutes ses sections tombent dans la marge de proximité du navigateur, qui les déverrouille aussitôt, au prix
+   d'une passe de style et de mise en page de plus avant le premier affichage (mesuré sur /features, /pricing et
+   /help).
+   Rien ne déborde d'une section (aucun élément fixe, aucun compteur) : le confinement ne coupe rien. Il cale seulement
+   le contenu d'un bloc sauté sur le pixel entier quand 5vw ne l'est pas (au plus 0,5 px, sans changement de mise en page).
+   Écran seulement : à l'impression, une section confinée forme un contexte d'empilement et le pied de page passait
+   avant la fin de la page dans le texte du PDF. */
+@media screen { .site-hero-home ~ .site-section { content-visibility: auto; contain-intrinsic-size: auto 900px; } }
+/* Pour le premier affichage seulement : après le chargement, site.ts met les blocs en page un par un (tous et tout de suite
+   quand le navigateur restaure une position) ; sans script (data-theme absent), rien n'est différé. Un bloc encore sauté
+   est retiré par Chromium de l'arbre d'accessibilité (3 titres sur 21 exposés au chargement de l'accueil en mobile : les
+   autres échappaient aux lecteurs d'écran jusqu'au défilement), une position restaurée tombait ailleurs et la touche Fin
+   s'arrêtait avant le bas de la page. Vaut pour les trois règles */
+:root:not([data-theme]) .site-section, :root:not([data-theme]) .site-narr-step, :root:not([data-theme]) .site-stage { content-visibility: visible; }
+.site-tone-surface { background: var(--ts-color-bg-surface); }
+.site-sec-head { display: grid; gap: 14px; max-width: 46rem; }
+.site-sec-body { margin-top: 40px; }
+@media (min-width: 1024px) {
+  .site-split { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--ts-layout-gutter); }
+  .site-split > .site-sec-head { grid-column: 1 / span 4; align-content: start; }
+  .site-split > .site-sec-body { grid-column: 6 / span 7; margin-top: 0; }
+}
+
+/* ---------- En-tête et pied de page ---------- */
+.site-header { border-bottom: 1px solid var(--ts-color-border-subtle); }
+.site-header-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 10px; }
+/* Navigation centrée sur l'axe de la page dès 768 px, où elle s'affiche : entre le logo (131 px) et le groupe de droite
+   (189 px), space-between la décalait de 28 px vers la gauche */
+@media (min-width: 768px) {
+  .site-header-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .site-header-row > :first-child { justify-self: start; }
+  .site-header-row > :last-child { justify-self: end; }
+}
+.site-home-link { display: inline-flex; align-items: center; min-height: 44px; border-radius: var(--ts-radius-md); }
+.sv-icon-btn.site-icon-btn { width: 44px; height: 44px; }
+.site-footer { border-top: 1px solid var(--ts-color-border-subtle); }
+.site-footer-grid { display: grid; gap: 24px; padding-block: 40px; }
+/* Deux colonnes dès 768 px : la première garde la largeur du logo et de sa mention, la navigation passe à la ligne */
+@media (min-width: 768px) { .site-footer-grid { grid-template-columns: minmax(15rem, 1fr) minmax(0, 2fr); } }
+.site-footer-brand { display: flex; align-items: center; min-height: 44px; }
+/* Écart visible de 20 px entre deux liens (12 px + 4 px de chaque côté), y compris pour un mot court que la cible de
+   44 px élargit (« Offres ») */
+.site-footer-nav ul { display: flex; flex-wrap: wrap; column-gap: 12px; list-style: none; margin: 0 -4px; padding: 0; font: var(--ts-type-body-s); }
+.site-footer-nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding-inline: 4px; }
 
 /* Lien d'évitement : hors de l'écran, visible dès qu'il reçoit le focus */
 .site-skip { position: fixed; left: 12px; top: 12px; z-index: 50; transform: translateY(-200%); }
@@ -32,21 +112,28 @@ body.site-body { overflow: auto; overflow-x: clip; }
 /* Lien de texte : toujours souligné (la couleur ne porte pas seule l'information) */
 .site-link { color: var(--ts-color-text-primary); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--ts-color-border-control); }
 .site-link:hover { text-decoration-color: currentColor; }
+/* Lien seul dans son bloc (hors d'une phrase) : cible de 44 px comme les autres contrôles */
+.site-link-standalone { display: inline-flex; align-items: center; min-height: 44px; }
 
 /* Boutons de page : même dessin que .sv-btn, à la taille d'un appel à l'action (48 px) */
-.site-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 4px; font: var(--ts-type-heading-s); text-decoration: none; transition: background-color var(--ts-duration-fast) ease-out, border-color var(--ts-duration-fast) ease-out, color var(--ts-duration-fast) ease-out; }
+.site-cta { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: var(--ts-radius-md); font: var(--ts-type-heading-s); text-decoration: none; transition: background-color var(--ts-duration-fast) ease-out, border-color var(--ts-duration-fast) ease-out, color var(--ts-duration-fast) ease-out; }
 .site-cta-primary { background: var(--ts-color-accent); color: var(--ts-color-on-accent); }
 .site-cta-primary:hover { background: var(--ts-color-accent-hover); }
 .site-cta-secondary { color: var(--ts-color-text-primary); border: 1px solid var(--ts-color-border-control); }
 .site-cta-secondary:hover { background: var(--ts-color-bg-raised); }
+.site-actions { display: flex; flex-wrap: wrap; gap: 12px; }
 
-/* Navigation : lien actif marqué par aria-current (souligné, pas seulement coloré) */
-.site-nav a { color: var(--ts-color-text-secondary); text-decoration: none; padding: 10px 4px; border-radius: 4px; }
+/* Navigation : cibles de 44 px ; lien actif marqué par aria-current (souligné, pas seulement coloré) */
+.site-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; color: var(--ts-color-text-secondary); text-decoration: none; border-radius: var(--ts-radius-md); font: var(--ts-type-body); }
 .site-nav a:hover { color: var(--ts-color-text-primary); }
 .site-nav a[aria-current="page"] { color: var(--ts-color-text-primary); text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--ts-color-accent); text-decoration-thickness: 2px; }
+.site-nav-stack a { display: flex; padding: 0 12px; }
+.site-nav .site-nav-signin { margin-top: 4px; border-top: 1px solid var(--ts-color-border-subtle); border-radius: 0; color: var(--ts-color-text-primary); }
 
-/* Bascule de thème : masquée tant que site.ts ne l'a pas révélée (la classe du bouton ne doit pas l'emporter) */
-[data-theme-toggle][hidden] { display: none; }
+/* Bascule de thème : affichée dès le premier rendu si theme/boot.js (script bloquant de l'en-tête) a posé data-theme,
+   masquée sans script, où elle n'aurait aucun effet ; la révéler depuis site.ts décalait l'en-tête (CLS).
+   Recherche : masquée tant que site.ts ne l'a pas révélée (la classe ne doit pas l'emporter) */
+:root:not([data-theme]) [data-theme-toggle], [data-faq-search][hidden] { display: none; }
 
 /* Menu des petits écrans : <details>, sans script */
 .site-menu > summary { list-style: none; cursor: pointer; }
@@ -60,15 +147,420 @@ body.site-body { overflow: auto; overflow-x: clip; }
 :root[data-theme="light"] .site-ink-light { display: inline-flex; }
 :root[data-theme="light"] .site-ink-dark { display: none; }
 
+/* ---------- Ouverture éditoriale ---------- */
+.site-hero { padding-block: 56px 64px; }
+@media (min-width: 1024px) { .site-hero { padding-block: 80px 88px; } }
+.site-hero-text { display: grid; gap: 20px; align-content: start; }
+.site-hero-text > .site-display { margin: 0; }
+.site-hero-text > .site-actions { margin-top: 12px; }
+.site-hero-grid { display: grid; gap: 48px; }
+@media (min-width: 1024px) {
+  .site-hero-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--ts-layout-gutter); align-items: start; }
+  .site-hero-grid > .site-hero-text { grid-column: 1 / span 5; padding-top: 24px; }
+  .site-hero-grid > .site-hero-figure { grid-column: 7 / span 6; }
+}
+
+/* ---------- Cadres de preuve et dossier ---------- */
+.site-proof, .site-dossier, .site-room { margin: 0; border: 1px solid var(--ts-color-border-subtle); border-radius: var(--ts-radius-md); background: var(--ts-color-bg-surface); padding: 20px; }
+@media (min-width: 640px) { .site-proof, .site-dossier, .site-room { padding: 24px; } }
+.site-proof-head, .site-room-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.site-proof-title { font: var(--ts-type-title-section); color: var(--ts-color-text-primary); }
+.site-proof-meta { margin-top: 4px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.site-proof-meta .site-annot-mark { vertical-align: middle; }
+.site-proof-body { margin-top: 16px; }
+.site-proof-caption { margin-top: 16px; }
+.site-flag { font: var(--ts-type-label); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ts-color-text-secondary); border: 1px dashed var(--ts-color-border-control); border-radius: var(--ts-radius-xs); padding: 2px 8px; }
+.site-card { border: 1px solid var(--ts-color-border-subtle); border-radius: var(--ts-radius-md); background: var(--ts-color-bg-surface); padding: 24px; }
+
+/* Tessellation de profil : une rangée par famille, largeur = poids, couleur = palier, valeur écrite */
+.site-tess { display: grid; gap: 12px; margin-top: 18px; }
+.site-tess-title { font: var(--ts-type-body-s); color: var(--ts-color-text-secondary); }
+.site-tess-title strong { color: var(--ts-color-text-primary); font-weight: 600; }
+.site-tess-row { display: grid; gap: 6px; }
+.site-tess-family { font: var(--ts-type-label); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ts-color-text-tertiary); }
+.site-tess-family span { margin-left: 6px; font-variant-numeric: tabular-nums; }
+.site-tess-tiles { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.site-tile { flex: var(--span, 1) 1 0; min-width: 104px; min-height: 68px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; padding: 8px 10px; border-radius: var(--ts-radius-xs); border-top: 3px solid var(--tile); background: rgb(var(--tile-rgb) / 0.3); }
+.site-tile[data-tier="elite"] { --tile: var(--ts-data-pct-5); --tile-rgb: var(--ts-data-pct-5-rgb); }
+.site-tile[data-tier="above"] { --tile: var(--ts-data-pct-4); --tile-rgb: var(--ts-data-pct-4-rgb); }
+.site-tile[data-tier="average"] { --tile: var(--ts-data-pct-3); --tile-rgb: var(--ts-data-pct-3-rgb); background: rgb(var(--tile-rgb) / 0.2); }
+.site-tile[data-tier="below"] { --tile: var(--ts-data-pct-2); --tile-rgb: var(--ts-data-pct-2-rgb); }
+.site-tile[data-tier="weak"] { --tile: var(--ts-data-pct-1); --tile-rgb: var(--ts-data-pct-1-rgb); }
+.site-tile[data-missing] { background: transparent; border: 1px dashed var(--ts-color-border-control); }
+.site-tile[data-selected] { outline: 2.5px solid var(--ts-color-selected); outline-offset: 1px; }
+.site-tile-label { font: var(--ts-type-body-s); color: var(--ts-color-text-primary); }
+.site-tile-value { font: var(--ts-type-body-s); font-weight: 600; color: var(--ts-color-text-primary); font-variant-numeric: tabular-nums lining-nums; }
+.site-tile[data-missing] .site-tile-value { color: var(--ts-color-text-tertiary); }
+
+/* Pièces du dossier */
+.site-frags { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 16px 0 0; padding: 0; container-type: inline-size; }
+/* Une colonne, puis deux de même largeur dès que l'intitulé le plus long (« Fiabilité de l'échantillon », 187 px en
+   capitales espacées, plus 26 px de marge et de bord) tient sur une ligne avec 7 px de réserve : 448 px de conteneur.
+   Jamais trois par rangée (une pièce seule sous trois, des intitulés sur deux lignes de 740 à 1 023 px de fenêtre) ;
+   quatre demanderaient 904 px, jamais atteints par la figure */
+.site-frag { flex: 1 1 100%; border: 1px solid var(--ts-color-border-subtle); border-radius: var(--ts-radius-xs); background: var(--ts-color-bg-raised); padding: 10px 12px; }
+@container (min-width: 448px) { .site-frag { flex-basis: calc(50% - 4px); } }
+/* Provenance (EvidenceFragment) : de son côté, sans jamais traverser une voisine (deux pièces par rangée au plus) */
+.site-frag[data-from="left"] { --fx: -1; }
+.site-frag[data-from="right"] { --fx: 1; }
+.site-frag[data-from="up"] { --fy: -0.5; }
+.site-frag-kind { font: var(--ts-type-label); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ts-color-text-tertiary); }
+.site-frag-body { margin-top: 4px; font: var(--ts-type-body-s); color: var(--ts-color-text-primary); }
+.site-frag[data-missing] { border-style: dashed; border-color: var(--ts-color-border-control); background: transparent; }
+.site-frag[data-selected] { outline: 2.5px solid var(--ts-color-selected); outline-offset: 1px; }
+
+/* Barre de percentile : piste, repères des quartiles, barre au palier, valeur écrite ; absente en pointillé */
+.site-proof-table, .site-vp-table, .site-room-table { width: 100%; border-collapse: collapse; font: var(--ts-type-table); }
+.site-proof-table th, .site-proof-table td { padding: 8px 0; border-top: 1px solid var(--ts-color-border-subtle); vertical-align: middle; }
+.site-proof-table tr:first-child th, .site-proof-table tr:first-child td { border-top: 0; }
+.site-proof-table th { text-align: left; font-weight: 400; color: var(--ts-color-text-secondary); padding-right: 12px; }
+.site-proof-family { display: block; font: var(--ts-type-footnote); color: var(--ts-color-text-tertiary); }
+.site-proof-bar { width: 46%; }
+.site-proof-tier { text-align: right; color: var(--ts-color-text-tertiary); white-space: nowrap; padding-left: 12px !important; width: 7.5rem; }
+/* Sous 640 px, le palier passe sous la valeur : la colonne du palier (7,5 rem) ne laissait que 7 px à la barre à 320 px */
+.site-proof-tier-inline { display: none; }
+@media (max-width: 639px) {
+  .site-proof-tier, .site-proof-tier-h { display: none; }
+  .site-proof-bar { width: 58%; }
+  .site-proof-tier-inline { display: flex; align-items: center; justify-content: flex-end; margin-top: 4px; font: var(--ts-type-footnote); color: var(--ts-color-text-tertiary); }
+}
+.site-pbar-row { display: flex; align-items: center; gap: 8px; }
+/* Piste cernée (filet de contrôle) : la partie vide de l'échelle 0-100 se lit, la longueur de la barre aussi */
+.site-pbar { position: relative; flex: 1; height: 8px; border-radius: var(--ts-radius-xs); background: var(--ts-color-bg-raised); box-shadow: inset 0 0 0 1px var(--ts-color-border-control); }
+.site-pbar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to right, transparent calc(25% - 0.5px), var(--ts-color-border-strong) calc(25% - 0.5px), var(--ts-color-border-strong) calc(25% + 0.5px), transparent calc(25% + 0.5px), transparent calc(50% - 0.5px), var(--ts-color-border-strong) calc(50% - 0.5px), var(--ts-color-border-strong) calc(50% + 0.5px), transparent calc(50% + 0.5px), transparent calc(75% - 0.5px), var(--ts-color-border-strong) calc(75% - 0.5px), var(--ts-color-border-strong) calc(75% + 0.5px), transparent calc(75% + 0.5px)); }
+.site-pbar-fill { position: relative; z-index: 1; display: block; height: 100%; border-radius: var(--ts-radius-xs); }
+.site-pbar-missing { background: transparent; border: 1px dashed var(--ts-color-border-control); box-shadow: none; }
+.site-pbar-missing::after { display: none; }
+.site-pbar-value { min-width: 2.75rem; text-align: right; font-weight: 500; color: var(--ts-color-text-primary); font-variant-numeric: tabular-nums lining-nums; }
+.site-pbar-value-missing { color: var(--ts-color-text-tertiary); }
+
+/* Notes de marge reliées à leur valeur par un repère numéroté (filet neutre : le cuivre reste à la sélection) */
+.site-annot-mark { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: 8px; border: 1.5px solid var(--ts-color-border-strong); border-radius: var(--ts-radius-xs); font: 600 12px/1 var(--ts-font-sans); color: var(--ts-color-text-primary); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+/* Place d'un repère absent : les paliers s'alignent, qu'ils portent un repère ou non. Un chiffre invisible lui donne
+   la ligne de base d'un repère : vide, sa ligne de base était son bord bas, et le palier descendait de 4,5 px */
+.site-annot-slot { visibility: hidden; }
+.site-annot-slot::before { content: "0"; }
+.site-annots { display: grid; gap: 22px; margin: 0; }
+.site-annot-term { display: flex; align-items: center; gap: 10px; font: var(--ts-type-heading-s); color: var(--ts-color-text-primary); }
+.site-annot-term .site-annot-mark { margin-left: 0; }
+/* Pictogramme à la place d'un repère : même largeur (22 px), les titres des notes commencent au même bord */
+.site-annot-term > .site-icon { width: 22px; }
+.site-annot dd { margin: 6px 0 0; }
+.site-method { display: grid; gap: 32px; }
+@media (min-width: 1024px) {
+  .site-method { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--ts-layout-gutter); align-items: start; }
+  .site-method > .site-proof { grid-column: 1 / span 7; }
+  .site-method > .site-annots { grid-column: 9 / span 4; }
+}
+
+/* ---------- Du signal à la preuve : cinq cellules jointes par une couture ---------- */
+.site-chain-figure { margin: 0; }
+.site-chain { display: grid; list-style: none; margin: 0; padding: 0; border: 1px solid var(--ts-color-border-subtle); border-radius: var(--ts-radius-md); background: var(--ts-color-bg-surface); }
+.site-chain-step { padding: 20px; }
+.site-chain-step + .site-chain-step { border-top: 1px solid var(--ts-color-border-subtle); }
+@media (min-width: 1024px) {
+  .site-chain { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .site-chain-step + .site-chain-step { border-top: 0; border-left: 1px solid var(--ts-color-border-subtle); }
+  /* cinq colonnes de 1 024 à 1 072 px : « Pièce du dossier » passait sur deux lignes avec 20 px de marge et 10 px de filet */
+  .site-chain-step { padding-inline: 16px; }
+  .site-chain .site-index { padding-right: 8px; margin-right: 8px; }
+}
+.site-chain-value { margin: 10px 0 6px; font: var(--ts-type-stat-m); color: var(--ts-color-text-primary); font-variant-numeric: tabular-nums lining-nums; }
+.site-chain-piece { display: inline-block; font: var(--ts-type-body-s); font-weight: 600; padding: 6px 10px; border-radius: var(--ts-radius-xs); border-top: 3px solid var(--ts-data-pct-5); background: rgb(var(--ts-data-pct-5-rgb) / 0.3); outline: 2.5px solid var(--ts-color-selected); outline-offset: 1px; }
+
+/* ---------- Séquence de défilement (une seule) ---------- */
+.site-narr { display: grid; gap: 64px; list-style: none; margin: 0; padding: 0; }
+.site-narr-step { display: grid; gap: 24px; }
+/* Chaque étape aussi : la séquence commence dans la marge de proximité du premier écran sur grand écran. La pièce
+   entre d'au plus --site-motion-offset-far (32 px), dans la marge intérieure de l'étape (56 px) : rien n'est coupé */
+@media screen { .site-narr-step { content-visibility: auto; contain-intrinsic-size: auto 640px; } }
+.site-narr-text { display: grid; gap: 12px; align-content: start; }
+.site-narr-title { margin: 0; }
+.site-narr-copy p { margin: 0; }
+@media (min-width: 1024px) {
+  .site-narr { gap: 0; }
+  .site-narr-step { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--ts-layout-gutter); align-items: start; padding-block: 56px; }
+  .site-narr-step + .site-narr-step { border-top: 1px solid var(--ts-color-border-subtle); }
+  /* Même rythme que les autres sections (40 px sous l'introduction, 96 px en bas) : la première étape n'ajoute pas sa
+     marge haute ; la dernière garde sa marge basse, où la pièce entre de 32 px au plus sans être coupée par le
+     confinement de l'étape, et la section retire autant de la sienne */
+  .site-narr-step:first-child { padding-top: 0; }
+  .site-section:has(.site-narr) { padding-bottom: 40px; }
+  .site-narr-text { grid-column: 1 / span 5; padding-top: 8px; }
+  .site-narr-fig { grid-column: 7 / span 6; }
+}
+/* Fil du dossier : pièces faites (pleines), en cours (cuivre), à venir (pointillé) */
+.site-progress { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 16px; }
+.site-progress-tiles { display: flex; gap: 3px; list-style: none; margin: 0; padding: 0; }
+.site-progress-tiles li { width: 14px; height: 14px; border-radius: var(--ts-radius-xs); border: 1px dashed var(--ts-color-border-control); }
+.site-progress-tiles li[data-state="done"] { border: 1px solid var(--ts-color-text-tertiary); background: var(--ts-color-text-tertiary); }
+.site-progress-tiles li[data-state="current"] { border: 1px solid var(--ts-color-selected); background: var(--ts-color-selected); }
+
+/* ---------- Aperçus de l'application (reconstitués, jamais des captures) ---------- */
+.site-viewport { margin: 0; border: 1px solid var(--ts-color-border-subtle); border-radius: var(--ts-radius-md); background: var(--ts-color-bg-canvas); }
+/* Barre de fenêtre toujours sur deux lignes (module, puis mention) : même hauteur pour toutes les fenêtres, quelle que
+   soit la longueur du chemin ou la largeur de la carte */
+.site-viewport-bar { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--ts-color-border-subtle); border-radius: var(--ts-radius-md) var(--ts-radius-md) 0 0; background: var(--ts-color-bg-surface); }
+.site-viewport-title { font: var(--ts-type-body-s); font-weight: 600; color: var(--ts-color-text-primary); }
+.site-viewport-path { font-weight: 400; color: var(--ts-color-text-tertiary); }
+.site-viewport-body { padding: 16px; display: grid; gap: 12px; }
+@media (min-width: 640px) { .site-viewport-body { padding: 20px; } }
+/* Légende alignée sur le contenu de l'aperçu (16 px, puis 20 px dès 640 px) */
+.site-viewport-caption { padding: 0 16px 16px; }
+@media (min-width: 640px) { .site-viewport-caption { padding-inline: 20px; } }
+.site-vp-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font: var(--ts-type-heading-s); color: var(--ts-color-text-primary); }
+.site-vp-stat { font: var(--ts-type-stat-m); color: var(--ts-color-text-primary); }
+.site-vp-num { color: var(--ts-color-text-primary); font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.site-vp-dl { display: grid; gap: 14px; margin: 0; }
+/* Après une description (carte « Besoin ») : le premier groupe prend l'écart des suivants, la description reste avec
+   l'en-tête du rôle */
+.site-viewport-body > .site-text + .site-vp-dl { margin-top: 8px; }
+.site-vp-dl dt { font: var(--ts-type-label); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ts-color-text-tertiary); }
+.site-vp-dl dd { margin: 4px 0 0; font: var(--ts-type-body-s); color: var(--ts-color-text-secondary); }
+.site-vp-dl ul, .site-vp-list { list-style: none; margin: 0; padding: 0; }
+.site-vp-dl li, .site-vp-list li { display: flex; justify-content: space-between; gap: 12px; padding-block: 5px; border-top: 1px solid var(--ts-color-border-subtle); font: var(--ts-type-body-s); }
+.site-vp-dl li:first-child, .site-vp-list li:first-child { border-top: 0; }
+.site-vp-dl [data-withheld] dd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* Deux colonnes séparées par la gouttière de la page : à 12 px, « écart 2 » et le libellé voisin se lisaient d'un trait */
+.site-vp-cols { display: grid; gap: 12px; }
+@media (min-width: 480px) { .site-vp-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--ts-layout-gutter); } }
+.site-vp-blind { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border: 1px dashed var(--ts-color-border-control); border-radius: var(--ts-radius-xs); font: var(--ts-type-body-s); color: var(--ts-color-text-secondary); }
+/* Deux lignes équilibrées plutôt que « du scout. » seul en dernière ligne */
+.site-vp-blind > span { text-wrap: balance; }
+.site-vp-table th, .site-vp-table td { padding: 7px 8px 7px 0; border-top: 1px solid var(--ts-color-border-subtle); text-align: left; vertical-align: top; }
+.site-vp-table thead th { border-top: 0; font: var(--ts-type-footnote); color: var(--ts-color-text-tertiary); }
+.site-vp-table tbody th { font-weight: 400; color: var(--ts-color-text-primary); }
+.site-vp-table td { color: var(--ts-color-text-secondary); font-variant-numeric: tabular-nums lining-nums; }
+.site-vp-table .site-num { text-align: right; padding-right: 0; padding-left: 8px; }
+.site-caption-top { caption-side: top; text-align: left; padding-bottom: 6px; }
+.site-vp-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font: var(--ts-type-body-s); color: var(--ts-color-text-secondary); }
+.site-status { font: var(--ts-type-label); letter-spacing: 0.04em; color: var(--ts-color-text-primary); border: 1px solid var(--ts-color-warning); border-radius: var(--ts-radius-xs); padding: 1px 8px; }
+.site-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.site-chips span { font: var(--ts-type-body-s); color: var(--ts-color-text-secondary); border: 1px solid var(--ts-color-border-subtle); border-radius: var(--ts-radius-xs); padding: 2px 8px; }
+.site-nd { display: inline-block; padding: 0 6px; border: 1px dashed var(--ts-color-border-control); border-radius: var(--ts-radius-xs); color: var(--ts-color-text-tertiary); }
+.site-tag { display: inline-flex; align-items: center; font: var(--ts-type-body-s); color: var(--ts-color-text-secondary); border: 1px solid var(--ts-color-border-control); border-radius: var(--ts-radius-xs); padding: 1px 8px; white-space: nowrap; }
+.site-tag[data-withheld] { border-style: dashed; color: var(--ts-color-text-tertiary); }
+/* Libellé et étiquette d'offre (OfferPair) : passent à la ligne ensemble ; dans une note, 3 px au-dessus et au-dessous
+   (l'étiquette, plus haute que la ligne, touchait la ligne du dessus ou l'étiquette voisine) */
+.site-offer { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 0.4em; max-width: 100%; }
+.site-narr-note .site-offer { margin-block: 3px; }
+/* Deux paires dans une note : séparées par l'écart de la boîte, sans « · » écrit (il restait seul en fin de ligne).
+   12 px : à 1 024 px, les deux paires de l'étape 3 (164 + 191 px) tiennent sur une ligne de 370 px ; sur deux lignes,
+   le texte de l'étape grandit de 28 px et sa phase collée (88 px) passe sous les 80 px de la tuile du fil */
+.site-narr-note { display: flex; flex-wrap: wrap; column-gap: 12px; }
+
+/* Entonnoir */
+.site-funnel { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; }
+.site-funnel li { display: grid; gap: 4px; }
+.site-funnel-bar { display: block; height: 8px; border-radius: var(--ts-radius-xs); background: var(--ts-color-bg-raised); }
+.site-funnel-bar > span { display: block; height: 100%; border-radius: var(--ts-radius-xs); background: var(--ts-data-series-1); }
+.site-funnel-text { font: var(--ts-type-body-s); color: var(--ts-color-text-secondary); }
+.site-funnel-text strong { color: var(--ts-color-text-primary); font-weight: 600; }
+.site-funnel-missing { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; border: 1px dashed var(--ts-color-border-control); border-radius: var(--ts-radius-xs); font: var(--ts-type-body-s); color: var(--ts-color-text-secondary); }
+
+/* Réseau de passes : terrain comme support de données, sens d'attaque écrit, liste équivalente */
+.site-attack { margin: 0; }
+.site-attack-arrow { display: inline; width: 14px; height: 14px; vertical-align: -2px; }
+.site-pitch { display: block; width: 100%; height: auto; }
+.site-pitch-lines * { fill: none; stroke: var(--ts-color-border-strong); stroke-width: 0.35; }
+.site-net-link { stroke: var(--ts-color-text-tertiary); stroke-linecap: round; }
+.site-net-node { fill: var(--ts-color-bg-surface); stroke: var(--ts-data-series-1); stroke-width: 0.7; }
+/* Numéros toujours affichés (la liste des liaisons y renvoie) et jamais sous 12 px à l'écran : 4,4 unités (aperçu
+   en 5 colonnes sur 12 dès 1 024 px), 5,4 sous 480 px */
+.site-net-num { font: 600 4.4px var(--ts-font-sans); fill: var(--ts-color-text-primary); text-anchor: middle; }
+@media (max-width: 479px) { .site-net-num { font-size: 5.4px; } }
+
+/* Liste de suivi */
+.site-watch { list-style: none; margin: 0; padding: 0; }
+.site-watch li { display: grid; gap: 6px; padding-block: 12px; }
+.site-watch li + li { border-top: 1px solid var(--ts-color-border-subtle); }
+.site-watch-name { font: var(--ts-type-heading-s); color: var(--ts-color-text-primary); }
+
+.site-previews { display: grid; gap: 24px; }
+@media (min-width: 1024px) {
+  .site-previews { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--ts-layout-gutter); align-items: stretch; }
+  /* Tableau puis liste de suivi à gauche, réseau à droite sur deux rangées (ordre du DOM : tableau, réseau, liste) */
+  .site-previews > :nth-child(1) { grid-column: 1 / span 7; grid-row: 1; }
+  .site-previews > :nth-child(2) { grid-column: 8 / span 5; grid-row: 1 / span 2; }
+  .site-previews > :nth-child(3) { grid-column: 1 / span 7; grid-row: 2; }
+}
+
+/* ---------- Salle de comparaison ---------- */
+.site-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; list-style: none; margin: 14px 0 0; padding: 0; font: var(--ts-type-body-s); color: var(--ts-color-text-secondary); }
+.site-legend li { display: inline-flex; align-items: center; gap: 8px; }
+.site-legend-missing { font: var(--ts-type-footnote); padding: 0 4px; border: 1px dashed var(--ts-color-border-control); border-radius: var(--ts-radius-xs); color: var(--ts-color-text-tertiary); }
+.site-room-table { margin-top: 16px; }
+.site-room-table th, .site-room-table td { padding: 10px 8px; border-top: 1px solid var(--ts-color-border-subtle); vertical-align: middle; }
+.site-room-table thead th { border-top: 0; font: var(--ts-type-footnote); color: var(--ts-color-text-tertiary); text-align: left; }
+.site-room-table thead th.site-num { text-align: right; width: 3.5rem; }
+/* Sous 336 px, la place manque : la colonne C (badge « N/D ») gardait 55 px, A et B tombaient à 49 px. Trois colonnes
+   de 48 px, marges intérieures de 4 px */
+@media (max-width: 335.98px) {
+  .site-room-table thead th.site-num { width: 3rem; }
+  .site-room-table td, .site-room-table thead th.site-num { padding-inline: 4px; }
+}
+.site-room-table thead th:first-child { padding-left: 0; }
+.site-room-table thead abbr { text-decoration: none; }
+.site-room-table tbody th { text-align: left; font-weight: 400; color: var(--ts-color-text-secondary); padding-left: 0; }
+.site-room-table td { color: var(--ts-color-text-primary); }
+/* 24 px de plus à gauche de la bande : « C » et la graduation « 0 » se lisaient d'un trait (21 px, contre 49 px entre
+   deux colonnes) ; graduation et marqueurs se placent dans la boîte de contenu, donc restent alignés */
+.site-room-strip, .site-room-strip-h { width: 38%; }
+.site-room-table .site-room-strip, .site-room-table .site-room-strip-h { padding-left: 32px; }
+/* Hauteur liée à la largeur (rapport du viewBox) : les marqueurs gardent leur forme, la forme distingue les candidats */
+.site-room-strip svg { display: block; width: 100%; height: auto; }
+/* Graduation de la bande : chaque nombre centré sur son repère (0, 50 et 100 sont à 4, 104 et 204 sur 208) */
+.site-room-axis { display: block; position: relative; height: 1.25em; }
+.site-room-axis > span { position: absolute; top: 0; transform: translateX(-50%); }
+.site-room-axis > span:nth-child(1) { left: 1.923%; }
+.site-room-axis > span:nth-child(2) { left: 50%; }
+.site-room-axis > span:nth-child(3) { left: 98.077%; }
+/* Sous 640 px la bande n'est pas affichée : la légende ne décrit plus ses marqueurs */
+@media (max-width: 639px) { .site-room-strip, .site-room-strip-h, .site-room .site-legend svg, .site-room-strip-note { display: none; } }
+.site-strip-track { stroke: var(--ts-color-border-strong); stroke-width: 1; }
+.site-strip-tick { stroke: var(--ts-color-border-subtle); stroke-width: 1; }
+.site-strip-mid { stroke: var(--ts-color-border-control); stroke-width: 1; }
+.site-mk-a { fill: var(--ts-data-series-1); }
+.site-mk-b { fill: var(--ts-data-series-2); }
+.site-mk-c { fill: var(--ts-data-series-3); }
+.site-mk-sel { stroke: var(--ts-color-selected); stroke-width: 1.6; }
+/* Lecture : la mesure d'un texte courant (en pleine largeur de la carte, 196 caractères par ligne) */
+.site-room .site-proof-caption { max-width: 68ch; }
+
+/* ---------- Registres : travail de recrutement, gouvernance, fonctions, limites ---------- */
+.site-ledger { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ts-color-border-subtle); }
+.site-ledger-row { display: grid; gap: 12px; padding-block: 22px; border-bottom: 1px solid var(--ts-color-border-subtle); }
+/* Numéro, titre et premier libellé sur une même ligne de base (alignés par le haut, ils différaient de 3 px) */
+@media (min-width: 768px) { .site-ledger-row { grid-template-columns: 3rem minmax(0, 1fr) minmax(0, 17rem); column-gap: 24px; align-items: baseline; } }
+.site-ledger-index { font: var(--ts-type-heading-s); color: var(--ts-color-text-tertiary); }
+.site-ledger-tags { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.site-ledger-tags li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; font: var(--ts-type-body-s); }
+.site-ledger-feature { color: var(--ts-color-text-primary); }
+
+.site-gov { display: grid; gap: 28px 32px; margin: 0; }
+@media (min-width: 768px) { .site-gov { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.site-gov-item dt { display: flex; align-items: center; gap: 10px; }
+.site-gov-item dd { margin: 8px 0 0; }
+
+.site-stages { list-style: none; margin: 0; padding: 0; }
+.site-stage { display: grid; gap: 16px; padding-block: 28px; border-top: 1px solid var(--ts-color-border-subtle); }
+.site-stage:first-child { border-top: 0; padding-top: 0; }
+@media (min-width: 1024px) {
+  .site-stage { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--ts-layout-gutter); }
+  .site-stage-label { grid-column: 1 / span 3; padding-top: 4px; }
+  .site-stage-features { grid-column: 4 / span 9; }
+}
+.site-stage-features { display: grid; gap: 24px; list-style: none; margin: 0; padding: 0; }
+@media (min-width: 768px) { .site-stage-features { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; } }
+/* Sous 1 024 px, /features fait près de quatre écrans à 390 × 844 : les étapes hors de la première fenêtre et la section
+   « Méthode » ne sont mises en page qu'après le premier affichage (136 puis 194 objets avant la première peinture au lieu
+   de 321 ; LCP sous CPU ×4 −6,8 % sur mobile, −5,6 % à 768 × 1 024 et −6,7 % à 1 023 × 768). Au-dessus, aucun gain de
+   LCP mesuré */
+@media screen and (max-width: 1023.98px) {
+  .site-stage:nth-child(n+2), .site-features-list ~ .site-section { content-visibility: auto; contain-intrinsic-size: auto 640px; }
+}
+.site-feature-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+.site-feature-head .site-h3 { display: inline-flex; align-items: center; gap: 10px; }
+.site-limits { display: grid; gap: 14px; list-style: none; margin: 0; padding: 0; }
+.site-limits li { display: flex; gap: 12px; font: var(--ts-type-body); color: var(--ts-color-text-secondary); }
+
+.site-pricing-note { margin-top: 24px; }
+
+/* ---------- Démarrer : sommaire, étapes, recherche ---------- */
+.site-toc { margin-top: 8px; }
+.site-toc ul { display: flex; flex-wrap: wrap; column-gap: 20px; list-style: none; margin: 4px 0 0; padding: 0; }
+.site-toc a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+.site-steps { list-style: none; margin: 32px 0 0; padding: 0; border-top: 1px solid var(--ts-color-border-subtle); }
+.site-step { display: grid; gap: 8px; padding-block: 24px; border-bottom: 1px solid var(--ts-color-border-subtle); }
+@media (min-width: 768px) { .site-step { grid-template-columns: 4rem 14rem minmax(0, 1fr); column-gap: 24px; align-items: baseline; } }
+.site-step-index { font: var(--ts-type-stat-m); color: var(--ts-color-text-tertiary); }
+.site-search { display: grid; gap: 8px; max-width: 32rem; margin-bottom: 28px; }
+.site-search-label { font: var(--ts-type-body-s); font-weight: 600; color: var(--ts-color-text-primary); }
+.site-search-input { min-height: 44px; padding: 0 14px; border: 1px solid var(--ts-color-border-control); border-radius: var(--ts-radius-sm); background: var(--ts-color-bg-canvas); color: var(--ts-color-text-primary); font: var(--ts-type-body); }
+
 /* Questions fréquentes : <details> natif */
-.site-faq summary { list-style: none; cursor: pointer; }
+.site-faq { border-top: 1px solid var(--ts-color-border-subtle); }
+.site-faq details { border-bottom: 1px solid var(--ts-color-border-subtle); }
+.site-faq summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding-block: 12px; font: var(--ts-type-body-l); color: var(--ts-color-text-primary); list-style: none; cursor: pointer; }
 .site-faq summary::-webkit-details-marker { display: none; }
 .site-faq summary .site-faq-sign { transition: transform var(--ts-duration-fast) ease-out; }
 .site-faq details[open] summary .site-faq-sign { transform: rotate(45deg); }
+.site-faq-answer { padding-bottom: 20px; }
+
+/* Appel final */
+.site-final-row { display: flex; flex-direction: column; gap: 24px; }
+@media (min-width: 768px) { .site-final-row { flex-direction: row; align-items: flex-end; justify-content: space-between; } }
 
 /* Bandeau des pages en projet */
 .site-draft { border: 1px solid var(--ts-color-warning); background: rgb(var(--ts-color-warning-rgb) / 0.08); }
 
+/* ============================================================
+ * Mouvement (amélioration progressive)
+ * - assemble : les pièces du dossier d'accueil rejoignent leur place au chargement (translation et échelle,
+ *   jamais l'opacité : les valeurs restent lisibles) ; les cellules « du signal à la preuve » suivent le défilement.
+ * - narrative : à partir de 1 024 px de large et 720 px de haut, la pièce de chaque étape entre par une translation
+ *   liée au défilement, puis le texte de l'étape reste collé pendant qu'elle défile ; la tuile du fil de la pièce
+ *   s'allume au moment où le texte se colle.
+ * Rien de ceci n'existe en mouvement réduit : ni animation, ni étape collée (vérifié par check:site).
+ * ============================================================ */
+@media (prefers-reduced-motion: no-preference) {
+  .site-dossier[data-motion="assemble"] :is(.site-tile, .site-frag) {
+    animation: site-assemble var(--site-motion-assemble) var(--site-motion-ease) both;
+    animation-delay: calc(var(--fi, 0) * var(--site-motion-stagger));
+  }
+
+  /* Le texte de l'étape reste en vue pendant que sa pièce, plus haute, défile à côté */
+  @media (min-width: 1024px) and (min-height: 720px) {
+    [data-motion="narrative"] .site-narr-text { position: sticky; top: var(--site-narrative-top); }
+  }
+
+  @supports (animation-timeline: view()) {
+    /* Le contenu de chaque cellule monte de 12 px, cellule après cellule (--ci) pendant que la chaîne entre dans
+       l'écran ; la cellule ne bouge pas, ses filets restent joints au cadre. Chronologie : celle de la cellule */
+    [data-motion="assemble"] .site-chain-step { view-timeline: --site-cell block; }
+    [data-motion="assemble"] .site-chain-step > * {
+      --fy: 1;
+      animation: site-assemble linear both;
+      animation-timeline: --site-cell;
+      animation-range: entry calc(var(--ci, 0) * 12%) entry calc(52% + var(--ci, 0) * 12%);
+    }
+    @media (min-width: 1024px) and (min-height: 720px) {
+      /* --site-narr-stick : défilement, depuis l'entrée de l'étape par le bas de l'écran, où son texte se colle (haut
+         du texte, sous la marge haute de 56 px, à --site-narrative-top ; sans marge pour la première étape) */
+      [data-motion="narrative"] .site-narr-step { view-timeline: --site-step block; --site-narr-stick: calc(100vh + 56px - var(--site-narrative-top)); }
+      [data-motion="narrative"] .site-narr-step:first-child { --site-narr-stick: calc(100vh - var(--site-narrative-top)); }
+      /* Ordre lu à l'écran : la pièce monte à sa place pendant que l'étape entre ; quand le texte se colle, la tuile
+         du fil de la pièce s'allume, sur les 80 px de défilement qui suivent (la plus courte étape reste collée
+         environ 100 px à 1 440 × 900) ; puis la pièce défile à côté du texte collé */
+      [data-motion="narrative"] .site-narr-fig {
+        animation: site-narr-in linear both;
+        animation-timeline: --site-step;
+        animation-range: cover 5% cover 35%;
+      }
+      [data-motion="narrative"] .site-narr-fig .site-progress-tiles li[data-state="current"] {
+        animation: site-piece-in linear both;
+        animation-timeline: --site-step;
+        animation-range: cover var(--site-narr-stick) cover calc(var(--site-narr-stick) + 80px);
+      }
+    }
+  }
+}
+
+@keyframes site-assemble {
+  from { transform: translate(calc(var(--fx, 0) * var(--site-motion-offset)), calc(var(--fy, 0) * var(--site-motion-offset))) scale(var(--site-motion-depth)); }
+}
+@keyframes site-narr-in {
+  from { transform: translateY(var(--site-motion-offset-far)); }
+}
+@keyframes site-piece-in {
+  from { transform: scale(0.4); }
+}
+
+/* Mouvement réduit : aucune transition sur les pages publiques. La règle globale de styles/index.css ramène leur durée
+   à 0,01 ms sans les supprimer ; la propriété par défaut étant all, un changement de thème en lançait une pour chaque
+   propriété modifiée de chaque élément (accueil de la phase 5D sous CPU ×4 : 1 362 transitions, bascule en 464 ms,
+   616 au pire ; avec cette règle : aucune, 56 ms, 80 au pire). La racine et le corps comptent aussi : cette feuille
+   n'est chargée que par les pages publiques. */
 @media (prefers-reduced-motion: reduce) {
-  .site-cta, .site-faq summary .site-faq-sign { transition: none; }
+  :root, body, .site, .site *, .site *::before, .site *::after { transition-property: none !important; }
 }

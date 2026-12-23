@@ -29,7 +29,7 @@ export const COMPETITION_NAMES: Record<string, string> = {
 
 /** Groupes du comparatif : chaque fonction client y figure une fois et une seule (vérifié par les tests) */
 export const FEATURE_GROUPS: readonly { id: string; title: string; features: readonly CustomerFeatureId[] }[] = [
-  { id: 'analysis', title: 'Analyse', features: ['players.read', 'players.shots', 'players.heatmaps', 'prospects.small_samples', 'teams.analyze', 'teams.networks'] },
+  { id: 'analysis', title: 'Analyse', features: ['players.read', 'players.bio', 'players.shots', 'players.heatmaps', 'prospects.small_samples', 'teams.analyze', 'teams.networks'] },
   { id: 'tools', title: 'Outils de scouting', features: ['comparison.use', 'similarity.use', 'prospects.use', 'watchlist.use', 'reports.dossier'] },
   { id: 'exports', title: 'Exports', features: ['export.csv', 'export.pdf'] },
   { id: 'ai', title: 'Rédaction par l\'IA', features: ['ai.scout_report', 'ai.compare', 'ai.hunter', 'ai.opposition'] },

@@ -74,7 +74,7 @@ describe('can, lockedMessage, scopeSummary', () => {
   it('fonction retenue faute de droit de données : indisponible pour le moment, sans renvoi vers une autre offre', () => {
     for (const plan of ['free', 'pro'] as const) {
       setEntitlements(parseEntitlements(JSON.parse(JSON.stringify(summaryOf(plan, [])))));
-      expect(currentEntitlements()?.pending).toEqual(['recruitment.use', 'market.values']);
+      expect(currentEntitlements()?.pending).toEqual(['recruitment.use', 'market.values', 'players.bio']);
       expect(can('recruitment.use')).toBe(false);
       expect(can('market.values')).toBe(false);
       expect(lockedMessage('Recrutement', currentEntitlements(), 'recruitment.use')).toBe('Recrutement : fonction indisponible pour le moment.');

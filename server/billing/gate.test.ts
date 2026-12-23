@@ -347,7 +347,7 @@ describe('droits de données non confirmés (réglage par défaut du serveur)', 
     expect(players.rows.length).toBeGreaterThan(0);
     expect(players.rows.every(r => r[market] === null)).toBe(true);
     const session = (await get(g, 'alice', '/api/auth/session')).json as { entitlements: { pending: string[] } };
-    expect(session.entitlements.pending).toEqual(['recruitment.use', 'market.values']);
+    expect(session.entitlements.pending).toEqual(['recruitment.use', 'market.values', 'players.bio']);
   });
 });
 

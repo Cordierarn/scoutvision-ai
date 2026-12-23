@@ -84,11 +84,16 @@ export function filterColumnar(data: Columnar, competitions: ReadonlySet<string>
  * Champs d'une ligne joueur qui relèvent d'une fonction à part : le pipeline recopie les valeurs de marché dans
  * chaque fichier joueurs, refuser /data/market.json ne suffit donc pas. Sans la fonction, la valeur est remise
  * à null (colonne conservée : une valeur absente s'affiche « – »).
+ * Taille, pied et date de naissance viennent de Transfermarkt (registre des droits, docs/launch/data-rights.json) :
+ * retenus comme les valeurs tant que le droit n'est pas confirmé. L'âge reste remis (porte juridique manuelle).
  */
 export const FIELD_FEATURES: Readonly<Record<string, CustomerFeatureId>> = {
   'Market value': 'market.values',
   'Contract expires': 'market.values',
   'Estimated value': 'market.values',
+  'Height': 'players.bio',
+  'Foot': 'players.bio',
+  'Birth date': 'players.bio',
 };
 
 /** Champs à retenir pour ces droits */

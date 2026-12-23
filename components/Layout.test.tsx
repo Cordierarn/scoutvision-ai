@@ -64,6 +64,11 @@ const tag = (html: string, pattern: RegExp) => html.match(pattern)?.[0] ?? '';
 describe('Coque : marque et repères', () => {
   const html = renderShell();
 
+  it('phase 5F : la navigation cite la source des données football', () => {
+    expect(html).toContain('data-shell="attribution"');
+    expect(html).toContain('Données football : PitchAPI');
+  });
+
   it('la marque affichée est Tessera (logo validé), plus aucune mention ScoutVision', () => {
     expect(html).toContain('data-logo="horizontal"');
     expect(html).toContain('aria-label="Tessera"');

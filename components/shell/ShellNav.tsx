@@ -18,6 +18,7 @@ import { Lock, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { SessionState } from '../../services/authService';
 import { can } from '../../services/entitlements';
 import { TesseraLogo } from '../brand/TesseraLogo';
+import { DATA_SOURCE_SHORT } from '../../utils/dataAttribution';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { AccountMenu, TipHandlers } from './AccountMenu';
 import { isActive, isLocked, lockedHint, NavGroup } from './navigation';
@@ -150,6 +151,7 @@ export const ShellNav: React.FC<ShellNavProps> = ({ mode, groups, currentView, o
       </nav>
 
       <div className="mt-auto shrink-0 p-2 border-t border-line space-y-0.5">
+        <p className={`px-3 pb-1 text-xs text-ink-3 ${WIDE_ONLY[mode]}`} data-shell="attribution">{DATA_SOURCE_SHORT}</p>
         {/* Sans session (mode local ouvert), le thème reste ici ; avec une session, il est dans le menu du compte */}
         {!signedIn && <ThemeToggle className={`${row} ${ROW_IDLE}`} labelClassName={LABEL[mode]} iconClassName="w-[18px] h-[18px] shrink-0" />}
         {collapse && (
