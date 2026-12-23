@@ -89,9 +89,9 @@ describe('souscription (Stripe Checkout)', () => {
       success_url: `${ORIGIN}/compte?paiement=succes`, cancel_url: `${ORIGIN}/compte?paiement=annule`, 'metadata[tessera_user_id]': w.alice,
     });
     expect(created.idempotencyKey).toBe(`tessera:checkout:${w.alice}:${PRICE}:${Math.floor(T0 / 60_000)}`);
-    // Clé secrète : dans l'en-tête d'autorisation vers Stripe seulement ; version de l'API fixée par le SDK
+    // Clé secrète : dans l'en-tête d'autorisation vers Stripe seulement ; version de l'API fixée par le code
     expect(created.authorization).toBe(`Bearer ${SECRET_KEY}`);
-    expect(created.stripeVersion).toMatch(/^\d{4}-\d{2}-\d{2}\./);
+    expect(created.stripeVersion).toBe('2026-11-18.endive');
     const customerRequest = w.stripe.requests.find(r => r.path === '/v1/customers')!;
     expect(customerRequest.body).toMatchObject({ email: 'alice@exemple.invalid', 'metadata[tessera_user_id]': w.alice });
     expect(customerRequest.idempotencyKey).toBe(`tessera:customer:${w.alice}`);
@@ -194,6 +194,22 @@ describe('souscription (Stripe Checkout)', () => {
     const w = await world();
     w.stripe.state.checkoutUrl = id => `https://paiement.exemple.invalid/${id}`;
     expect(await w.service.checkout(w.subject())).toMatchObject({ ok: false, status: 503, code: 'billing_unavailable' });
+  });
+});
+
+describe('version de l\'API Stripe', () => {
+  it('écrite dans le code et envoyée par chaque appel, quelle que soit la version du SDK installé', async () => {
+    const w = await world();
+    const gateway = createStripeGateway({ secretKey: SECRET_KEY, webhookSecret: WEBHOOK_SECRET, endpoint: w.stripe.endpoint, maxNetworkRetries: 0 }, [PRICE]);
+    const customer = await gateway.createCustomer({ userId: w.alice, email: null });
+    await gateway.listSubscriptions(customer.id);
+    await gateway.openCheckoutSession(customer.id, PRICE);
+    await gateway.createCheckoutSession({ userId: w.alice, customerId: customer.id, priceId: PRICE, successUrl: `${ORIGIN}/compte`, cancelUrl: `${ORIGIN}/compte`, idempotencyKey: 'version' });
+    await gateway.createPortalSession({ customerId: customer.id, returnUrl: `${ORIGIN}/compte` });
+    await gateway.price(PRICE);
+    expect(w.stripe.requests).toHaveLength(6);
+    // Valeur écrite en toutes lettres : la changer doit être un choix, jamais l'effet d'une mise à jour de dépendance
+    expect([...new Set(w.stripe.requests.map(r => r.stripeVersion))]).toEqual(['2026-11-18.endive']);
   });
 });
 

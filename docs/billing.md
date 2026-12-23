@@ -46,7 +46,8 @@ verified Tessera session (Supabase account)
 | `server/billing/entitlements.ts` | `billingAwareUsageStore`: the entitlement engine's assignment read, extended with billing |
 | `components/auth/account/BillingSection.tsx`, `billingView.ts` | `/compte`: plan, subscription status, Subscribe, Manage, cancellation and payment feedback. Displays the server's answer only. `BillingSection` reads the state and follows the payment return; `BillingView` renders a given state; `billingState` gives the status badge its sign (the label is the server's `statusLabel`, plus "résiliation programmée" when the server reports a scheduled cancellation of an open subscription). The badge never opens or closes a right |
 
-The official SDK is `stripe` (MIT, no dependency), API version pinned by the installed SDK. Since
+The official SDK is `stripe` (MIT, no dependency). The API version is set in the code (`STRIPE_API_VERSION`,
+`2026-11-18.endive`): an SDK update never changes it, and changing it takes a dedicated PR. Since
 API `2025-03-31`, the current period lives on subscription items; the gateway reads it from the item
 of the known price.
 
