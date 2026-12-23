@@ -4,7 +4,7 @@
  * la bankroll saisie, l'âge d'une cote et les libellés.
  */
 
-import type { BetStatus, BilanBlock, BilanProfile, HistoryBet, HistoryDay, StakeMode, SuggestionProfile } from '../../services/replayData';
+import type { BetStatus, BilanBlock, BilanProfile, HistoryBet, HistoryDay, OddsCollection, StakeMode, SuggestionProfile } from '../../services/replayData';
 
 /** Profils validés par le coupe-circuit, les seuls publiés (« Ancien moteur » et « Exploratoire » retirés le 6 novembre 2026). */
 export const PROFILE_ORDER: SuggestionProfile[] = ['sur', 'equilibre', 'grosse_cote'];
@@ -36,6 +36,20 @@ export function parseBankroll(raw: string): number | null {
 export function stakeEuros(bankroll: number | null, fraction: number): number {
   if (bankroll === null || !Number.isFinite(fraction) || fraction <= 0) return 0;
   return Math.round(bankroll * fraction * 100) / 100;
+}
+
+const collectionDay = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const collectionTime = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+/** Avertissement quand la collecte des cotes n'est pas complète ; null si elle l'est ou si l'artefact n'en dit rien. */
+export function collectionNotice(c: OddsCollection | undefined): string | null {
+  if (!c || c.status === 'complete' || c.status === 'unknown') return null;
+  const last = c.lastPullAt ? ` Dernières cotes reçues d'OddsPapi le ${collectionTime(c.lastPullAt)}.` : '';
+  if (c.status === 'exhausted') {
+    return `Cotes Winamax limitées : le quota mensuel du fournisseur est épuisé${c.quota ? `, il est remis à zéro le ${collectionDay(c.quota.resetsAt)}` : ''}. Un match sans cote récente n'est pas évalué.${last}`;
+  }
+  if (c.status === 'error') return `La collecte des cotes a échoué au dernier passage : un match sans cote récente n'est pas évalué.${last}`;
+  return `Collecte des cotes limitée par le quota du fournisseur : seules les compétitions aux matchs les plus proches sont relevées. Un match sans cote récente n'est pas évalué.${last}`;
 }
 
 const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 });

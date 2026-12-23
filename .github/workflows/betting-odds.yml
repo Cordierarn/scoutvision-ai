@@ -1,19 +1,29 @@
 # Labo paris : cycle quotidien des cotes Winamax FR (OddsPapi) et des suggestions de paris.
 #
-# Quatre passages par jour (05 h 37, 09 h 13, 13 h 41, 16 h 47 UTC), tous identiques : rencontres, cotes des
-# rencontres à venir, historiques complets des matchs terminés qui n'en ont pas encore, référence sharp, résultats
-# (tableau de scores public ESPN, sans clé), règlement, suggestions et journal (immuable), soirées, export.
-# Ce qui est lourd (fenêtre de rencontres de toute la saison, historiques) est décidé par l'état de l'archive
-# (betting/cycle.py), jamais par l'heure : GitHub retarde ou saute des créneaux planifiés, journalisés à chaque passage.
-# Les deux publient l'archive dans la release privée `betting-odds` du dépôt de données et l'artefact des
-# suggestions dans `scoutvision-data.tar.gz` lue par le serveur.
+# Quatre passages par jour (05 h 37, 09 h 13, 13 h 41, 16 h 47 UTC). Règlement, suggestions, bilan et publication ont lieu à
+# chaque passage, même quand la collecte des cotes est limitée ou en échec : une cote absente se dit, elle n'arrête rien.
+# Ce qui est dépensé chez OddsPapi est décidé par le quota réel du compte et par le calendrier (betting/collect.py), jamais par
+# l'heure seule : GitHub retarde ou saute des créneaux planifiés, journalisés à chaque passage.
+# Les deux archives (cotes du Labo, suggestions du serveur) sont publiées dans des releases privées du dépôt de données.
+#
+# Échecs : aucune étape ne masque une erreur. Les étapes de collecte et de résultats laissent les suivantes s'exécuter
+# (`continue-on-error`), puis « Verdict du passage » met le workflow en échec si l'une d'elles a échoué. Un quota épuisé
+# n'est pas une erreur : avertissement, état « quota épuisé » affiché dans l'application, reprise à la remise à zéro.
+#
+# Lancement manuel : `essai` fait tout sauf publier (diagnostic, contrôle d'une branche).
+# Retour arrière du secours Winamax par The Odds API : variable de dépôt BETTING_WINAMAX_FALLBACK=off.
 #
 # Secrets : ODDSPAPI_API_KEY (sans lui, les étapes de cotes sont sautées avec un avertissement, le reste
-# tourne), PITCHAPI_DATA_TOKEN (releases privées). La clé n'apparaît dans aucun journal.
+# tourne), THE_ODDS_API_KEY, PITCHAPI_DATA_TOKEN (releases privées). Aucune clé n'apparaît dans un journal.
 name: Labo paris — cotes et suggestions
 
 on:
   workflow_dispatch:
+    inputs:
+      essai:
+        description: "Essai : aucune publication, deux requêtes OddsPapi au plus, pas d'historique"
+        type: boolean
+        default: false
   schedule:
     # hors des heures rondes, encombrées chez GitHub (créneaux retardés ou sautés) ; identiques à betting/cycle.py:SLOTS
     - cron: "37 5 * * *"
@@ -36,6 +46,7 @@ jobs:
       DATA_REPO: Cordierarn/PitchApi-big-5
       # Fine-grained PAT limité à PitchApi-big-5 (releases privées) ; aussi lu par scripts/pull_data.sh
       GH_TOKEN: ${{ secrets.PITCHAPI_DATA_TOKEN }}
+      ESSAI: ${{ inputs.essai && '1' || '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -60,6 +71,7 @@ jobs:
         run: npm run data:pull
 
       - name: Amorce et archive précédente du Labo (release privée betting-odds)
+        id: archive
         # betting-seed.tar.gz : prévisions figées, résultats détaillés, variante, calibration, ajustements, publiés par
         # update-data.yml (lundi et vendredi) ; betting-odds.tar.gz : archive de cotes, journal, historique des soirées et
         # phase2/ du passage précédent (rapport de la porte, pool_weights.json ; liste dans betting/archive.py:PUBLISHED).
@@ -79,44 +91,50 @@ jobs:
             echo "aucune archive de cotes : premier passage"
           fi
           tar -xzf "$RUNNER_TEMP/betting-seed.tar.gz"
+          # journal et bilan d'avant ce passage : remis en place si l'étape des suggestions échoue
+          mkdir -p "$RUNNER_TEMP/avant" && for d in journal product; do if [ -d ".research/betting/$d" ]; then cp -a ".research/betting/$d" "$RUNNER_TEMP/avant/"; fi; done
 
       - name: Journal du passage (créneaux planifiés manqués)
         run: cd scripts && python3 -m betting.cycle record --event "${{ github.event_name }}"
 
-      - name: Cotes Winamax (rencontres, relevés à venir, historiques, vues, appariement)
+      - name: Cotes Winamax (quota, rencontres, cotes courantes, historiques des matchs terminés)
+        id: cotes
+        continue-on-error: true
         env:
           ODDSPAPI_API_KEY: ${{ secrets.ODDSPAPI_API_KEY }}
         run: |
           if [ -z "$ODDSPAPI_API_KEY" ]; then echo "::warning::Secret ODDSPAPI_API_KEY absent : étapes de cotes sautées."; exit 0; fi
           cd scripts
-          python3 -m betting.fetch status --account --sync
-          # fenêtre des rencontres décidée par l'état de l'archive : toute la saison si une compétition manque, sinon depuis la
-          # plus ancienne rencontre jouée dont le statut n'est pas encore final (au plus tard la veille)
-          eval "$(python3 -m betting.cycle plan --stage fixtures)"
-          python3 -m betting.fetch fixtures --from "$FIXTURES_FROM" --to "$(date -u -d '+9 days' +%F)"
-          # cotes courantes des matchs à venir : un appel par tournoi (quelques secondes)
-          python3 -m betting.fetch upcoming --days 7 --refresh-stale 2 --max-requests 60
-          # historiques complets (environ 6,5 s par match, non décomptés) dès qu'un match terminé n'a pas le sien, à
-          # n'importe quel passage : la clôture Winamax et le règlement n'attendent pas un créneau du matin
-          eval "$(python3 -m betting.cycle plan --stage history)"
-          if [ "$HISTORY" = 1 ]; then python3 -m betting.fetch history --max-requests 400; fi
-          python3 -m betting.fetch views
-          python3 -m betting.fetch match
-          python3 -m betting.fetch status
+          python3 -m betting.collect run ${ESSAI:+--max-requests 2 --soon-hours 96 --no-history}
 
-      - name: "Référence sharp (The Odds API : Pinnacle, Betfair Exchange)"
+      - name: "Référence sharp (The Odds API : Pinnacle, Betfair Exchange) et secours Winamax"
+        id: sharp
+        continue-on-error: true
         # Un passage par jour (le premier passage du cycle à partir de 09 h UTC), rencontres des 24 h suivantes : un crédit par
         # marché et par compétition ayant une rencontre dans la fenêtre (3 marchés), de l'ordre de 300 crédits par mois pour un
-        # plan gratuit de 500, réserve de 25. Écrit dans l'archive sous les bookmakers pinnacle / betfair-ex.
+        # plan gratuit de 500, réserve de 25. Écrit dans l'archive sous les bookmakers pinnacle / betfair-ex. Winamax (FR) est
+        # demandé dans le même appel, sans crédit de plus : contrôle d'OddsPapi, et secours des rencontres qu'il n'a pas relevées.
         env:
+          BETTING_WINAMAX_FALLBACK: ${{ vars.BETTING_WINAMAX_FALLBACK || 'on' }}
           THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
         run: |
           if [ -z "$THE_ODDS_API_KEY" ]; then echo "::warning::Secret THE_ODDS_API_KEY absent : pas de référence sharp, donc aucun pari validé."; exit 0; fi
           cd scripts
-          python3 -m betting.sharpfeed pull --daily --hours 24 --not-before 09:00 || echo "::warning::référence sharp indisponible à ce passage (voir ci-dessus)"
+          code=0
+          if [ -n "$ESSAI" ]; then python3 -m betting.sharpfeed pull --hours 96 --competitions ENG,ENG2 || code=$?
+          else python3 -m betting.sharpfeed pull --daily --hours 24 --not-before 09:00 || code=$?; fi
           python3 -m betting.sharpfeed status
+          exit $code
+
+      - name: Vues dérivées et appariement avec les matchs PitchAPI
+        run: |
+          cd scripts
+          python3 -m betting.fetch views
+          python3 -m betting.fetch match
 
       - name: Résultats de la veille (ESPN) et règlement
+        id: resultats
+        continue-on-error: true
         run: |
           cd scripts
           python3 -m betting.results_web --date "$(date -u -d '-1 day' +%F)"
@@ -126,8 +144,8 @@ jobs:
           python3 -m betting.results_web --refresh-incomplete 14
 
       - name: Suggestions, journal, bilan, historique des soirées, export
-        env:
-          ODDSPAPI_API_KEY: ${{ secrets.ODDSPAPI_API_KEY }}
+        id: suggestions
+        continue-on-error: true
         run: |
           cd scripts
           # rejeu relancé quand le bilan manque ou vient d'un autre moteur (empreinte des sources et des paramètres figés)
@@ -139,10 +157,17 @@ jobs:
           python3 -m betting.evening rebuild
           python3 -m betting.evening settle --pending   # soirées saisies à la main : combinés à cheval sur deux soirs, résultats tardifs
           python3 -m betting.product export
+          python3 -m betting.collect annotate   # état de la collecte affiché avec les suggestions
 
       - name: Publication de l'archive du Labo (release privée)
-        # entrées publiées : betting/archive.py:PUBLISHED (dont phase2/, sans ses tables *_rows.parquet fournies par l'amorce)
+        # entrées publiées : betting/archive.py:PUBLISHED (dont phase2/, sans ses tables *_rows.parquet fournies par l'amorce).
+        # Les cotes reçues sont toujours sauvées : une étape de suggestions en échec ne doit pas faire dépenser le quota deux fois.
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' && !inputs.essai }}
         run: |
+          if [ "${{ steps.suggestions.outcome }}" != "success" ]; then
+            for d in journal product; do rm -rf ".research/betting/$d"; if [ -d "$RUNNER_TEMP/avant/$d" ]; then cp -a "$RUNNER_TEMP/avant/$d" .research/betting/; fi; done
+            echo "::warning::suggestions en échec : journal et bilan d'avant ce passage conservés"
+          fi
           (cd scripts && python3 -m betting.archive pack "$GITHUB_WORKSPACE/betting-odds.tar.gz")
           gh release view betting-odds --repo "$DATA_REPO" >/dev/null 2>&1 || gh release create betting-odds --repo "$DATA_REPO" --title "Labo paris — archive de cotes" --notes "Archive privée du Labo paris (cotes Winamax FR via OddsPapi, journal, historique des soirées), mise à jour par betting-odds.yml" --prerelease
           gh release upload betting-odds betting-odds.tar.gz --repo "$DATA_REPO" --clobber
@@ -151,4 +176,13 @@ jobs:
         # scripts/release.py patch : un seul fichier de l'archive en ligne est remplacé, sans toucher aux dates des
         # données ni à la sauvegarde. Si la mise à jour des données a publié entre la lecture et la bascule, le patch
         # est abandonné (l'archive fraîche reste en ligne) et le prochain passage du Labo le refait.
+        if: ${{ !cancelled() && steps.suggestions.outcome == 'success' && !inputs.essai }}
         run: python3 scripts/release.py patch --file forecast/suggestions/index.json --source public/data/forecast/suggestions/index.json
+
+      - name: Verdict du passage
+        if: ${{ !cancelled() }}
+        env:
+          ETAPES: "cotes=${{ steps.cotes.outcome }} reference=${{ steps.sharp.outcome }} resultats=${{ steps.resultats.outcome }} suggestions=${{ steps.suggestions.outcome }}"
+        run: |
+          echo "$ETAPES"
+          case "$ETAPES" in *=failure*) echo "::error::Passage incomplet, voir les étapes en échec : $ETAPES"; exit 1;; esac

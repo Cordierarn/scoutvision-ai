@@ -41,6 +41,16 @@ const oldIndex = { ...index, matches: [oldMatch], profiles: [...index.profiles, 
     odds: 3.89, jointP: 0.234, jointModel: 0.275, ev: -0.09, stakeFraction: 0.005, stakeMode: 'fixed' }] }] } as unknown as SuggestionsIndex;
 
 describe('Suggestions (rendu statique)', () => {
+  it('dit quand la collecte des cotes est limitée, épuisée ou en échec, et ne dit rien sinon', () => {
+    const quota = { plan: 'free', limit: 250, used: 248, resetsAt: '2027-01-01T00:00:00+00:00' };
+    const base = { at: '2026-12-23T13:00:00Z', refreshed: [], reason: 'x', lastPullAt: '2026-12-08T05:30:00Z', quota };
+    const render = (collection?: SuggestionsIndex['collection']) => renderToStaticMarkup(<SuggestionsControls index={{ ...index, collection }} profile="equilibre" onProfile={() => {}} bankrollInput="300" bankroll={300} onBankroll={() => {}} />);
+    expect(render({ ...base, status: 'exhausted' })).toMatch(/role="status"[^>]*>Cotes Winamax limitées : le quota mensuel du fournisseur est épuisé, il est remis à zéro le 1(er)? janvier/);
+    expect(render({ ...base, status: 'error' })).toContain('La collecte des cotes a échoué au dernier passage');
+    expect(render({ ...base, status: 'limited' })).toContain('Collecte des cotes limitée par le quota');
+    for (const c of [undefined, { ...base, status: 'complete' as const }, { ...base, status: 'unknown' as const }]) expect(render(c)).not.toContain('role="status"');
+  });
+
   it('affiche les suggestions du profil choisi avec la mise en euros', () => {
     const html = renderToStaticMarkup(<SuggestionsBlock match={match} profile="equilibre" bankroll={300} open now={NOW} />);
     expect(html).toContain('Plus de 2,5 buts');

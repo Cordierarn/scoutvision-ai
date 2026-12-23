@@ -13,6 +13,7 @@ import datetime as dt
 import json
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import pandas as pd
@@ -167,6 +168,63 @@ class DailyBudgetTests(unittest.TestCase):
         self.assertEqual(per_day, {dt.date(2026, 11, 7): 6, dt.date(2026, 11, 8): 0})
 
 
+class WinamaxFallbackTests(unittest.TestCase):
+    """Winamax (FR) demandé dans le même appel : secours daté de la source, jamais mélangé à un relevé OddsPapi en cours."""
+
+    def books(self, at="2026-11-07T11:58:00Z", price=1.9):
+        m = {"key": "h2h", "outcomes": [{"name": "Club Alpha", "price": price}, {"name": "Beta United", "price": 4.4}, {"name": "Draw", "price": 3.6}]}
+        t = {"key": "totals", "last_update": at, "outcomes": [{"name": "Over", "price": 1.9, "point": 2.5}, {"name": "Under", "price": 1.8, "point": 2.5}]}
+        return [{"key": "winamax_fr", "markets": [{**m, **({"last_update": at} if at else {})}, t]},
+                {"key": "pinnacle", "markets": [m]}]
+
+    def snaps(self, **k):
+        return sharpfeed.events_to_snapshots([event("Club Alpha", "Beta United", books=self.books(**k))], FIXTURES, CAT, "ENG", NOW)[0]
+
+    def recent(self, at, price=1.9, source="live"):
+        s = pd.DataFrame([{"fixture_id": "f1", "bookmaker": "winamax.fr", "market_id": 101, "outcome_id": 101, "player_id": None, "created_at": pd.Timestamp(at), "price": price, "source": source}])
+        return sharpfeed.recent_winamax(s, pd.Timestamp(NOW))
+
+    def test_fallback_keeps_the_time_the_source_saw_the_price(self):
+        out, report = sharpfeed.split_winamax(self.snaps(), self.recent("2026-11-07T08:00:00Z"), CAT)      # relevé OddsPapi de 4 h : périmé
+        w = out[out["bookmaker"] == "winamax.fr"]
+        self.assertEqual((len(w), set(w["market_id"]), set(w["source"])), (3, {101}, {"the-odds-api"}))       # 1N2 seulement
+        self.assertTrue((w["created_at"] == pd.Timestamp("2026-11-07T11:58:00Z")).all())                      # jamais l'heure de l'appel
+        self.assertEqual((report["fixtures"], report["prices"], report["served"]), (1, 3, {"1x2": 3, "totals": 2}))
+        self.assertEqual(len(out[out["bookmaker"] == "pinnacle"]), 3)
+
+    def test_no_source_time_no_price_and_a_future_time_is_capped(self):
+        w = self.snaps(at=None)
+        self.assertEqual(set(w[w["bookmaker"] == "winamax.fr"]["market_id"]), set())
+        late = self.snaps(at="2026-11-07T18:00:00Z")
+        self.assertTrue((late["created_at"] <= pd.Timestamp(NOW)).all())
+
+    def test_a_recent_oddspapi_reading_is_never_overwritten_only_compared(self):
+        out, report = sharpfeed.split_winamax(self.snaps(price=1.9), self.recent("2026-11-07T11:30:00Z", price=1.9), CAT)
+        self.assertEqual(set(out["bookmaker"]), {"pinnacle"})
+        self.assertEqual(report["control"], {"1x2": [1, 1, 0.0]})
+        _, report = sharpfeed.split_winamax(self.snaps(price=1.9), self.recent("2026-11-07T11:30:00Z", price=2.0), CAT)
+        self.assertEqual(report["control"]["1x2"][:2], [1, 0])
+        self.assertTrue(self.recent("2026-11-07T11:30:00Z", source="the-odds-api").empty)                    # le secours ne se compare pas à lui-même
+
+    def test_flag_is_off_unless_set_to_on(self):
+        for value, expected in ((None, False), ("off", False), ("", False), ("on", True), ("ON", True)):
+            env = {} if value is None else {sharpfeed.FALLBACK_ENV: value}
+            with unittest.mock.patch.dict("os.environ", env, clear=True):
+                self.assertEqual(sharpfeed.fallback_enabled(), expected)
+
+    def test_exhausted_credits_are_expected_a_refused_key_is_not(self):
+        def client(status, body, remaining=100):
+            http = lambda url, params: (status, {}, json.dumps(body).encode())
+            return sharpfeed.TheOddsApiClient("cle-test", http=http, credits=sharpfeed.Credits(path=None, month="2026-11", remaining=remaining), now=lambda: NOW)
+        with self.assertRaises(sharpfeed.CreditsExhausted):
+            client(200, [], remaining=26).odds("soccer_epl")
+        with self.assertRaises(sharpfeed.CreditsExhausted):
+            client(401, {"error_code": "OUT_OF_USAGE_CREDITS"}).odds("soccer_epl")
+        with self.assertRaises(sharpfeed.SharpFeedError) as ctx:
+            client(401, {"error_code": "INVALID_KEY"}).odds("soccer_epl")
+        self.assertNotIsInstance(ctx.exception, sharpfeed.CreditsExhausted)
+
+
 class OddsPapiRestrictedTests(unittest.TestCase):
     def test_restricted_bookmakers_are_dropped_and_the_call_retried(self):
         self.assertEqual(cl.restricted_bookmakers('{"error":{"message":"Restricted bookmaker(s).","code":"RESTRICTED_ACCESS","details":"Restricted bookmakers: pinnacle, betfair-ex. You do not have access to these bookmakers."}}'),
@@ -175,20 +233,20 @@ class OddsPapiRestrictedTests(unittest.TestCase):
 
         def http(url, params):
             calls.append(dict(params))
-            if "pinnacle" in params["bookmakers"]:
-                return 403, {}, json.dumps({"error": {"message": "Restricted bookmaker(s).", "code": "RESTRICTED_ACCESS", "details": "Restricted bookmakers: pinnacle, betfair-ex. You do not have access to these bookmakers."}}).encode()
+            if "winamax.fr" not in params.get("bookmaker", params.get("bookmakers", "")):
+                return 403, {}, json.dumps({"error": {"message": "Restricted bookmaker(s).", "code": "RESTRICTED_ACCESS", "details": f"Restricted bookmakers: {params.get('bookmaker')}. You do not have access to these bookmakers."}}).encode()
             return 200, {}, json.dumps([{"fixtureId": "f1", "tournamentId": 17, "startTime": "2026-11-07T15:00:00Z", "bookmakerOdds": {"winamax.fr": {"markets": {}}}}]).encode()
 
         quota = cl.Quota(path=None, budget=5000, used=0, month="2026-11")
         c = cl.OddsPapiClient("cle-test", cache_dir=None, quota=quota, http=http, sleep=lambda s: None, clock=lambda: 0.0, now=lambda: NOW)
         out = c.odds_by_tournaments([17], ["winamax.fr", "pinnacle", "betfair-ex"])
         self.assertEqual([f["fixtureId"] for f in out], ["f1"])
-        self.assertEqual([p["bookmakers"] for p in calls], ["winamax.fr,pinnacle,betfair-ex", "winamax.fr"])
+        self.assertEqual([p["bookmaker"] for p in calls], ["winamax.fr", "pinnacle", "betfair-ex"])    # un bookmaker par requête
         self.assertEqual(c.restricted, {"pinnacle", "betfair-ex"})
         c.odds_by_tournaments([17], ["winamax.fr", "pinnacle"])                                        # appris : plus de tentative inutile
-        self.assertEqual(calls[-1]["bookmakers"], "winamax.fr")
+        self.assertEqual(calls[-1]["bookmaker"], "winamax.fr")
         self.assertIsNone(c.historical_odds("f1", ["pinnacle"]))                                      # plus aucun bookmaker : rien demandé
-        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(calls), 4)
 
 
 if __name__ == "__main__":

@@ -18,7 +18,17 @@ Crédits : un appel coûte un crédit par marché demandé (3 par sport et par p
 500 par mois, lus dans les en-têtes `x-requests-*`. Seuls les sports avec une rencontre dans la fenêtre sont
 appelés, et une réserve de 25 crédits est gardée. Le cycle fait un passage par jour sur les rencontres des 24 h
 suivantes (`daily_pull_due`, `credits_per_day`), de l'ordre de 300 crédits par mois sur le calendrier réel. Clé dans `THE_ODDS_API_KEY` (variable d'environnement ou
-`.env.local`, jamais affichée). Les prix sont datés de l'heure de l'appel : attestés à cet instant, comme les
+`.env.local`, jamais affichée). Conditions lues le 23 décembre 2026 (the-odds-api.com/terms-and-conditions.html, version
+du 31 août 2026) : conservation illimitée, usage dans une application et calculs dérivés permis ; revente des données
+brutes interdite.
+
+Secours Winamax (`BETTING_WINAMAX_FALLBACK=on`, désactivé sinon) : Winamax (FR) est demandé dans le même appel, sans crédit de
+plus (jusqu'à dix bookmakers comptent pour une région). Ses prix servent d'abord de contrôle (écart avec OddsPapi, en
+agrégat) ; ils ne sont écrits que pour une rencontre sans relevé OddsPapi de moins de 2 h, à la date où The Odds API a vu
+la cote (`last_update` du marché, jamais l'heure de l'appel), et avec leur source. Seuls les marchés de `WINAMAX_MARKETS`, dont les
+règles sont les mêmes des deux côtés, servent de secours ; les autres ne sont que comparés.
+
+Les prix de référence sont datés de l'heure de l'appel : attestés à cet instant, comme les
 cotes courantes Winamax. Betfair : prix « back » bruts (les marchés `*_lay` sont ignorés), sans commission.
 """
 
@@ -34,7 +44,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import RESEARCH, TOURNAMENTS
+from . import BOOKMAKER, RESEARCH, TOURNAMENTS
 from . import archive
 from .catalogue import load as load_catalogue
 from .env import load_env_file
@@ -44,6 +54,10 @@ KEY_NAME = "THE_ODDS_API_KEY"
 BASE_URL = "https://api.the-odds-api.com/v4"
 REGION = "eu"
 BOOKMAKERS = {"pinnacle": "pinnacle", "betfair_ex_eu": "betfair-ex"}     # clé The Odds API → nom dans l'archive
+WINAMAX_KEY = "winamax_fr"                       # secours et contrôle du bookmaker d'exécution (BETTING_WINAMAX_FALLBACK)
+WINAMAX_MARKETS = ("1x2",)                       # 1N2 du temps réglementaire : même règle chez les deux fournisseurs
+FALLBACK_ENV = "BETTING_WINAMAX_FALLBACK"
+FALLBACK_MAX_AGE = dt.timedelta(hours=2)         # = suggest.MAX_AGE : au-delà, une cote n'est plus évaluée par le moteur
 MARKETS = ("h2h", "totals", "spreads")
 SPORT_KEYS = {"ENG": "soccer_epl", "ESP": "soccer_spain_la_liga", "GER": "soccer_germany_bundesliga", "ITA": "soccer_italy_serie_a",
               "FRA": "soccer_france_ligue_one", "ENG2": "soccer_efl_champ", "POR": "soccer_portugal_primeira_liga", "NED": "soccer_netherlands_eredivisie",
@@ -60,11 +74,20 @@ STRONG_THRESHOLD = 0.8       # un côté sûr suffit quand il désigne une seule
 KICKOFF_TOLERANCE = dt.timedelta(hours=2)
 CREDITS = RESEARCH / "quota_theoddsapi.json"
 ALIASES = RESEARCH / "aliases_theoddsapi.json"     # nom The Odds API → nom OddsPapi, appris
+UNMATCHED = RESEARCH / "unmatched_theoddsapi.json"  # rencontres non appariées du dernier relevé (noms réels : archive privée)
 SOURCE = "the-odds-api"
 
 
 class SharpFeedError(RuntimeError):
     pass
+
+
+class CreditsExhausted(SharpFeedError):
+    """Crédits du mois épuisés ou réserve atteinte : état prévu, signalé, sans échec du passage."""
+
+
+def fallback_enabled() -> bool:
+    return os.environ.get(FALLBACK_ENV, "").strip().lower() == "on"
 
 
 def api_key() -> str:
@@ -137,7 +160,7 @@ class TheOddsApiClient:
         """Cotes courantes d'un sport pour les bookmakers demandés ; coûte len(markets) crédits."""
         cost = len(markets)
         if self.credits.available - cost < RESERVE:
-            raise SharpFeedError(f"Crédits The Odds API insuffisants ({self.credits.available} disponibles, réserve {RESERVE}) : appel {sport} refusé.")
+            raise CreditsExhausted(f"Crédits The Odds API insuffisants ({self.credits.available} disponibles, réserve {RESERVE}) : appel {sport} refusé.")
         params = {"regions": REGION, "markets": ",".join(markets), "bookmakers": ",".join(bookmakers), "oddsFormat": "decimal", "apiKey": self._key}
         status, headers, body = self._http(f"{self.base_url}/sports/{sport}/odds", params)
         at = self._now().isoformat(timespec="seconds")
@@ -145,6 +168,9 @@ class TheOddsApiClient:
             self.credits.charge(sport, cost, headers, at)
             return json.loads(body.decode("utf-8"))
         text = _redact(body.decode("utf-8", "replace")[:300], self._key)
+        if "OUT_OF_USAGE_CREDITS" in text:           # servi en 401 ou en 429
+            self.credits.charge(sport, 0, headers, at)
+            raise CreditsExhausted(f"The Odds API : crédits du mois épuisés ({status})")
         if status == 401:
             raise SharpFeedError(f"The Odds API refuse la clé (401) : {text}")
         if status == 429 or status == 422:
@@ -212,8 +238,9 @@ def match_fixture(event: dict, fixtures: pd.DataFrame, competition: str, aliases
 
 def events_to_snapshots(events: list[dict], fixtures: pd.DataFrame, cat, competition: str, observed_at: dt.datetime,
                         aliases: dict[str, str] | None = None) -> tuple[pd.DataFrame, dict]:
-    """Relevés (schéma de l'archive) des bookmakers de référence ; `report` : rencontres appariées ou non,
-    marchés sans équivalent au catalogue. `aliases` est enrichi des noms appris."""
+    """Relevés (schéma de l'archive) des bookmakers de référence, et de Winamax s'il a été demandé (daté du `last_update` du
+    marché, sauté sans cette date) ; `report` : rencontres appariées ou non, marchés sans équivalent au catalogue. `aliases`
+    est enrichi des noms appris."""
     idx = catalogue_index(cat)
     rows, report = [], {"events": len(events), "matched": 0, "unmatched": [], "unknownMarkets": 0, "prices": 0}
     at = observed_at.isoformat()
@@ -225,13 +252,18 @@ def events_to_snapshots(events: list[dict], fixtures: pd.DataFrame, cat, competi
         report["matched"] += 1
         home, away = ev["home_team"], ev["away_team"]
         for bk in ev.get("bookmakers", []):
-            name = BOOKMAKERS.get(bk.get("key"))
+            name = BOOKMAKER if bk.get("key") == WINAMAX_KEY else BOOKMAKERS.get(bk.get("key"))
             if name is None:
                 continue
             for mk in bk.get("markets", []):
                 key = mk.get("key")
                 if key not in MARKETS:            # marchés « lay » de l'exchange et autres : ignorés
                     continue
+                stamp = at
+                if name == BOOKMAKER:
+                    if not mk.get("last_update"):
+                        continue
+                    stamp = min(pd.Timestamp(mk["last_update"]), pd.Timestamp(observed_at)).isoformat()
                 outs = mk.get("outcomes", [])
                 if key == "h2h":
                     market = idx.get(("1x2", 0.0))
@@ -258,14 +290,40 @@ def events_to_snapshots(events: list[dict], fixtures: pd.DataFrame, cat, competi
                     oid = _outcome_id(market, n)
                     if oid is None or not isinstance(price, (int, float)) or price <= 1.0:
                         continue
-                    rows.append((fx.fixture_id, name, int(market.market_id), oid, None, at, float(price), None, True, SOURCE))
+                    rows.append((fx.fixture_id, name, int(market.market_id), oid, None, stamp, float(price), None, True, SOURCE))
                     report["prices"] += 1
     df = pd.DataFrame(rows, columns=archive.SNAPSHOT_COLUMNS)
     if not df.empty:
-        df["created_at"] = pd.to_datetime(df["created_at"], utc=True)
+        df["created_at"] = pd.to_datetime(df["created_at"], utc=True, format="ISO8601")
         df["limit"] = pd.to_numeric(df["limit"], errors="coerce")
         df = df.sort_values(archive.SNAPSHOT_KEY).reset_index(drop=True)
     return df, report
+
+
+def recent_winamax(snaps: pd.DataFrame, now: pd.Timestamp) -> pd.DataFrame:
+    """Dernière cote Winamax d'OddsPapi par issue, pour les rencontres relevées il y a moins de 2 h."""
+    w = snaps[(snaps["bookmaker"] == BOOKMAKER) & (snaps["source"] != SOURCE) & (snaps["created_at"] <= now)
+              & (snaps["created_at"] >= now - pd.Timedelta(FALLBACK_MAX_AGE))]
+    return w.sort_values("created_at").groupby(["fixture_id", "market_id", "outcome_id"], as_index=False)["price"].last()
+
+
+def split_winamax(snaps: pd.DataFrame, recent: pd.DataFrame, cat) -> tuple[pd.DataFrame, dict]:
+    """Sépare les prix Winamax de The Odds API : gardés seulement pour les rencontres qu'OddsPapi n'a pas relevées depuis 2 h
+    (`recent`) et les marchés de `WINAMAX_MARKETS`, jamais mélangés à un relevé OddsPapi en cours (le moteur tiendrait alors les
+    autres marchés pour retirés). Partout ailleurs ils servent de contrôle : par type de marché, issues communes, cotes
+    identiques et somme des écarts relatifs."""
+    is_w = snaps["bookmaker"] == BOOKMAKER
+    w, others = snaps[is_w], snaps[~is_w]
+    kind = lambda ids: ids.map(lambda m: cat[int(m)].market_type if int(m) in cat else "?")
+    kept = w[~w["fixture_id"].isin(set(recent["fixture_id"])) & kind(w["market_id"]).isin(WINAMAX_MARKETS)] if len(w) else w
+    both = w.merge(recent, on=["fixture_id", "market_id", "outcome_id"], suffixes=("", "_oddspapi"))
+    control = {}
+    if len(both):
+        gap = (both["price"] / both["price_oddspapi"] - 1.0).abs()
+        for k, g in gap.groupby(kind(both["market_id"])):
+            control[k] = [int(len(g)), int((g < 0.0005).sum()), float(g.sum())]
+    report = {"fixtures": int(kept["fixture_id"].nunique()), "prices": int(len(kept)), "served": kind(w["market_id"]).value_counts().to_dict() if len(w) else {}, "control": control}
+    return pd.concat([others, kept], ignore_index=True) if len(kept) else others, report
 
 
 def sports_to_pull(fixtures: pd.DataFrame, now: pd.Timestamp, hours: float) -> list[str]:
@@ -304,7 +362,7 @@ def credits_per_day(fixtures: pd.DataFrame, start: dt.date, end: dt.date, hours:
 # ----- ligne de commande -----
 
 def cmd_pull(args) -> int:
-    from .fetch import SnapshotBuffer, _odds_path, archive_lock, load_fixtures
+    from .fetch import SnapshotBuffer, _odds_path, archive_lock, load_fixtures, load_snapshots
     fixtures = load_fixtures()
     if fixtures.empty:
         print("Aucune rencontre OddsPapi en archive : lancer `betting.fetch fixtures` d'abord.")
@@ -316,26 +374,41 @@ def cmd_pull(args) -> int:
         if not due:
             return 0
     comps = sports_to_pull(fixtures, now, args.hours)
+    if args.competitions:
+        comps = [c for c in comps if c in args.competitions.split(",")]
     markets = tuple(args.markets.split(","))
+    fallback = fallback_enabled()
+    books = tuple(BOOKMAKERS) + ((WINAMAX_KEY,) if fallback else ())
     client = TheOddsApiClient()
     print(f"{len(comps)} compétition(s) avec une rencontre sous {args.hours:g} h : {', '.join(comps) or 'aucune'} ; "
           f"{len(markets)} crédit(s) par compétition, {client.credits.available} disponibles", flush=True)
     cat = load_catalogue()
     aliases = load_aliases()
     known = len(aliases)
-    buffer, totals = SnapshotBuffer(every=10_000), {"matched": 0, "events": 0, "prices": 0, "unmatched": []}
+    buffer, totals, error = SnapshotBuffer(every=10_000), {"matched": 0, "events": 0, "prices": 0, "unmatched": []}, None
+    winamax = {"fixtures": 0, "prices": 0, "served": {}, "control": {}}
     with archive_lock():
         for comp in comps:
             try:
-                events = client.odds(SPORT_KEYS[comp], markets)
-            except SharpFeedError as exc:
-                print(str(exc))
+                events = client.odds(SPORT_KEYS[comp], markets, books)
+            except CreditsExhausted as exc:
+                print(f"::warning::{exc}")
+                break
+            except Exception as exc:  # clé refusée, panne, réponse illisible : les compétitions déjà relevées restent écrites
+                error = exc if isinstance(exc, SharpFeedError) else SharpFeedError(f"The Odds API injoignable ({type(exc).__name__})")
                 break
             observed = dt.datetime.now(dt.timezone.utc)
             snaps, report = events_to_snapshots(events, fixtures, cat, comp, observed, aliases)
+            if fallback and not snaps.empty:
+                snaps, w = split_winamax(snaps, recent_winamax(load_snapshots([comp]), pd.Timestamp(observed)), cat)
+                winamax["fixtures"] += w["fixtures"]; winamax["prices"] += w["prices"]
+                for k, n in w["served"].items():
+                    winamax["served"][k] = winamax["served"].get(k, 0) + n
+                for k, v in w["control"].items():
+                    winamax["control"][k] = [x + y for x, y in zip(winamax["control"].get(k, [0, 0, 0.0]), v)]
             for key in ("matched", "events", "prices"):
                 totals[key] += report[key]
-            totals["unmatched"] += [f"{comp} : {u}" for u in report["unmatched"]]
+            totals["unmatched"] += [{"competition": comp, "event": u} for u in report["unmatched"]]
             for season, part in snaps.groupby(snaps["fixture_id"].map(fixtures.set_index("fixture_id")["season"])):
                 buffer.add(part, _odds_path(comp, str(season)))
             print(f"  {comp:5s} {report['matched']}/{report['events']} rencontres appariées, {report['prices']} prix, {report['unknownMarkets']} marché(s) sans équivalent", flush=True)
@@ -343,9 +416,16 @@ def cmd_pull(args) -> int:
     if len(aliases) > known:
         save_aliases(aliases)
         print(f"{len(aliases) - known} alias de nom appris ({ALIASES.name})")
-    if totals["unmatched"]:
-        print("Non appariées : " + " ; ".join(totals["unmatched"][:10]) + (" …" if len(totals["unmatched"]) > 10 else ""))
+    if totals["unmatched"]:           # noms gardés dans l'archive privée : ce journal d'exécution est public
+        UNMATCHED.write_text(json.dumps(totals["unmatched"], ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"{len(totals['unmatched'])} rencontre(s) non appariée(s), listées dans {UNMATCHED.name}")
     print(f"{totals['matched']}/{totals['events']} rencontres, {totals['prices']} prix, {added} relevés ajoutés ; crédits {client.credits.used} utilisés, {client.credits.available} disponibles")
+    if fallback:
+        control = " ; ".join(f"{k} : {eq}/{n} cotes identiques, écart moyen {gap / n * 100:.2f} %" for k, (n, eq, gap) in sorted(winamax["control"].items())) or "aucune cote commune"
+        print(f"Winamax par The Odds API : {winamax['served'] or 'aucun prix'} ; secours sur {winamax['fixtures']} rencontre(s) ({winamax['prices']} prix) ; contrôle face à OddsPapi : {control}")
+    if error is not None:
+        print(f"::error::{error}")
+        return 1
     return 0
 
 
@@ -366,7 +446,7 @@ def cmd_status(args) -> int:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("pull"); p.add_argument("--hours", type=float, default=DAILY_HOURS); p.add_argument("--markets", default=",".join(MARKETS))
+    p = sub.add_parser("pull"); p.add_argument("--hours", type=float, default=DAILY_HOURS); p.add_argument("--markets", default=",".join(MARKETS)); p.add_argument("--competitions", help="limiter à ces compétitions (essai)")
     p.add_argument("--daily", action="store_true", help="un seul passage par jour, à partir de --not-before (UTC)")
     p.add_argument("--not-before", default=DAILY_NOT_BEFORE.strftime("%H:%M")); p.set_defaults(fn=cmd_pull)
     p = sub.add_parser("status"); p.set_defaults(fn=cmd_status)

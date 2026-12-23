@@ -57,16 +57,28 @@ def flatten_historical(payload: dict, source: str = "historical") -> pd.DataFram
     return df
 
 
+def _offered(node: dict, *keys: str) -> bool:
+    """Drapeaux d'OddsPapi : une cote n'est jouable que si le bookmaker est relevé, non suspendu, le marché et l'issue actifs.
+    Un drapeau absent ne retire rien."""
+    return all(node.get(k) is not False for k in keys) and node.get("suspended") is not True
+
+
 def flatten_live(fixture: dict, observed_at: dt.datetime | None = None, stamp: str = "changed") -> pd.DataFrame:
     """Aplatit une rencontre de `/odds-by-tournaments` (cotes courantes) dans le même schéma. La date du relevé
     est `changedAt` (dernier changement de prix chez le bookmaker) ou, avec `stamp="observed"`, l'heure de
-    l'appel : le prix est alors attesté à cet instant, comme un relevé de `/historical-odds`."""
+    l'appel : le prix est alors attesté à cet instant, comme un relevé de `/historical-odds`. Une cote que le bookmaker ne
+    propose plus (rencontre ou marché suspendu, issue retirée, bookmaker non relevé) n'est pas une cote courante : elle n'est
+    pas écrite, et le moteur la traite comme retirée (`product.outcomes_from_snapshots`)."""
     rows = []
     for bookmaker, bk in (fixture.get("bookmakerOdds") or {}).items():
+        if not _offered(bk, "bookmakerIsActive"):
+            continue
         for market_id, market in (bk.get("markets") or {}).items():
+            if not _offered(market, "marketActive"):
+                continue
             for outcome_id, outcome in (market.get("outcomes") or {}).items():
                 for player_id, o in (outcome.get("players") or {}).items():
-                    if o.get("price") is None:
+                    if o.get("price") is None or not _offered(o, "active"):
                         continue
                     at = observed_at.isoformat() if stamp == "observed" and observed_at else o.get("changedAt") or (observed_at.isoformat() if observed_at else None)
                     if at is None:
@@ -175,6 +187,7 @@ def season_of(start_time: pd.Timestamp) -> str:
 # et `pool_weights.json` ; ses tables de lignes (`*_rows.parquet`, recherche, fournies par l'amorce) n'y sont pas.
 PUBLISHED = ("odds", "views", "journal", "product", "phase2", "fixtures.parquet", "matches.parquet", "match_failures.parquet",
              "aliases.json", "aliases_theoddsapi.json", "history_fetched.json", "cycle_log.json", "quota.json", "quota_theoddsapi.json",
+             "collect_state.json", "unmatched_theoddsapi.json",
              "results_web.parquet", "markets_catalogue.json")
 UNPUBLISHED = ("phase2/*_rows.parquet",)
 
