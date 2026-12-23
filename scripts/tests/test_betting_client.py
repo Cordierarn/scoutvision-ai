@@ -109,8 +109,7 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(c.markets(), c.markets())  # catalogue relu du cache
             self.assertEqual(len(http.calls), 3)
             self.assertEqual(c.cache_hits, 1)
-            self.assertEqual(c.quota.used, 3)
-            self.assertEqual(c.quota.used, len(http.calls))
+            self.assertEqual(c.quota.used, 1)       # /historical-odds n'est jamais décompté (règle publiée, vérifiée sur le serveur)
             cached = Path(tmp).rglob("*.json")
             self.assertTrue(all(KEY not in p.read_text() for p in cached))
 
@@ -131,6 +130,49 @@ class ClientTests(unittest.TestCase):
         self.assertNotIn("api_key", acc)
         self.assertNotIn("email", acc)
         self.assertEqual(acc["subscriptions"][0]["plan"], "free")
+
+    def test_account_is_never_refused_and_never_counted(self):
+        """Panne du 8 au 23 décembre 2026 : quota local à 248/250, `/account` refusé, donc jamais de remise à zéro vue."""
+        c, http, _ = make_client([(200, {"subscriptions": [{"plan": "free", "request_count": 0, "request_limit": 250}]})], budget=250, used=248)
+        self.assertEqual(c.account()["subscriptions"][0]["request_count"], 0)
+        self.assertEqual((len(http.calls), c.quota.used), (1, 248))
+
+    def test_history_is_free_but_closed_once_the_quota_is_used_up(self):
+        c, http, _ = make_client([(200, {"fixtureId": "f1", "bookmakers": {}})], budget=250, used=249)
+        c.historical_odds("f1", ["w"])
+        self.assertEqual(c.quota.used, 249)
+        c2, http2, _ = make_client([], budget=250, used=250)
+        with self.assertRaises(cl.QuotaExceeded):
+            c2.historical_odds("f1", ["w"])
+        self.assertEqual(http2.calls, [])
+
+    def test_exhausted_quota_is_not_retried(self):
+        c, http, sleeps = make_client([(429, {"error": {"code": "REQUEST_LIMIT_EXCEEDED"}})] * 3, used=10)
+        with self.assertRaises(cl.QuotaExceeded):
+            c.get("sports")
+        self.assertEqual((len(http.calls), sleeps, c.quota.remaining), (1, [], 0))
+
+    def test_refused_key_or_plan_is_not_retried(self):
+        for status, code in ((401, "INVALID_API_KEY"), (403, "RESTRICTED_ACCESS")):
+            c, http, _ = make_client([(status, {"error": {"code": code, "message": "Subscription inactive"}})] * 3)
+            with self.assertRaises(cl.AccessRefused):
+                c.get("sports")
+            self.assertEqual(len(http.calls), 1)
+
+    def test_free_plan_history_of_an_unfinished_match(self):
+        body = {"error": {"message": "Restricted access to historical odds.", "code": "RESTRICTED_ACCESS", "details": "Historical odds are only available for finished fixtures on the free plan."}}
+        c, http, _ = make_client([(403, body)])
+        with self.assertRaises(cl.FixtureNotFinished):
+            c.historical_odds("f1", ["winamax.fr"])
+        self.assertEqual(len(http.calls), 1)
+
+    def test_current_odds_ask_five_tournaments_per_request_and_one_bookmaker(self):
+        body = lambda p: [{"fixtureId": f"fx{t}", "tournamentId": int(t), "bookmakerOdds": {p["bookmaker"]: {"markets": {}}}} for t in p["tournamentIds"].split(",")]
+        c, http, _ = make_client([(200, body)] * 3)
+        out = c.odds_by_tournaments(list(range(1, 12)), ["winamax.fr"])
+        self.assertEqual([p["tournamentIds"] for _, p in http.calls], ["1,2,3,4,5", "6,7,8,9,10", "11"])
+        self.assertEqual({p["bookmaker"] for _, p in http.calls}, {"winamax.fr"})
+        self.assertEqual((len(out), c.quota.used), (11, 3))
 
     def test_quota_persists_per_month(self):
         with tempfile.TemporaryDirectory() as tmp:

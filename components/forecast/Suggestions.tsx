@@ -9,7 +9,7 @@
 import React, { useId } from 'react';
 import type { BilanProfile, Suggestion, SuggestionMatch, SuggestionProfile, SuggestionsIndex } from '../../services/replayData';
 import { InfoTip, Panel, Stat, StatStrip } from '../ui';
-import { CIRCUIT_NOTE, PROFILE_HINTS, PROFILE_LABELS, PROFILE_ORDER, bilanLine, formatClv, formatEuros, formatEv, formatOdds, formatPct, formatSignedEuros, oddsAge, sharpLabel, stakeEuros, stakeLabel } from './suggestionsLogic';
+import { CIRCUIT_NOTE, PROFILE_HINTS, PROFILE_LABELS, PROFILE_ORDER, bilanLine, collectionNotice, formatClv, formatEuros, formatEv, formatOdds, formatPct, formatSignedEuros, oddsAge, sharpLabel, stakeEuros, stakeLabel } from './suggestionsLogic';
 
 const evClass = (ev: number) => (ev > 0 ? 'text-pos' : 'text-ink-2');
 
@@ -49,8 +49,10 @@ export const SuggestionsControls: React.FC<{
   const journal = index.journal?.byProfile?.[profile];
   const evenings = index.evenings ?? [];
   const last = evenings[evenings.length - 1];
+  const notice = collectionNotice(index.collection);
   return (
     <Panel title="Suggestions de paris" subtitle={`Cotes ${index.bookmaker}, suggestions calculées le ${new Date(index.generatedAt).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}. ${index.reference ? CIRCUIT_NOTE + ' ' : ''}Mises indicatives sur votre bankroll ; rien n'est placé automatiquement.`}>
+      {notice && <p role="status" className="mb-3 text-xs text-warn">{notice}</p>}
       <ProfileBankroll profile={profile} onProfile={onProfile} bankrollInput={bankrollInput} bankroll={bankroll} onBankroll={onBankroll} />
       {onShowHistory && (
         <p className="text-xs text-ink-3 mt-3">

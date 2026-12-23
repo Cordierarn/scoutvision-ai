@@ -12,8 +12,8 @@ Ligne de commande du Labo paris, phase 1 (tout sous .research/betting/, ignoré 
                                                            pas), du plus récent au plus ancien (1 requête par match) ;
                                                            --refresh-players redemande les matchs archivés sans marché joueur
                                                            --refresh-sharp redemande ceux archivés sans Pinnacle ni Betfair (référence, CLV)
-  python3 -m betting.fetch snapshot                        relevé courant des rencontres à venir (1 requête décomptée par tournoi)
-  python3 -m betting.fetch upcoming [--days 7] [--per-fixture]  cotes courantes des rencontres à venir (un appel par tournoi)
+  python3 -m betting.fetch snapshot                        relevé courant des rencontres à venir (1 requête par lot de 5 tournois)
+  python3 -m betting.fetch upcoming [--days 7] [--per-fixture]  cotes courantes des rencontres à venir (1 requête par lot de 5 tournois)
   python3 -m betting.fetch views                           vues dérivées premier / H−24 / H−1 / dernier avant coup d'envoi
   python3 -m betting.fetch match                           appariement avec les matchs PitchAPI (alias appris)
 
@@ -34,7 +34,7 @@ import pandas as pd
 
 from . import BOOKMAKER, BOOKMAKERS, COMPETITIONS, RESEARCH, ROOT, SHARP_BOOKMAKERS, TOURNAMENTS
 from . import archive, matching
-from .client import OddsPapiClient, QuotaExceeded
+from .client import FixtureNotFinished, OddsPapiClient, QuotaExceeded
 
 FIXTURES = RESEARCH / "fixtures.parquet"
 ODDS = RESEARCH / "odds"
@@ -88,19 +88,27 @@ def cmd_status(args) -> int:
     return 0
 
 
-def cmd_fixtures(args) -> int:
-    client = OddsPapiClient()
+def read_fixtures(client: OddsPapiClient, start: dt.datetime, end: dt.datetime) -> pd.DataFrame:
+    """Lit les rencontres des compétitions du Labo entre `start` et `end` (une requête par fenêtre de 10 jours), les fusionne à
+    l'archive et renvoie toutes les rencontres connues. Le catalogue des marchés est constitué au premier passage."""
     from .catalogue import load as load_catalogue
     load_catalogue(client=client)  # catalogue des marchés conservé dans l'archive (les suggestions n'ont alors plus besoin de la clé)
-    start = dt.datetime.fromisoformat(args.start).replace(tzinfo=dt.timezone.utc)
-    end = dt.datetime.fromisoformat(args.end).replace(tzinfo=dt.timezone.utc)
     raw = client.fixtures(start, end)
     comp_of = {tid: c for c, tid in TOURNAMENTS.items()}
     rows = archive.fixture_rows([f for f in raw if int(f["tournamentId"]) in comp_of], comp_of, season="")
     if not rows.empty:
         rows["season"] = rows["start_time"].map(archive.season_of)
     merged = archive.write_fixtures(rows, FIXTURES)
-    print(f"{len(rows)} rencontres Big 5 dans la fenêtre, {len(merged)} au total ; {client.calls} appels, {client.cache_hits} relus du cache ; quota {client.quota.used}/{client.quota.budget}")
+    print(f"{len(rows)} rencontres du Labo du {start:%Y-%m-%d} au {end:%Y-%m-%d}, {len(merged)} au total", flush=True)
+    return merged
+
+
+def cmd_fixtures(args) -> int:
+    client = OddsPapiClient()
+    start = dt.datetime.fromisoformat(args.start).replace(tzinfo=dt.timezone.utc)
+    end = dt.datetime.fromisoformat(args.end).replace(tzinfo=dt.timezone.utc)
+    read_fixtures(client, start, end)
+    print(f"{client.calls} appels, {client.cache_hits} relus du cache ; quota {client.quota.used}/{client.quota.budget}")
     return 0
 
 
@@ -139,6 +147,12 @@ class SnapshotBuffer:
         return self.added
 
 
+def team_markets(snaps: pd.DataFrame) -> pd.DataFrame:
+    """Relevés utiles au Labo : les marchés joueurs (hors périmètre, jamais lus par le moteur) ne sont pas archivés. Le plan
+    gratuit d'OddsPapi les sert, le plan payant ne les servait pas : l'archive reste homogène."""
+    return snaps[snaps["player_id"].isna()] if not snaps.empty else snaps
+
+
 def load_history_fetched(path: Path = HISTORY_FETCHED) -> dict[str, str]:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
@@ -154,12 +168,75 @@ def history_todo(fixtures: pd.DataFrame, snaps: pd.DataFrame, fetched: dict[str,
     Winamax postérieur au coup d'envoi (`/historical-odds` les inclut), ou quand il a été demandé après le coup d'envoi
     (`fetched`, pour ne pas redemander sans fin un match dont l'historique s'arrête avant)."""
     finished = fixtures[(fixtures["status_id"] == STATUS_FINISHED) & fixtures["competition"].isin(list(competitions))]
+    if finished.empty:
+        return finished
     start = finished.set_index("fixture_id")["start_time"]
     w = snaps[(snaps["bookmaker"] == BOOKMAKER) & snaps["fixture_id"].isin(start.index)]
     after = w[pd.to_datetime(w["created_at"], utc=True) >= w["fixture_id"].map(start)]
     complete = set(after["fixture_id"].unique())
     complete |= {f for f, at in fetched.items() if f in start.index and pd.Timestamp(at) >= start[f]}
     return finished[~finished["fixture_id"].isin(complete)]
+
+
+PRESUMED_FINISHED = pd.Timedelta(hours=3)       # coup d'envoi passé de 3 h : la rencontre est presque toujours terminée
+PRESUMED_WINDOW = pd.Timedelta(days=21)         # au-delà, une rencontre sans statut final a été reportée ou annulée
+
+
+def presume_finished(fixtures: pd.DataFrame, now: pd.Timestamp) -> pd.DataFrame:
+    """Rencontres dont le statut final n'a pas été relu mais dont le coup d'envoi date de 3 h à 21 jours : traitées comme
+    terminées pour demander leur historique (non décompté), sans dépenser une requête pour relire leur statut. C'est le serveur
+    qui tranche : il refuse l'historique d'une rencontre non terminée (`FixtureNotFinished`)."""
+    start = pd.to_datetime(fixtures["start_time"], utc=True)
+    due = fixtures["status_id"].isin([0, 1]) & (start < now - PRESUMED_FINISHED) & (start >= now - PRESUMED_WINDOW)
+    return fixtures.assign(status_id=fixtures["status_id"].where(~due, STATUS_FINISHED))
+
+
+def fetch_histories(client: OddsPapiClient, todo: pd.DataFrame, limit: int, fetched: dict[str, str], players: bool = False) -> dict:
+    """Historiques complets des rencontres de `todo` (du plus récent au plus ancien), écrits par lots ; `fetched` est enrichi
+    après l'écriture. Une rencontre que le serveur ne tient pas pour terminée est sautée et sera redemandée. Un échec est rendu
+    dans `error`, après écriture de ce qui a été reçu. `players` : garder aussi les marchés joueurs (`--refresh-players`)."""
+    count, missing, pending, error, seen = 0, 0, 0, None, {}
+    buffer = SnapshotBuffer()
+    for f in todo.sort_values("start_time", ascending=False).head(limit).itertuples(index=False):
+        try:
+            payload = client.historical_odds(f.fixture_id, list(BOOKMAKERS))
+        except FixtureNotFinished:
+            pending += 1
+            continue
+        except Exception as exc:  # quota, réseau, clé : ce qui est déjà reçu est écrit, l'erreur remonte à l'appelant
+            error = exc
+            break
+        count += 1
+        if count % 25 == 0:
+            print(f"  {count} matchs archivés…", flush=True)
+        if payload is not None:
+            snaps = archive.flatten_historical(payload)
+            buffer.add(snaps if players else team_markets(snaps), _odds_path(f.competition, f.season))
+        else:
+            missing += 1
+        seen[str(f.fixture_id)] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    added = buffer.flush()
+    fetched.update(seen)                   # après l'écriture des relevés : un passage interrompu redemande ses matchs
+    save_history_fetched(fetched)
+    return {"asked": count, "missing": missing, "pending": pending, "added": added, "error": error}
+
+
+def store_current_odds(client: OddsPapiClient, competitions, now: dt.datetime, days: float) -> dict:
+    """Cotes courantes d'un lot de compétitions, écrites aussitôt : {rencontres sous `days` jours avec cotes, par compétition}
+    et relevés ajoutés. Datées de l'heure de l'appel."""
+    comp_of = {TOURNAMENTS[c]: c for c in competitions}
+    horizon = pd.Timestamp(now) + pd.Timedelta(days=days)
+    kept, buffer = {c: 0 for c in competitions}, SnapshotBuffer(every=10_000)
+    for f in client.odds_by_tournaments(list(comp_of), list(BOOKMAKERS)):
+        start, comp = pd.Timestamp(f["startTime"]), comp_of.get(int(f["tournamentId"]))
+        if comp is None or not (pd.Timestamp(now) <= start <= horizon):
+            continue
+        snaps = team_markets(archive.flatten_live(f, now, stamp="observed"))
+        if snaps.empty:
+            continue
+        kept[comp] += 1
+        buffer.add(snaps, _odds_path(comp, archive.season_of(start)))
+    return {"fixtures": kept, "added": buffer.flush()}
 
 
 def cmd_history(args) -> int:
@@ -187,61 +264,30 @@ def cmd_history(args) -> int:
         todo = fx[(fx["status_id"] == STATUS_FINISHED) & fx["competition"].isin(comps) & ~fx["fixture_id"].isin(done)]
     if args.since:
         todo = todo[todo["start_time"] >= pd.Timestamp(args.since, tz="UTC")]
-    todo = todo.sort_values("start_time", ascending=False)
-    budget = min(args.max_requests, client.quota.remaining)
-    print(f"{len(todo)} matchs terminés sans historique complet jusqu'au coup d'envoi, {budget} requêtes autorisées pour cette exécution "
-          f"(environ 6,5 s par match)", flush=True)
-    count, missing = 0, 0
-    buffer = SnapshotBuffer()
-    for f in todo.head(budget).itertuples(index=False):
-        try:
-            payload = client.historical_odds(f.fixture_id, list(BOOKMAKERS))
-        except QuotaExceeded as exc:
-            print(str(exc))
-            break
-        count += 1
-        if count % 25 == 0:
-            print(f"  {count} matchs archivés…", flush=True)
-        if payload is not None:
-            buffer.add(archive.flatten_historical(payload), _odds_path(f.competition, f.season))
-        else:
-            missing += 1
-        fetched[str(f.fixture_id)] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-    added = buffer.flush()
-    save_history_fetched(fetched)          # après l'écriture des relevés : un passage interrompu redemande ses matchs
-    print(f"{count} matchs demandés, {missing} sans historique Winamax, {added} relevés ajoutés ; quota {client.quota.used}/{client.quota.budget}")
-    return 0
+    print(f"{len(todo)} matchs terminés sans historique complet jusqu'au coup d'envoi, {args.max_requests} au plus pour cette exécution "
+          f"(environ 6,5 s par match, non décomptés)", flush=True)
+    out = fetch_histories(client, todo, args.max_requests, fetched, players=args.refresh_players)
+    print(f"{out['asked']} matchs demandés, {out['missing']} sans historique Winamax, {out['added']} relevés ajoutés ; quota {client.quota.used}/{client.quota.budget}")
+    if out["error"] is not None:
+        print(str(out["error"]))
+    return 0 if out["error"] is None or isinstance(out["error"], QuotaExceeded) else 1
 
 
 def cmd_upcoming(args) -> int:
-    """Cotes courantes des rencontres à venir : un appel /odds-by-tournaments par tournoi (quelques secondes,
-    décompté du quota), datées de l'heure du relevé. `--per-fixture` : ancien mode, /historical-odds match par
-    match (non décompté, environ 6,5 s par rencontre)."""
+    """Cotes courantes des rencontres à venir : une requête /odds-by-tournaments par lot de cinq tournois (décomptée), datées
+    de l'heure du relevé. `--per-fixture` : ancien mode, /historical-odds match par match (non décompté, environ 6,5 s par
+    rencontre ; refusé par le plan gratuit avant la fin du match). Le cycle passe par `betting.collect`, qui tient le quota."""
     client = OddsPapiClient()
     player_props_enabled(client)
     if args.per_fixture:
         return _upcoming_per_fixture(client, args)
-    comp_of = {tid: c for c, tid in TOURNAMENTS.items()}
-    now = dt.datetime.now(dt.timezone.utc)
-    horizon = pd.Timestamp(now) + pd.Timedelta(days=args.days)
     try:
-        fixtures = client.odds_by_tournaments([TOURNAMENTS[c] for c in COMPETITIONS], list(BOOKMAKERS))
+        out = store_current_odds(client, COMPETITIONS, dt.datetime.now(dt.timezone.utc), args.days)
     except QuotaExceeded as exc:
-        print(f"{exc} : repli sur /historical-odds match par match", flush=True)
-        return _upcoming_per_fixture(client, args)
-    kept, buffer = 0, SnapshotBuffer(every=10_000)
-    for f in fixtures:
-        start = pd.Timestamp(f["startTime"])
-        if int(f["tournamentId"]) not in comp_of or not (pd.Timestamp(now) <= start <= horizon):
-            continue
-        snaps = archive.flatten_live(f, now, stamp="observed")
-        if snaps.empty:
-            continue
-        kept += 1
-        buffer.add(snaps, _odds_path(comp_of[int(f["tournamentId"])], archive.season_of(start)))
-    added = buffer.flush()
-    print(f"{kept} rencontres à venir sous {args.days} jours avec cotes ({len(COMPETITIONS)} tournois, un appel chacun), "
-          f"{added} relevés ajoutés ; quota {client.quota.used}/{client.quota.budget}")
+        print(str(exc))
+        return 1
+    print(f"{sum(out['fixtures'].values())} rencontres à venir sous {args.days} jours avec cotes ({len(COMPETITIONS)} tournois), "
+          f"{out['added']} relevés ajoutés ; quota {client.quota.used}/{client.quota.budget}")
     if args.refresh_stale is not None:
         _refresh_stale(client, args)
     return 0
@@ -278,12 +324,12 @@ def _refresh_stale(client: OddsPapiClient, args) -> None:
     for f in todo.head(args.max_requests).itertuples(index=False):
         try:
             payload = client.historical_odds(f.fixture_id, list(BOOKMAKERS))
-        except QuotaExceeded as exc:
+        except (QuotaExceeded, FixtureNotFinished) as exc:      # plan gratuit : pas d'historique avant la fin du match
             print(str(exc)); break
         fetched += 1
         if payload is None:
             continue
-        buffer.add(archive.flatten_historical(payload), _odds_path(f.competition, f.season))
+        buffer.add(team_markets(archive.flatten_historical(payload)), _odds_path(f.competition, f.season))
     added = buffer.flush()
     print(f"{fetched} rencontres périmées relevées, {added} relevés ajoutés ; quota {client.quota.used}/{client.quota.budget}")
 
@@ -297,14 +343,14 @@ def _upcoming_per_fixture(client: OddsPapiClient, args) -> int:
     for f in todo.head(args.max_requests).itertuples(index=False):
         try:
             payload = client.historical_odds(f.fixture_id, list(BOOKMAKERS))
-        except QuotaExceeded as exc:
+        except (QuotaExceeded, FixtureNotFinished) as exc:      # plan gratuit : pas d'historique avant la fin du match
             print(str(exc)); break
         fetched += 1
         if fetched % 25 == 0:
             print(f"  {fetched} rencontres relevées…", flush=True)
         if payload is None:
             continue
-        buffer.add(archive.flatten_historical(payload), _odds_path(f.competition, f.season))
+        buffer.add(team_markets(archive.flatten_historical(payload)), _odds_path(f.competition, f.season))
     added = buffer.flush()
     print(f"{len(todo)} rencontres à venir sous {args.days} jours, {fetched} demandées, {added} relevés ajoutés ; quota {client.quota.used}/{client.quota.budget}")
     return 0
