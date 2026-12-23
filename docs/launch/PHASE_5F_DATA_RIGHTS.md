@@ -20,8 +20,13 @@ vendor allows. Every status below is therefore based on documents, never on that
 **READY WITH LEGAL GATES.** The data that is known to be restricted (Transfermarkt and what is derived from it) is
 withheld by the server at field and file level; everything kept is attributed, classified and tracked by a gate. No
 element of the commercial scope is `CLEAR` today except the fonts and the Wikidata subset: the commercial launch
-waits on the written authorisation of PitchAPI (statistics, exports, AI use) and on legal answers for photos, logos,
+waits on a legal opinion on third-party rights in competition data and on legal answers for photos, logos,
 age and flags.
+
+**Update of 2026-12-23.** PitchAPI has published terms of use since this audit (versions of 2026-11-29 and 2026-12-11):
+commercial use and redistribution are allowed. The passages below are corrected accordingly. Nothing is opened by it:
+third-party rights in competition data are not cleared, DR-PITCHAPI-STATS stays MANUAL_GATE, and photos and logos are
+not covered.
 
 ## Audit
 
@@ -33,8 +38,8 @@ provenance register wrongly called it a "private data repository"; corrected in 
 
 | Question | Finding | Evidence |
 |---|---|---|
-| Contractual terms | None published, no contract on file | PitchApi-big-5 `docs/vitrine/DONNEES.md` (no terms; prudent practice: cite the source on every chart, no row-level redistribution) |
-| Commercial use, paid SaaS display | Not established | as above |
+| Contractual terms | Published terms of use (versions of 2026-11-29 and 2026-12-11); none existed on 2026-12-04, no contract on file | <https://pitchapi.dev/terms>, [source registry](../phase-5g/source-registry.json) |
+| Commercial use, paid SaaS display | Allowed by the vendor's terms; third-party rights in competition data not cleared | as above |
 | Storage and cache | Release files kept on the server; images cached privately 7 days in the browser (`Cache-Control: private`) | `server/privateServer.ts` |
 | Redistribution in exports | CSV (Pro) carries player rows; PDF (Pro) prints facts, percentiles and the photo | `utils/exportUtils.ts`, `utils/scoutReportPdf.ts` |
 | Transformation, indicators | Per-90, percentiles, role indices, RAPM, similarity: Tessera work on vendor inputs | `scripts/`, `utils/` |
@@ -186,13 +191,14 @@ repository; tests use fictitious names; screenshots of the browser check stay ou
 
 ## Remaining risks
 
-1. PitchAPI publishes no terms: the whole commercial scope rests on a written authorisation that does not exist yet.
+1. PitchAPI's terms allow commercial use and redistribution but do not clear third-party rights in competition data: the
+   commercial scope waits on a legal opinion.
 2. Photos and logos are kept without a proven right (image rights, trademarks).
 3. Age is still Transfermarkt-derived (98.9 %).
 4. WhoScored-reconstructed values of three past seasons are delivered to Pro, kept by Product Owner decision without
    any licence: keeping them is not a validation of their rights.
 5. Flag CDN terms unread; the browser contacts a third party.
-6. AI providers receive vendor-derived facts; the authorisation must name this use.
+6. AI providers receive vendor-derived facts; the vendor's terms set no field-of-use restriction, third-party rights stay open.
 7. Dossiers saved in browsers before this phase may contain height and foot.
 
 ## Commercial readiness
