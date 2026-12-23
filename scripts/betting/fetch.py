@@ -179,11 +179,11 @@ def history_todo(fixtures: pd.DataFrame, snaps: pd.DataFrame, fetched: dict[str,
 
 
 PRESUMED_FINISHED = pd.Timedelta(hours=3)       # coup d'envoi passé de 3 h : la rencontre est presque toujours terminée
-PRESUMED_WINDOW = pd.Timedelta(days=10)         # au-delà, une rencontre sans statut final a été reportée ou annulée
+PRESUMED_WINDOW = pd.Timedelta(days=21)         # au-delà, une rencontre sans statut final a été reportée ou annulée
 
 
 def presume_finished(fixtures: pd.DataFrame, now: pd.Timestamp) -> pd.DataFrame:
-    """Rencontres dont le statut final n'a pas été relu mais dont le coup d'envoi date de 3 h à 10 jours : traitées comme
+    """Rencontres dont le statut final n'a pas été relu mais dont le coup d'envoi date de 3 h à 21 jours : traitées comme
     terminées pour demander leur historique (non décompté), sans dépenser une requête pour relire leur statut. C'est le serveur
     qui tranche : il refuse l'historique d'une rencontre non terminée (`FixtureNotFinished`)."""
     start = pd.to_datetime(fixtures["start_time"], utc=True)

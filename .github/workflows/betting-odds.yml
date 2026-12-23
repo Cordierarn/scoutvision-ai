@@ -21,9 +21,13 @@ on:
   workflow_dispatch:
     inputs:
       essai:
-        description: "Essai : aucune publication, deux requêtes OddsPapi au plus, pas d'historique"
+        description: "Essai : aucune publication, aucune requête OddsPapi décomptée"
         type: boolean
         default: false
+      sonde:
+        description: "Essai : compétitions dont la couverture The Odds API est mesurée (3 crédits chacune)"
+        type: string
+        default: "ENG"
   schedule:
     # hors des heures rondes, encombrées chez GitHub (créneaux retardés ou sautés) ; identiques à betting/cycle.py:SLOTS
     - cron: "37 5 * * *"
@@ -105,7 +109,7 @@ jobs:
         run: |
           if [ -z "$ODDSPAPI_API_KEY" ]; then echo "::warning::Secret ODDSPAPI_API_KEY absent : étapes de cotes sautées."; exit 0; fi
           cd scripts
-          python3 -m betting.collect run ${ESSAI:+--max-requests 2 --soon-hours 96 --no-history}
+          python3 -m betting.collect run ${ESSAI:+--max-requests 0 --no-history}
 
       - name: "Référence sharp (The Odds API : Pinnacle, Betfair Exchange) et secours Winamax"
         id: sharp
@@ -113,15 +117,17 @@ jobs:
         # Un passage par jour (le premier passage du cycle à partir de 09 h UTC), rencontres des 24 h suivantes : un crédit par
         # marché et par compétition ayant une rencontre dans la fenêtre (3 marchés), de l'ordre de 300 crédits par mois pour un
         # plan gratuit de 500, réserve de 25. Écrit dans l'archive sous les bookmakers pinnacle / betfair-ex. Winamax (FR) est
-        # demandé dans le même appel, sans crédit de plus : contrôle d'OddsPapi, et secours des rencontres qu'il n'a pas relevées.
+        # demandé dans le même appel, sans crédit de plus : comparé à OddsPapi, puis secours des rencontres qu'il n'a pas relevées,
+        # seulement si la dernière comparaison a montré les mêmes cotes (`auto`).
         env:
-          BETTING_WINAMAX_FALLBACK: ${{ vars.BETTING_WINAMAX_FALLBACK || 'on' }}
+          BETTING_WINAMAX_FALLBACK: ${{ vars.BETTING_WINAMAX_FALLBACK || 'auto' }}
+          SONDE: ${{ inputs.sonde }}
           THE_ODDS_API_KEY: ${{ secrets.THE_ODDS_API_KEY }}
         run: |
           if [ -z "$THE_ODDS_API_KEY" ]; then echo "::warning::Secret THE_ODDS_API_KEY absent : pas de référence sharp, donc aucun pari validé."; exit 0; fi
           cd scripts
           code=0
-          if [ -n "$ESSAI" ]; then python3 -m betting.sharpfeed pull --hours 96 --competitions ENG,ENG2 || code=$?
+          if [ -n "$ESSAI" ]; then python3 -m betting.sharpfeed probe --competitions "$SONDE" || code=$?
           else python3 -m betting.sharpfeed pull --daily --hours 24 --not-before 09:00 || code=$?; fi
           python3 -m betting.sharpfeed status
           exit $code

@@ -38,7 +38,7 @@ export function stakeEuros(bankroll: number | null, fraction: number): number {
   return Math.round(bankroll * fraction * 100) / 100;
 }
 
-const collectionDay = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const collectionDay = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(/^1 /, '1er ');
 const collectionTime = (iso: string) => new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
 /** Avertissement quand la collecte des cotes n'est pas complète ; null si elle l'est ou si l'artefact n'en dit rien. */

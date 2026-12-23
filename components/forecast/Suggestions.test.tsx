@@ -45,7 +45,7 @@ describe('Suggestions (rendu statique)', () => {
     const quota = { plan: 'free', limit: 250, used: 248, resetsAt: '2027-01-01T00:00:00+00:00' };
     const base = { at: '2026-12-23T13:00:00Z', refreshed: [], reason: 'x', lastPullAt: '2026-12-08T05:30:00Z', quota };
     const render = (collection?: SuggestionsIndex['collection']) => renderToStaticMarkup(<SuggestionsControls index={{ ...index, collection }} profile="equilibre" onProfile={() => {}} bankrollInput="300" bankroll={300} onBankroll={() => {}} />);
-    expect(render({ ...base, status: 'exhausted' })).toMatch(/role="status"[^>]*>Cotes Winamax limitées : le quota mensuel du fournisseur est épuisé, il est remis à zéro le 1(er)? janvier/);
+    expect(render({ ...base, status: 'exhausted' })).toMatch(/role="status"[^>]*>Cotes Winamax limitées : le quota mensuel du fournisseur est épuisé, il est remis à zéro le 1er janvier/);
     expect(render({ ...base, status: 'error' })).toContain('La collecte des cotes a échoué au dernier passage');
     expect(render({ ...base, status: 'limited' })).toContain('Collecte des cotes limitée par le quota');
     for (const c of [undefined, { ...base, status: 'complete' as const }, { ...base, status: 'unknown' as const }]) expect(render(c)).not.toContain('role="status"');

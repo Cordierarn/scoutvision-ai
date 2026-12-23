@@ -47,7 +47,7 @@ DAYS = 7                                    # horizon des cotes (product.UPCOMIN
 SOON = dt.timedelta(hours=24)               # fenêtre du relevé sharp (sharpfeed.DAILY_HOURS) : seule à pouvoir valider un pari
 MAIN_FROM = dt.time(9, 0)                   # passage de référence du jour (sharpfeed.DAILY_NOT_BEFORE)
 REUSE = dt.timedelta(hours=1)               # une compétition relevée il y a moins d'une heure n'est pas redemandée
-RESERVE = 3                                 # gardées : un quota épuisé ferme aussi les historiques, pourtant non décomptés
+RESERVE = 1                                 # gardée : un quota épuisé ferme aussi les historiques, pourtant non décomptés
 FIXTURES_EVERY = dt.timedelta(hours=20)     # relecture des rencontres (reports, horaires) quand le budget est serré
 FIXTURES_MIN_AHEAD = dt.timedelta(days=2)   # rencontres connues trop proches : relecture prioritaire
 HISTORY_MAX = 200                           # historiques par passage (environ 6,5 s chacun)
@@ -128,11 +128,11 @@ def fixtures_due(fixtures: pd.DataFrame, last_call: dt.datetime | None, budget: 
     return main and budget >= 2 and (last_call is None or now - last_call >= FIXTURES_EVERY)
 
 
-def plan_odds(fixtures: pd.DataFrame, pulls: dict[str, str], budget: int, usable: int, now: dt.datetime, main_done: bool, soon_window: dt.timedelta = SOON) -> Plan:
+def plan_odds(fixtures: pd.DataFrame, pulls: dict[str, str], budget: int, usable: int, now: dt.datetime, main_done: bool) -> Plan:
     """Compétitions à relever à ce passage. `budget` : requêtes permises aujourd'hui ; `usable` : reste hors réserve."""
     fresh = {c for c, at in pulls.items() if dt.timedelta(0) <= now - dt.datetime.fromisoformat(at) < REUSE}
     full = [c for c in by_kickoff(fixtures, now, dt.timedelta(days=DAYS)) if c not in fresh]
-    soon = [c for c in by_kickoff(fixtures, now, soon_window) if c not in fresh]
+    soon = [c for c in by_kickoff(fixtures, now, SOON) if c not in fresh]
     if not full:
         return Plan(reason="cotes relevées il y a moins d'une heure" if fresh else f"aucune rencontre connue sous {DAYS} jours")
     need = requests_for(len(full))
@@ -148,7 +148,7 @@ def plan_odds(fixtures: pd.DataFrame, pulls: dict[str, str], budget: int, usable
     allowed = max(1, budget) if not main_done else (max(1, budget // slots_left(now)) if budget >= 1 else 0)
     allowed = min(allowed, usable)
     if not soon:
-        return Plan(reason=f"aucune rencontre dans les {soon_window.total_seconds() / 3600:g} h")
+        return Plan(reason="aucune rencontre dans les 24 h")
     if allowed < 1:
         return Plan(reason="budget du jour dépensé")
     room = allowed * MAX_TOURNAMENTS_PER_CALL if allowed < requests_for(len(soon)) else requests_for(len(soon)) * MAX_TOURNAMENTS_PER_CALL
@@ -191,7 +191,7 @@ def warn(message: str) -> None:
 
 # ----- un passage -----
 
-def run(client: OddsPapiClient, now: dt.datetime, *, max_requests: int | None = None, history: bool = True, soon: dt.timedelta = SOON, state_path: Path = STATE) -> int:
+def run(client: OddsPapiClient, now: dt.datetime, *, max_requests: int | None = None, history: bool = True, state_path: Path = STATE) -> int:
     """Un passage ; renvoie le code de sortie. L'état est écrit après chaque étape : un passage interrompu reprend où il était."""
     from . import cycle, fetch
     state = load_state(state_path)
@@ -262,7 +262,7 @@ def run(client: OddsPapiClient, now: dt.datetime, *, max_requests: int | None = 
 
     # 3. cotes courantes, un lot (une requête) à la fois, écrit et noté aussitôt
     pulls = state.setdefault("pulls", {})
-    plan = plan_odds(fx, pulls, budget(), usable(), now, day["mainDone"], soon)
+    plan = plan_odds(fx, pulls, budget(), usable(), now, day["mainDone"])
     last.update(level=plan.level, reason=plan.reason)
     wanted = by_kickoff(fx, now, dt.timedelta(days=DAYS))
     found = 0
@@ -358,8 +358,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
-    r.add_argument("--max-requests", type=int, help="plafond de requêtes décomptées pour ce passage (essai)")
-    r.add_argument("--soon-hours", type=float, default=SOON.total_seconds() / 3600, help="fenêtre des compétitions prioritaires (essai)")
+    r.add_argument("--max-requests", type=int, help="plafond de requêtes décomptées pour ce passage (essai : 0)")
     r.add_argument("--no-history", action="store_true", help="ne pas demander les historiques")
     sub.add_parser("annotate")
     sub.add_parser("status")
@@ -371,7 +370,7 @@ def main(argv=None) -> int:
         if not CATALOGUE.exists():
             print("Catalogue des marchés absent de l'archive : il sera demandé une fois (une requête).")
         with archive_lock():
-            return run(OddsPapiClient(max_attempts=2), dt.datetime.now(UTC), max_requests=args.max_requests, history=not args.no_history, soon=dt.timedelta(hours=args.soon_hours))
+            return run(OddsPapiClient(max_attempts=2), dt.datetime.now(UTC), max_requests=args.max_requests, history=not args.no_history)
     state = load_state()
     print(json.dumps(annotate(state) if args.cmd == "annotate" else public_state(state), ensure_ascii=False))
     return 0

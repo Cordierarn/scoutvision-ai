@@ -127,10 +127,10 @@ class BudgetTests(unittest.TestCase):
 
     def test_daily_share_keeps_a_reserve_and_counts_what_is_already_spent(self):
         first = dt.datetime(2026, 12, 1, 13, tzinfo=UTC)
-        self.assertEqual(collect.day_budget(250, 0, first, JAN1), 7)              # (250 − 3) / 31
-        self.assertEqual(collect.day_budget(246, 4, first, JAN1), 3)
+        self.assertEqual(collect.day_budget(250, 0, first, JAN1), 8)              # (250 − 1) / 31
+        self.assertEqual(collect.day_budget(246, 4, first, JAN1), 4)
         self.assertEqual(collect.day_budget(2, 0, first, JAN1), 0)
-        self.assertEqual(collect.day_budget(9, 0, dt.datetime(2026, 12, 31, 20, tzinfo=UTC), JAN1), 6)
+        self.assertEqual(collect.day_budget(9, 0, dt.datetime(2026, 12, 31, 20, tzinfo=UTC), JAN1), 8)
 
     def test_eleven_competitions_cost_three_requests(self):
         self.assertEqual(collect.requests_for(len(COMPETITIONS)), 3)
@@ -230,6 +230,16 @@ class RunTests(Sandbox):
         self.assertEqual(s.count("odds-by-tournaments"), 0)                         # le 429 définitif de /fixtures suffit : aucune reprise
         self.assertEqual(s.count("fixtures"), 1)
 
+    def test_last_requests_of_the_month_go_to_the_calendar_then_to_the_nearest_matches(self):
+        """État réel du 23 décembre : 247 / 250 et un calendrier qui s'arrête neuf jours plus tôt. Sans calendrier, la référence sharp
+        ne sait plus quelles compétitions relever : la première requête restante va aux rencontres."""
+        archive.write_fixtures(fixtures([("o1", "ENG", 2, "2026-11-28T15:00:00Z")]), fetch.FIXTURES)
+        s = Server(used=247, fx=[("o1", "ENG", 2, "2026-11-28T15:00:00Z"), ("t1", "ENG", 0, "2026-12-09T20:00:00Z"), ("t2", "ESP", 0, "2026-12-14T20:00:00Z")])
+        code, _, state = self.go(s, NOW)
+        self.assertEqual((code, s.count("fixtures"), s.count("odds-by-tournaments"), s.used), (0, 1, 1, 249))    # une requête gardée : historiques ouverts
+        self.go(s, NOW + dt.timedelta(hours=3))
+        self.assertEqual(s.used, 249)
+
     def test_plan_change_is_reported(self):
         self.go(Server(used=1483, limit=5000, plan="normal", fx=ELEVEN, valid_until="2026-12-30T00:00:00Z"), NOW)
         _, out, _ = self.go(Server(used=0, fx=ELEVEN), NOW + dt.timedelta(hours=16))
@@ -299,8 +309,8 @@ class RunTests(Sandbox):
 
     def test_trial_cap(self):
         s = Server(used=10, fx=ELEVEN)
-        code, _, state = self.go(s, NOW, max_requests=2, history=False)
-        self.assertLessEqual(s.used - 10, 2)
+        code, _, state = self.go(s, NOW, max_requests=0, history=False)
+        self.assertEqual((code, s.used), (0, 10))
         self.assertEqual(s.count("historical-odds"), 0)
 
 

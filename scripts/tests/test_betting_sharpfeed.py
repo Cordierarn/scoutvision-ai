@@ -206,11 +206,19 @@ class WinamaxFallbackTests(unittest.TestCase):
         self.assertEqual(report["control"]["1x2"][:2], [1, 0])
         self.assertTrue(self.recent("2026-11-07T11:30:00Z", source="the-odds-api").empty)                    # le secours ne se compare pas à lui-même
 
-    def test_flag_is_off_unless_set_to_on(self):
-        for value, expected in ((None, False), ("off", False), ("", False), ("on", True), ("ON", True)):
+    def test_fallback_opens_only_after_a_successful_comparison(self):
+        ok = {"markets": {"1x2": [60, 57, 0.06]}}
+        self.assertTrue(sharpfeed.control_passes(ok))
+        for bad in (None, {}, {"markets": {"totals": [60, 60, 0.0]}}, {"markets": {"1x2": [29, 29, 0.0]}}, {"markets": {"1x2": [60, 40, 0.06]}}, {"markets": {"1x2": [60, 57, 0.9]}}):
+            self.assertFalse(sharpfeed.control_passes(bad))
+        out, report = sharpfeed.split_winamax(self.snaps(), self.recent("2026-11-07T08:00:00Z"), CAT, write=False)
+        self.assertEqual((set(out["bookmaker"]), report["prices"], report["served"]), ({"pinnacle"}, 0, {"1x2": 3, "totals": 2}))
+
+    def test_flag_defaults_to_off(self):
+        for value, expected in ((None, "off"), ("off", "off"), ("", "off"), ("oui", "off"), ("auto", "auto"), ("ON", "on")):
             env = {} if value is None else {sharpfeed.FALLBACK_ENV: value}
             with unittest.mock.patch.dict("os.environ", env, clear=True):
-                self.assertEqual(sharpfeed.fallback_enabled(), expected)
+                self.assertEqual(sharpfeed.fallback_mode(), expected)
 
     def test_exhausted_credits_are_expected_a_refused_key_is_not(self):
         def client(status, body, remaining=100):

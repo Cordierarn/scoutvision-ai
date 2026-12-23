@@ -54,7 +54,8 @@ marquer, marge) sont ceux du Labo.
 
 | Module | Rôle |
 |---|---|
-| `client.py` | Client OddsPapi : clé hors journaux, débit minimal par endpoint, reprise sur 429 (délai annoncé) et 5xx (backoff 2 s, 4 s), 3 tentatives puis erreur sans écriture, compteur mensuel persistant (`.research/betting/quota.json`) qui refuse l'appel dépassant le quota, cache disque (une relecture ne compte pas), fenêtres de fixtures découpées par 10 jours, bookmakers par 3 |
+| `client.py` | Client OddsPapi : clé hors journaux, débit minimal par endpoint, reprise sur 429 (délai annoncé) et 5xx (backoff 2 s, 4 s), 3 tentatives puis erreur sans écriture (aucune reprise sur un quota épuisé ou une clé refusée), compteur mensuel persistant (`.research/betting/quota.json`) qui refuse l'appel dépassant le quota, `/account` jamais refusé ni compté, cache disque (une relecture ne compte pas), fenêtres de fixtures découpées par 10 jours, cotes courantes par lots de 5 tournois |
+| `collect.py` | Un passage de collecte tenu par le quota réel du compte (voir « Collecte tenue par le quota ») : `run`, `annotate`, `status` |
 | `archive.py` | Aplatissement `bookmakers → markets → outcomes → players → relevés` en lignes UTC triées, écriture parquet idempotente (`.research/betting/odds/{compétition}/{saison}.parquet`), vues dérivées premier / H−24 / H−1 / dernier avant coup d'envoi (null sans relevé, jamais un relevé postérieur au coup d'envoi) |
 | `matching.py` | Appariement par compétition, date ± 1 jour et similarité de jetons (accents et mots génériques retirés), seuil 0,5 et candidat unique ; échecs listés (`aucun_candidat`, `score_insuffisant`, `ambigu`), jamais d'appariement au plus proche ; alias appris dans `.research/betting/aliases.json` |
 | `fetch.py` | Ligne de commande : `status [--account --sync]`, `fixtures --from --to`, `history --max-requests N [--since] [--competitions]`, `snapshot`, `views`, `match` |
@@ -64,10 +65,9 @@ contient tous les relevés pré-match, donc les vues H−24 et H−1), 1 par tou
 Comptage serveur mesuré le 2 novembre 2026 : `/fixtures`, `/odds` et `/odds-by-tournaments` sont
 décomptés à chaque appel HTTP, réponses 429 comprises (27 comptés pour 14 fenêtres utiles) ;
 `/historical-odds` et `/account` ne le sont pas (447 historiques téléchargés, compteur serveur inchangé).
-Le compteur local compte prudemment chaque appel ; `status --account --sync` le réaligne sur le serveur.
+Le compteur local suit la même règle depuis le 23 décembre 2026 et se réaligne sur le serveur à chaque passage.
 Limite de débit : `/historical-odds` renvoie 429 sous environ 6 s entre deux appels (intervalle 6,5 s,
 relevé automatiquement au délai annoncé après un 429) ; `/fixtures` 1,5 s.
-Besoin mensuel Big 5 décompté : 150 relevés quotidiens et 3 fenêtres de fixtures par mois, loin des 5 000.
 
 Rattrapage initial (2 novembre 2026) : 447 matchs terminés de 2026-27, 9,1 millions de relevés, 23 Mo
 en parquet, 58 à 98 marchés par match, médiane 20 000 relevés par match ; vues dérivées sur 103 870
@@ -251,12 +251,12 @@ encre neutre.
   une compétition manque à l'archive), historiques dès qu'un match terminé n'a pas le sien. Chaque passage est
   journalisé (`cycle record`, `cycle_log.json` publié avec l'archive) ; un créneau qu'aucun passage n'a servi dans les
   2 h est signalé en avertissement et dans le résumé du workflow.
-- **Cotes** (à chaque passage) : rencontres de la fenêtre, cotes courantes des rencontres à venir
-  (`/odds-by-tournaments`, un appel par tournoi, décompté : 11 appels par passage), vues, appariement,
-  suggestions et journal, export. Les cotes sont datées de l'heure de l'appel (`flatten_live(stamp="observed")`) :
+- **Cotes** : rencontres, cotes courantes des rencontres à venir (`/odds-by-tournaments`), vues, appariement,
+  suggestions et journal, export. Ce qui est demandé à chaque passage dépend du quota réel (« Collecte tenue par le
+  quota »). Les cotes sont datées de l'heure de l'appel (`flatten_live(stamp="observed")`) :
   prix vérifiés identiques au dernier relevé de `/historical-odds` sur 834 issues (3 novembre 2026), alors que
   `changedAt` daterait de plusieurs heures une cote inchangée et la ferait écarter comme périmée. L'ancien
-  relevé match par match reste disponible (`upcoming --per-fixture`, environ 6,5 s par rencontre).
+  relevé match par match reste disponible sur un plan payant (`upcoming --per-fixture`, environ 6,5 s par rencontre).
 - **Historiques des matchs terminés** (`/historical-odds`, environ 6,5 s par match, limite d'OddsPapi, non
   décomptés) : à n'importe quel passage, dès qu'un match terminé n'a pas son historique complet. Les relevés sont écrits par lots
   (`SnapshotBuffer`) : chaque écriture réécrit tout le fichier de la saison. Un match est redemandé tant que son
@@ -280,9 +280,94 @@ encre neutre.
   L'archive est restaurée avant l'amorce, qui l'emporte donc sur ses propres fichiers (variante, calibration, ajustements).
 - Premier passage : l'archive de cotes se reconstitue par lots de 400 matchs par passage (non décomptés) ;
   les artefacts de phase 2 (variante, calibration, ajustements) sont créés s'ils manquent.
+- Une étape de collecte ou de résultats en échec n'arrête pas les suivantes : règlement, export et publication ont lieu, puis
+  « Verdict du passage » met le workflow en échec. Si les suggestions échouent, les cotes reçues sont publiées avec le journal
+  d'avant le passage. Lancement manuel avec `essai` : tout, sauf publier et sauf dépenser une requête
+  OddsPapi ; `sharpfeed probe` y mesure la couverture de The Odds API (effectifs et âge des cotes, 3 crédits par compétition).
 - Secrets : `ODDSPAPI_API_KEY` (sinon les étapes de cotes sont sautées avec un avertissement),
   `THE_ODDS_API_KEY` (référence sharp ; sans elle, aucun pari n'est validé) et `PITCHAPI_DATA_TOKEN`. Depuis l'environnement de développement, ESPN et les releases ne sont pas
   accessibles : l'historique se règle en CI.
+
+### Collecte tenue par le quota (23 décembre 2026)
+
+**Panne.** Du 8 décembre au soir au 23 décembre, tous les passages ont échoué. Causes, lues dans les journaux :
+
+1. Entre le 2 et le 3 décembre, le plan OddsPapi est passé de « normal » (5 000 requêtes par mois) à « free » (250). Aucun
+   message ne le signalait.
+2. Chaque passage dépensait 12 requêtes (1 pour les rencontres, 11 pour les compétitions, une par une), soit 48 par jour : le quota
+   gratuit tenait un peu plus de cinq jours.
+3. Le 8 décembre, le compteur local a atteint 248 sur 250. Le client refusait alors aussi `/account`, qu'OddsPapi ne décompte
+   jamais et laisse ouvert quota épuisé : le workflow s'arrêtait avant d'interroger le serveur.
+4. L'étape en échec arrêtait tout : résultats, règlement, suggestions, export et publication.
+5. Les 5 et 6 décembre, quatre passages ont échoué autrement : le plan gratuit refuse (403) l'historique d'une rencontre non
+   terminée, que le rattrapage des cotes anciennes demandait.
+
+**Règles publiées par OddsPapi**, lues le 23 décembre 2026 ([quota](https://oddspapi.io/docs/requests-and-quota),
+[erreurs](https://oddspapi.io/docs/errors), [cotes par tournoi](https://oddspapi.io/docs/get-odds-by-tournaments)) : quota
+gratuit remis à zéro le 1er du mois à 00 h UTC, quota payant au renouvellement ; une requête par appel, quel que soit le contenu ;
+cinq tournois au plus par appel, un seul bookmaker ; `/account` et `/historical-odds` non décomptés, mais l'historique
+est fermé une fois le quota épuisé ; un `429 RATE_LIMITED` est décompté.
+
+**Fonctionnement** (`collect.py`). Le compte dit ce qui reste ; sans réponse du compte, aucune requête décomptée n'est faite.
+
+- Lots de cinq compétitions : trois requêtes pour les onze compétitions, au lieu de onze.
+- Budget du jour = (reste − réserve de 1) / jours avant la remise à zéro. Ce qui n'est pas dépensé revient aux jours suivants.
+- Plan large (payant) : toutes les compétitions à chaque passage. Plan serré : tout au passage de référence, le premier à
+  partir de 09 h UTC, celui du relevé sharp ; ensuite les compétitions jouées dans les 24 h ; rien avant 09 h, car sans
+  référence sharp de moins de 6 h aucun pari ne peut être validé.
+- Une requête incomplète est remplie avec les compétitions suivantes : même coût.
+- Une compétition relevée il y a moins d'une heure n'est pas redemandée ; chaque lot est écrit et noté aussitôt.
+- Les matchs dont le coup d'envoi date de plus de 3 h sont présumés terminés pour demander leur historique ; c'est le serveur qui
+  tranche. Une semaine jamais lue est rattrapée quand le budget le permet, sans toucher aux cotes du jour.
+- Une cote dont OddsPapi dit que la rencontre, le marché ou l'issue est suspendu, ou que le bookmaker n'est plus relevé, n'est pas
+  écrite comme cote courante ; le moteur la traite comme retirée. Avant, elle était prise pour une cote jouable.
+- Les marchés joueurs, servis par le plan gratuit mais hors périmètre, ne sont pas archivés.
+- Un changement de plan, un quota consommé à 80 % et un quota épuisé donnent un avertissement et un résumé dans l'onglet Actions.
+
+Consommation simulée sur le calendrier réel des onze compétitions, créneaux prévus et créneaux retardés :
+
+| Mois | Avant (48 par jour) | Après, plan gratuit | Rencontres relevées dans les 24 h avant match |
+|---|---|---|---|
+| Septembre 2026 | 1 440 | 190 | toutes |
+| Octobre 2026 | 1 440 | 249 | toutes |
+| Novembre 2026 | 1 440 | 242 | toutes |
+
+**État affiché.** `collect annotate` ajoute `collection` à l'export (`status`, compétitions relevées, quota, date de la dernière
+collecte) ; l'onglet Matchs à venir écrit au-dessus des suggestions que la collecte est limitée, que le quota est épuisé ou
+que le dernier passage a échoué. Un match sans cote de moins de 2 h n'est toujours pas évalué.
+
+**Secours Winamax par The Odds API** (`sharpfeed.py`, `BETTING_WINAMAX_FALLBACK`). Winamax (FR) est demandé dans l'appel qui
+rapporte déjà Pinnacle et Betfair : jusqu'à dix bookmakers comptent pour une région, donc aucun crédit de plus. Ses prix
+sont comparés à ceux d'OddsPapi, en agrégat dans le journal d'exécution. Ils ne sont écrits que pour une rencontre
+qu'OddsPapi n'a pas relevée depuis 2 h, pour le seul 1N2 du temps réglementaire, à la date où la source a vu la cote
+(`last_update` du marché) et avec `source = the-odds-api`. En mode `auto`, le réglage du workflow, rien n'est écrit tant que la
+dernière comparaison ne porte pas sur 30 issues 1N2 communes au moins, avec 80 % de cotes identiques et un écart moyen de 1 %
+au plus (`winamax_control.json`, publié avec l'archive) ; une comparaison défavorable referme le secours. Désactivation sans
+déploiement : variable de dépôt `BETTING_WINAMAX_FALLBACK=off`.
+
+**Moteur inchangé.** Aucun fichier de `product.ENGINE_MODULES` n'est modifié : même empreinte, même rejeu, mêmes
+suggestions sur des intrants figés, même critère d'arrêt.
+
+@@ESSAI@@
+
+### Sources de cotes étudiées (23 décembre 2026)
+
+Accès gratuit et droit d'usage sont deux choses : une source n'est retenue que si ses conditions, lues à la source, permettent
+l'usage du Labo (réservé au propriétaire, jamais vendu ni redistribué).
+
+| Source | Gratuit | Conditions | Winamax FR, marchés, historique | Verdict |
+|---|---|---|---|---|
+| [OddsPapi](https://oddspapi.io/en/legal/terms) | 250 requêtes par mois | Revente et redistribution des données comme produit interdites ; conservation et usage commercial non précisés | Oui, 75 à 98 marchés d'équipe par match, historique complet depuis 2026 | **INTEGRATE** (source principale, conservée) |
+| [The Odds API](https://the-odds-api.com/terms-and-conditions.html) (31 août 2026) | 500 crédits par mois | Usage commercial dans une application, conservation illimitée et calculs dérivés permis ; revente des données brutes interdite ; attribution facultative | Oui ; historique payant | **INTEGRATE** (référence sharp, déjà en service ; Winamax 1N2 en secours) |
+| [odds-api.io](https://odds-api.io/terms) (11 décembre 2026) | Plus d'offre gratuite pour un nouveau compte ; premier plan à 65 $ par mois | Redistribution interdite sans accord écrit | Oui, historique payant | **REFERENCE ONLY** |
+| [API-Football](https://www.api-football.com/terms) | 100 requêtes par jour | Pages refusées à la lecture automatique : droits non établis | Non établi | **BLOCKED** |
+| [football-data.co.uk](https://www.football-data.co.uk) | Fichiers libres d'accès | Aucune licence lue ; déjà employé pour la recherche seulement | Non ; cotes de clôture après coup, pas de flux avant match établi | **REFERENCE ONLY** |
+| [Betfair Exchange](https://developer.betfair.com) | Clé différée | Service fermé depuis notre réseau : conditions non lues | Non (bourse d'échange) | **BLOCKED** |
+| [Pinnacle](https://github.com/pinnacleapi/pinnacleapi-documentation) | Non | Accès public fermé depuis le 23 juillet 2025 | Non | **REJECT** |
+| [Sportmonks](https://www.sportmonks.com/football-api/free-plan/) | 4 championnats | Cotes en option payante | Non | **REJECT** |
+| TheRundown, SportsGameOdds, SharpAPI | Oui | Conditions non lues : droits non établis ; couverture surtout américaine d'après leurs comparatifs | Non établi | **BLOCKED** |
+| Jeux de données (Beat The Bookie 2000-2015 ; TipsAudit, CC BY 4.0 annoncée) | Oui | Licence absente pour le premier ; origine des cotes non dite pour le second | Non ; aucun flux courant | **REFERENCE ONLY** |
+| OddsPortal, OddsHarvester, collecte directe de Winamax | – | Requêtes automatiques interdites par OddsPortal ; conditions de Winamax non établies ; le code ouvert d'un outil ne donne aucun droit sur les données | – | **REJECT** |
 
 ### Règlement depuis ESPN (correction du 6 novembre 2026)
 

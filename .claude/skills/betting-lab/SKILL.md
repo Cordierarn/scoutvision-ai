@@ -19,8 +19,9 @@ règle, de chiffre ou de comportement.
 - Pipeline : `scripts/betting/` (client OddsPapi, archive, simulation, coupe-circuit, porte de validation, suggestions, journal,
   règlement, export), tests dans `scripts/tests/test_betting_*.py`.
 - Cycle : `.github/workflows/betting-odds.yml`, quatre passages identiques (05 h 37, 09 h 13, 13 h 41, 16 h 47 UTC, alignés sur
-  `betting/cycle.py:SLOTS`) ; le travail lourd (fenêtre de rencontres, historiques) est décidé par l'état de l'archive
-  (`cycle plan`), jamais par l'heure ; chaque passage est journalisé et un créneau manqué est signalé (`cycle record`). Les commandes se lancent depuis `scripts/` : `cd scripts && python3 -m betting.<module> …`. Le serveur Heroku
+  `betting/cycle.py:SLOTS`) ; les requêtes OddsPapi sont décidées par le quota réel du compte et le calendrier
+  (`betting/collect.py`) : ne jamais ajouter un appel décompté hors de ce budget, ni reprendre un quota épuisé ; une étape en échec
+  n'arrête pas les suivantes et rend le passage rouge à la fin ; `essai` au lancement manuel : tout sauf publier ; chaque passage est journalisé et un créneau manqué est signalé (`cycle record`). Les commandes se lancent depuis `scripts/` : `cd scripts && python3 -m betting.<module> …`. Le serveur Heroku
   recharge l'artefact au démarrage puis toutes les 6 h (`SCOUTVISION_DATA_REFRESH_HOURS`).
 
 ## Invariants

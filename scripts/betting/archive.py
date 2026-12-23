@@ -187,7 +187,7 @@ def season_of(start_time: pd.Timestamp) -> str:
 # et `pool_weights.json` ; ses tables de lignes (`*_rows.parquet`, recherche, fournies par l'amorce) n'y sont pas.
 PUBLISHED = ("odds", "views", "journal", "product", "phase2", "fixtures.parquet", "matches.parquet", "match_failures.parquet",
              "aliases.json", "aliases_theoddsapi.json", "history_fetched.json", "cycle_log.json", "quota.json", "quota_theoddsapi.json",
-             "collect_state.json", "unmatched_theoddsapi.json",
+             "collect_state.json", "unmatched_theoddsapi.json", "winamax_control.json",
              "results_web.parquet", "markets_catalogue.json")
 UNPUBLISHED = ("phase2/*_rows.parquet",)
 

@@ -12,6 +12,8 @@ principaux (1N2, plus/moins ligne principale, handicap asiatique ligne principal
   python3 -m betting.sharpfeed pull [--hours 24] [--daily [--not-before 09:00]] [--markets h2h,totals,spreads]
                                         relevé des sports qui ont une rencontre dans la fenêtre ; --daily : un seul
                                         passage par jour, le premier à partir de --not-before (UTC)
+  python3 -m betting.sharpfeed probe --competitions ENG   couverture par bookmaker et par marché (effectifs et âge des
+                                        cotes seulement), rien n'est écrit dans l'archive de cotes ; 3 crédits par compétition
   python3 -m betting.sharpfeed status   crédits du mois et coût prévu du passage quotidien jusqu'à la fin du mois
 
 Crédits : un appel coûte un crédit par marché demandé (3 par sport et par passage) ; le plan gratuit en donne
@@ -22,11 +24,12 @@ suivantes (`daily_pull_due`, `credits_per_day`), de l'ordre de 300 crédits par 
 du 31 août 2026) : conservation illimitée, usage dans une application et calculs dérivés permis ; revente des données
 brutes interdite.
 
-Secours Winamax (`BETTING_WINAMAX_FALLBACK=on`, désactivé sinon) : Winamax (FR) est demandé dans le même appel, sans crédit de
+Secours Winamax (`BETTING_WINAMAX_FALLBACK` : `auto`, `on`, ou désactivé) : Winamax (FR) est demandé dans le même appel, sans crédit de
 plus (jusqu'à dix bookmakers comptent pour une région). Ses prix servent d'abord de contrôle (écart avec OddsPapi, en
 agrégat) ; ils ne sont écrits que pour une rencontre sans relevé OddsPapi de moins de 2 h, à la date où The Odds API a vu
 la cote (`last_update` du marché, jamais l'heure de l'appel), et avec leur source. Seuls les marchés de `WINAMAX_MARKETS`, dont les
-règles sont les mêmes des deux côtés, servent de secours ; les autres ne sont que comparés.
+règles sont les mêmes des deux côtés, servent de secours ; les autres ne sont que comparés. En `auto`, rien n'est écrit tant que
+la dernière comparaison face à OddsPapi (`winamax_control.json`) ne montre pas les mêmes cotes (`control_passes`).
 
 Les prix de référence sont datés de l'heure de l'appel : attestés à cet instant, comme les
 cotes courantes Winamax. Betfair : prix « back » bruts (les marchés `*_lay` sont ignorés), sans commission.
@@ -57,6 +60,7 @@ BOOKMAKERS = {"pinnacle": "pinnacle", "betfair_ex_eu": "betfair-ex"}     # clé 
 WINAMAX_KEY = "winamax_fr"                       # secours et contrôle du bookmaker d'exécution (BETTING_WINAMAX_FALLBACK)
 WINAMAX_MARKETS = ("1x2",)                       # 1N2 du temps réglementaire : même règle chez les deux fournisseurs
 FALLBACK_ENV = "BETTING_WINAMAX_FALLBACK"
+CONTROL_MIN, CONTROL_EQUAL, CONTROL_GAP = 30, 0.80, 0.01
 FALLBACK_MAX_AGE = dt.timedelta(hours=2)         # = suggest.MAX_AGE : au-delà, une cote n'est plus évaluée par le moteur
 MARKETS = ("h2h", "totals", "spreads")
 SPORT_KEYS = {"ENG": "soccer_epl", "ESP": "soccer_spain_la_liga", "GER": "soccer_germany_bundesliga", "ITA": "soccer_italy_serie_a",
@@ -75,6 +79,7 @@ KICKOFF_TOLERANCE = dt.timedelta(hours=2)
 CREDITS = RESEARCH / "quota_theoddsapi.json"
 ALIASES = RESEARCH / "aliases_theoddsapi.json"     # nom The Odds API → nom OddsPapi, appris
 UNMATCHED = RESEARCH / "unmatched_theoddsapi.json"  # rencontres non appariées du dernier relevé (noms réels : archive privée)
+CONTROL = RESEARCH / "winamax_control.json"         # dernière comparaison Winamax : The Odds API face à OddsPapi (agrégats)
 SOURCE = "the-odds-api"
 
 
@@ -86,8 +91,22 @@ class CreditsExhausted(SharpFeedError):
     """Crédits du mois épuisés ou réserve atteinte : état prévu, signalé, sans échec du passage."""
 
 
-def fallback_enabled() -> bool:
-    return os.environ.get(FALLBACK_ENV, "").strip().lower() == "on"
+def fallback_mode() -> str:
+    """`auto` : secours ouvert par une comparaison réussie ; `on` : ouvert sans condition ; toute autre valeur : `off`."""
+    value = os.environ.get(FALLBACK_ENV, "").strip().lower()
+    return value if value in ("auto", "on") else "off"
+
+
+def control_passes(control: dict | None) -> bool:
+    """La dernière comparaison autorise-t-elle le secours ? Au moins 30 issues 1N2 communes, 80 % de cotes identiques et un écart
+    moyen de 1 % au plus : deux relevés du même bookmaker à quelques secondes d'intervalle."""
+    n, equal, gap = ((control or {}).get("markets") or {}).get("1x2") or (0, 0, 0.0)
+    return n >= CONTROL_MIN and equal / n >= CONTROL_EQUAL and gap / n <= CONTROL_GAP
+
+
+def load_control(path: Path | None = None) -> dict | None:
+    path = path or CONTROL
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
 def api_key() -> str:
@@ -307,15 +326,15 @@ def recent_winamax(snaps: pd.DataFrame, now: pd.Timestamp) -> pd.DataFrame:
     return w.sort_values("created_at").groupby(["fixture_id", "market_id", "outcome_id"], as_index=False)["price"].last()
 
 
-def split_winamax(snaps: pd.DataFrame, recent: pd.DataFrame, cat) -> tuple[pd.DataFrame, dict]:
+def split_winamax(snaps: pd.DataFrame, recent: pd.DataFrame, cat, write: bool = True) -> tuple[pd.DataFrame, dict]:
     """Sépare les prix Winamax de The Odds API : gardés seulement pour les rencontres qu'OddsPapi n'a pas relevées depuis 2 h
     (`recent`) et les marchés de `WINAMAX_MARKETS`, jamais mélangés à un relevé OddsPapi en cours (le moteur tiendrait alors les
     autres marchés pour retirés). Partout ailleurs ils servent de contrôle : par type de marché, issues communes, cotes
-    identiques et somme des écarts relatifs."""
+    identiques et somme des écarts relatifs. `write=False` : comparaison seule."""
     is_w = snaps["bookmaker"] == BOOKMAKER
     w, others = snaps[is_w], snaps[~is_w]
     kind = lambda ids: ids.map(lambda m: cat[int(m)].market_type if int(m) in cat else "?")
-    kept = w[~w["fixture_id"].isin(set(recent["fixture_id"])) & kind(w["market_id"]).isin(WINAMAX_MARKETS)] if len(w) else w
+    kept = w[~w["fixture_id"].isin(set(recent["fixture_id"])) & kind(w["market_id"]).isin(WINAMAX_MARKETS)] if len(w) and write else w.iloc[0:0]
     both = w.merge(recent, on=["fixture_id", "market_id", "outcome_id"], suffixes=("", "_oddspapi"))
     control = {}
     if len(both):
@@ -377,7 +396,8 @@ def cmd_pull(args) -> int:
     if args.competitions:
         comps = [c for c in comps if c in args.competitions.split(",")]
     markets = tuple(args.markets.split(","))
-    fallback = fallback_enabled()
+    mode = fallback_mode()
+    fallback, write = mode != "off", mode == "on" or (mode == "auto" and control_passes(load_control()))
     books = tuple(BOOKMAKERS) + ((WINAMAX_KEY,) if fallback else ())
     client = TheOddsApiClient()
     print(f"{len(comps)} compétition(s) avec une rencontre sous {args.hours:g} h : {', '.join(comps) or 'aucune'} ; "
@@ -400,7 +420,7 @@ def cmd_pull(args) -> int:
             observed = dt.datetime.now(dt.timezone.utc)
             snaps, report = events_to_snapshots(events, fixtures, cat, comp, observed, aliases)
             if fallback and not snaps.empty:
-                snaps, w = split_winamax(snaps, recent_winamax(load_snapshots([comp]), pd.Timestamp(observed)), cat)
+                snaps, w = split_winamax(snaps, recent_winamax(load_snapshots([comp]), pd.Timestamp(observed)), cat, write)
                 winamax["fixtures"] += w["fixtures"]; winamax["prices"] += w["prices"]
                 for k, n in w["served"].items():
                     winamax["served"][k] = winamax["served"].get(k, 0) + n
@@ -422,11 +442,40 @@ def cmd_pull(args) -> int:
     print(f"{totals['matched']}/{totals['events']} rencontres, {totals['prices']} prix, {added} relevés ajoutés ; crédits {client.credits.used} utilisés, {client.credits.available} disponibles")
     if fallback:
         control = " ; ".join(f"{k} : {eq}/{n} cotes identiques, écart moyen {gap / n * 100:.2f} %" for k, (n, eq, gap) in sorted(winamax["control"].items())) or "aucune cote commune"
-        print(f"Winamax par The Odds API : {winamax['served'] or 'aucun prix'} ; secours sur {winamax['fixtures']} rencontre(s) ({winamax['prices']} prix) ; contrôle face à OddsPapi : {control}")
+        print(f"Winamax par The Odds API : {winamax['served'] or 'aucun prix'} ; secours {'ouvert' if write else 'fermé (aucune comparaison réussie)'}, {winamax['fixtures']} rencontre(s) et {winamax['prices']} prix ; contrôle face à OddsPapi : {control}")
+        if winamax["control"].get("1x2", [0])[0] >= CONTROL_MIN:       # trop peu d'issues communes : la dernière comparaison reste valable
+            CONTROL.write_text(json.dumps({"at": now.isoformat(), "markets": winamax["control"]}, ensure_ascii=False), encoding="utf-8")
+            print(f"Comparaison enregistrée : secours {'autorisé' if control_passes(load_control()) else 'refusé'} aux prochains passages")
     if error is not None:
         print(f"::error::{error}")
         return 1
     return 0
+
+
+def cmd_probe(args) -> int:
+    """Couverture réelle d'un fournisseur sans rien écrire : par compétition et bookmaker, rencontres, marchés et âge médian des
+    cotes. Effectifs seulement : ni nom ni cote dans un journal public."""
+    client = TheOddsApiClient()
+    code = 0
+    for comp in args.competitions.split(","):
+        t0 = dt.datetime.now(dt.timezone.utc)
+        try:
+            events = client.odds(SPORT_KEYS[comp], MARKETS, tuple(BOOKMAKERS) + (WINAMAX_KEY,))
+        except CreditsExhausted as exc:
+            print(f"::warning::{exc}")
+            break
+        except Exception as exc:
+            print(f"::error::sonde {comp} : {exc if isinstance(exc, SharpFeedError) else type(exc).__name__}")
+            code = 1
+            continue
+        now = dt.datetime.now(dt.timezone.utc)
+        print(f"  {comp:5s} {len(events)} rencontres à venir en {(now - t0).total_seconds():.1f} s ; {client.credits.available} crédits disponibles")
+        for key in tuple(BOOKMAKERS) + (WINAMAX_KEY,):
+            markets = [(m.get("key"), m.get("last_update")) for e in events for b in e.get("bookmakers", []) if b.get("key") == key for m in b.get("markets", [])]
+            ages = sorted((now - pd.Timestamp(at)).total_seconds() / 60 for _, at in markets if at)
+            counts = {k: sum(1 for m, _ in markets if m == k) for k in MARKETS}
+            print(f"        {key:14s} {counts} ; âge médian {ages[len(ages) // 2]:.1f} min, maximum {ages[-1]:.1f} min" if ages else f"        {key:14s} aucune cote")
+    return code
 
 
 def cmd_status(args) -> int:
@@ -449,6 +498,7 @@ def main(argv=None) -> int:
     p = sub.add_parser("pull"); p.add_argument("--hours", type=float, default=DAILY_HOURS); p.add_argument("--markets", default=",".join(MARKETS)); p.add_argument("--competitions", help="limiter à ces compétitions (essai)")
     p.add_argument("--daily", action="store_true", help="un seul passage par jour, à partir de --not-before (UTC)")
     p.add_argument("--not-before", default=DAILY_NOT_BEFORE.strftime("%H:%M")); p.set_defaults(fn=cmd_pull)
+    p = sub.add_parser("probe"); p.add_argument("--competitions", default="ENG"); p.set_defaults(fn=cmd_probe)
     p = sub.add_parser("status"); p.set_defaults(fn=cmd_status)
     args = parser.parse_args(argv)
     return args.fn(args)
