@@ -7,7 +7,7 @@
  *   `auth` (clé refusée ou sans le droit : réglage à corriger), `rejected` (requête refusée par Stripe).
  *   Un message d'erreur de Stripe n'est jamais recopié : seuls son type et son code sortent d'ici ;
  * - signature des webhooks vérifiée localement sur le corps brut (HMAC, horodatage toléré 5 minutes), sans appel réseau ;
- * - version de l'API fixée par le SDK installé ; nouvelles tentatives automatiques du SDK, qui porte alors une clé
+ * - version de l'API fixée ici (`STRIPE_API_VERSION`), jamais par le SDK installé ; nouvelles tentatives automatiques du SDK, qui porte alors une clé
  *   d'idempotence ; clés d'idempotence explicites pour la création du client et de la session de paiement.
  * Depuis la version 2025-03-31 de l'API, la période en cours se lit sur les lignes de l'abonnement, plus sur l'abonnement.
  */
@@ -97,6 +97,11 @@ export interface StripeGatewayOptions {
 
 /** Tolérance sur l'horodatage de la signature (secondes) : un événement plus ancien est refusé (rejeu) */
 export const SIGNATURE_TOLERANCE_S = 300;
+/**
+ * Version de l'API demandée à Stripe. Sans ce réglage, chaque mise à jour du SDK changerait la version sans que rien ne
+ * le signale. À changer seulement dans une PR dédiée, après lecture des nouveautés de Stripe et les tests de facturation.
+ */
+export const STRIPE_API_VERSION: string = '2026-11-18.endive';
 export const PRICE_METADATA_KEY = 'tessera_price';
 export const USER_METADATA_KEY = 'tessera_user_id';
 
@@ -150,6 +155,8 @@ function eventCustomer(event: Stripe.Event): string | null {
 
 export function createStripeGateway(options: StripeGatewayOptions, knownPrices: readonly string[] = []): BillingGateway {
   const stripe = new Stripe(options.secretKey, {
+    // Le SDK ne déclare que sa propre version dans ses types ; il envoie bien celle qui est demandée
+    apiVersion: STRIPE_API_VERSION as Stripe.LatestApiVersion,
     maxNetworkRetries: options.maxNetworkRetries ?? 2,
     timeout: options.timeoutMs ?? 10_000,
     telemetry: false,
