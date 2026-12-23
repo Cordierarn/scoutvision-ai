@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-05",
+  "updated": "2026-12-23",
   "phase": "5F",
   "description": "Data and asset rights registry of Tessera. One record per element: source, licence, exposure by audience and channel, commercial status and decision. Enforced by server/launch/dataRights.test.ts against the entitlements catalogue and, when the private data is present, every column of the delivered files.",
   "statuses": [
@@ -52,7 +52,7 @@
         "Matches"
       ],
       "provenance": "PitchAPI API (api.pitchapi.dev) collected by the private PitchApi-big-5 pipeline; release consumed by scripts/prepare_data.py",
-      "licence": "No published terms of use or licence (checked 2026-12-04, see PitchApi-big-5 docs/vitrine/DONNEES.md); no contract on file",
+      "licence": "PitchAPI terms of use (https://pitchapi.dev/terms): version of 2026-11-29 read on 2026-12-09, version of 2026-12-11 read on 2026-12-23. Any use, commercial products, publishing and redistribution allowed; no field-of-use or derivative restriction; attribution not required; no warranty. PitchAPI claims no ownership over third-party competition data that may be contained in it: the rights of third parties are not cleared",
       "paths": [
         "scripts/prepare_data.py",
         "server/entitlements/datasets.ts"
@@ -82,8 +82,8 @@
         "ATTRIBUTE",
         "MANUAL LEGAL GATE"
       ],
-      "justification": "Core product data kept by Product Owner decision; facts about matches are attributed to PitchAPI, but no vendor licence proves paid redistribution is allowed",
-      "validation": "Written authorisation or contract from PitchAPI covering display in a paid SaaS, storage, exports and AI use",
+      "justification": "Core product data kept by Product Owner decision; facts about matches are attributed to PitchAPI, and the vendor's terms allow commercial use and redistribution, but third-party rights in competition data are not cleared",
+      "validation": "Legal opinion on third-party rights in competition data, then the owner's written closing of the gate; the vendor's terms already allow commercial use and redistribution",
       "gates": [
         "DR-PITCHAPI-STATS"
       ]
@@ -115,7 +115,7 @@
         "^PAdj [A-Za-z]+$"
       ],
       "provenance": "PitchAPI basic and advanced statistics endpoints (bs_*, adv_* fields); per-90 and ratios computed by the pipeline; seasons 2021/22-2023/24 partly reconstructed from WhoScored (see whoscored.reconstructed-analytics)",
-      "licence": "No published terms of use or licence (checked 2026-12-04, see PitchApi-big-5 docs/vitrine/DONNEES.md); no contract on file",
+      "licence": "PitchAPI terms of use (https://pitchapi.dev/terms): version of 2026-11-29 read on 2026-12-09, version of 2026-12-11 read on 2026-12-23. Any use, commercial products, publishing and redistribution allowed; no field-of-use or derivative restriction; attribution not required; no warranty. PitchAPI claims no ownership over third-party competition data that may be contained in it: the rights of third parties are not cleared",
       "paths": [
         "scripts/prepare_data.py"
       ],
@@ -144,7 +144,7 @@
         "ATTRIBUTE",
         "MANUAL LEGAL GATE"
       ],
-      "justification": "Kept by Product Owner decision; vendor terms unknown, so paid redistribution is not proven",
+      "justification": "Kept by Product Owner decision; the vendor's terms allow commercial use and redistribution, third-party rights in competition data are not cleared",
       "validation": "Same as pitchapi.identity",
       "gates": [
         "DR-PITCHAPI-STATS"
@@ -162,7 +162,7 @@
         "/networks/2026-27/ENG.json"
       ],
       "provenance": "PitchAPI event, heatmap, lineup and pass-network tables; older seasons partly reconstructed from WhoScored",
-      "licence": "No published terms of use or licence (checked 2026-12-04, see PitchApi-big-5 docs/vitrine/DONNEES.md); no contract on file",
+      "licence": "PitchAPI terms of use (https://pitchapi.dev/terms): version of 2026-11-29 read on 2026-12-09, version of 2026-12-11 read on 2026-12-23. Any use, commercial products, publishing and redistribution allowed; no field-of-use or derivative restriction; attribution not required; no warranty. PitchAPI claims no ownership over third-party competition data that may be contained in it: the rights of third parties are not cleared",
       "paths": [
         "scripts/prepare_data.py",
         "server/entitlements/datasets.ts"
@@ -204,7 +204,7 @@
         "Passport country"
       ],
       "provenance": "PitchAPI player reference (country_code)",
-      "licence": "No published terms of use or licence (checked 2026-12-04, see PitchApi-big-5 docs/vitrine/DONNEES.md); no contract on file",
+      "licence": "PitchAPI terms of use (https://pitchapi.dev/terms): version of 2026-11-29 read on 2026-12-09, version of 2026-12-11 read on 2026-12-23. Any use, commercial products, publishing and redistribution allowed; no field-of-use or derivative restriction; attribution not required; no warranty. PitchAPI claims no ownership over third-party competition data that may be contained in it: the rights of third parties are not cleared",
       "paths": [
         "scripts/prepare_data.py",
         "utils/flags.ts"
@@ -230,7 +230,7 @@
         "MANUAL LEGAL GATE"
       ],
       "justification": "Factual attribute from the vendor; personal data of public figures (privacy register activity 10)",
-      "validation": "Vendor authorisation; GDPR balancing test by counsel",
+      "validation": "As pitchapi.identity; GDPR balancing test by counsel",
       "gates": [
         "DR-PITCHAPI-STATS",
         "LEGAL-PRIVACY"
@@ -245,7 +245,7 @@
         "Image"
       ],
       "provenance": "URLs on cdn.pitchapi.dev, proxied same-origin by /cdn (server/privateServer.ts); the photographs belong to third parties (players, photographers, clubs or agencies)",
-      "licence": "None on file: a data licence would not cover image rights; PitchAPI publishes no terms",
+      "licence": "None on file: the PitchAPI terms of use cover the data returned by the API and say nothing about image rights",
       "paths": [
         "server/privateServer.ts",
         "components/Media.tsx",

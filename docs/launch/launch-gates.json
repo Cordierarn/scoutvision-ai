@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-05",
+  "updated": "2026-12-23",
   "launchApproval": null,
   "gates": [
     {
@@ -318,7 +318,7 @@
         "docs/launch/data-provenance.md",
         "docs/launch/data-rights.json"
       ],
-      "next": "PitchAPI publishes no terms of use: obtain a contract or written authorisation naming display in a paid SaaS, storage and cache, CSV and PDF exports, derived indicators and AI use, with the attribution it requires"
+      "next": "PitchAPI's terms of use (versions of 2026-11-29 and 2026-12-11) allow commercial use and redistribution without mandatory attribution, but do not clear third-party rights in competition data: obtain a legal opinion on those rights, then the owner closes the gate in writing"
     },
     {
       "id": "DR-TRANSFERMARKT",
