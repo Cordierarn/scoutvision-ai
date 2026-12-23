@@ -1,7 +1,7 @@
 {
   "version": 1,
   "phase": "5G",
-  "updated": "2026-12-09",
+  "updated": "2026-12-23",
   "description": "Registry of football data sources for Tessera: licence, permitted uses and verdict per source. Enforced by scripts/sources/registry.py (scripts/tests/test_sources.py): an adapter is only built for a source whose verdict allows the requested use, and no REJECT, BLOCKED or REFERENCE ONLY source is reachable from scripts/sources. A verdict is a technical decision of phase 5G; it never replaces the written approvals required by docs/launch/launch-gates.json.",
   "verdicts": [
     "INTEGRATE",
@@ -80,7 +80,7 @@
         "identity"
       ],
       "runtime": false,
-      "conditions": "Identity and biography only (QID, date of birth, height, nationality). A value never overwrites a validated value without the priority rule of scripts/sources/wikidata.py; a candidate is accepted only through the identity map (score, confidence, collision review). Not wired into the release in phase 5G.",
+      "conditions": "Identity and biography only (QID, date of birth, height, nationality). A value never overwrites a validated value without the priority rule of scripts/sources/wikidata.py; a candidate is accepted only through the identity map (score, confidence, collision review). Phase 5H: a statement whose only named source is a REJECT or BLOCKED source of this registry is not an independent replacement (docs/phase-5h/final-report.md). Not wired into the release.",
       "fields": [
         "QID",
         "date of birth",

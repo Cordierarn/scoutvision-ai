@@ -19,16 +19,39 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
 HIGH, MEDIUM = 0.90, 0.75
+# Lettres sans décomposition Unicode : sans cette table, NFKD puis ASCII les supprime (« Børge » → « brge »)
+SPECIAL_LETTERS = str.maketrans({"ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ß": "ss", "ł": "l", "Ł": "L",
+                                 "đ": "d", "Đ": "D", "ð": "d", "Ð": "D", "þ": "th", "Þ": "Th", "ı": "i", "ə": "a", "Ə": "A"})
+# PitchAPI sert des codes FIFA, Wikidata des codes ISO 3166-1 alpha-3 (et FIFA quand il les connaît) ; seuls ceux qui diffèrent
+FIFA_TO_ISO = {
+    "ALG": "DZA", "ANG": "AGO", "ANT": "ATG", "ARU": "ABW", "ASA": "ASM", "BAH": "BHS", "BAN": "BGD", "BER": "BMU", "BHU": "BTN",
+    "BOT": "BWA", "BRU": "BRN", "BUL": "BGR", "CAM": "KHM", "CAY": "CYM", "CGO": "COG", "CHA": "TCD", "CHI": "CHL", "CRC": "CRI",
+    "CRO": "HRV", "CTA": "CAF", "DEN": "DNK", "EQG": "GNQ", "FIJ": "FJI", "GAM": "GMB", "GER": "DEU", "GRE": "GRC", "GRN": "GRD",
+    "GUA": "GTM", "GUI": "GIN", "HAI": "HTI", "HON": "HND", "INA": "IDN", "IRI": "IRN", "KSA": "SAU", "KUW": "KWT", "KVX": "XKX",
+    "LES": "LSO", "LIB": "LBN", "MAD": "MDG", "MAS": "MYS", "MGL": "MNG", "MRI": "MUS", "MTN": "MRT", "MYA": "MMR", "NCA": "NIC",
+    "NED": "NLD", "NEP": "NPL", "NIG": "NER", "OMA": "OMN", "PAR": "PRY", "PHI": "PHL", "PLE": "PSE", "POR": "PRT", "PUR": "PRI",
+    "RSA": "ZAF", "SAM": "WSM", "SEY": "SYC", "SIN": "SGP", "SKN": "KNA", "SLO": "SVN", "SOL": "SLB", "SRI": "LKA", "SUD": "SDN",
+    "SUI": "CHE", "TAH": "PYF", "TAN": "TZA", "TOG": "TGO", "TPE": "TWN", "TRI": "TTO", "UAE": "ARE", "URU": "URY", "VAN": "VUT",
+    "VIE": "VNM", "VIN": "VCT", "ZAM": "ZMB", "ZIM": "ZWE",
+}
+UK_NATIONS = {"ENG", "SCO", "WAL", "NIR"}  # citoyenneté britannique chez Wikidata
 CLUB_TOKENS = {"fc", "afc", "cf", "sc", "ac", "as", "ssc", "sv", "fk", "cd", "ud", "rc", "club", "de", "calcio", "the"}
 
 
 def normalize(name: str | None, *, club: bool = False) -> str:
     if not name:
         return ""
-    s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    s = unicodedata.normalize("NFKD", name.translate(SPECIAL_LETTERS)).encode("ascii", "ignore").decode().lower()
     s = re.sub(r"[^a-z0-9 ]+", " ", s.replace("&", " and "))
     tokens = [t for t in s.split() if not (club and t in CLUB_TOKENS)]
     return " ".join(tokens)
+
+
+def country_codes(code: str | None) -> set[str]:
+    """Codes équivalents d'un pays : FIFA, ISO alpha-3, et GBR pour les nations britanniques."""
+    if not code:
+        return set()
+    return {code, FIFA_TO_ISO.get(code, code)} | ({"GBR"} if code in UK_NATIONS else set())
 
 
 def name_score(a: str | None, b: str | None, *, club: bool = False) -> float:

@@ -82,16 +82,20 @@ class Fetcher:
         self.sleep, self.now, self.cache_ttl = sleep, now, cache_ttl
         self.stats = {"calls": 0, "cache_hits": 0, "http_429": 0, "retries": 0, "errors": 0}
 
-    def _cached(self, endpoint: str, params: dict) -> bytes | None:
+    def _cached(self, endpoint: str, params: dict) -> tuple[bytes, str] | None:
         if self.raw is None or self.cache_ttl is None:
             return None
         rec = self.raw.latest(self.source, endpoint, params)
         if rec is None:
             return None
         age = (self.now() - dt.datetime.fromisoformat(rec.retrieved_at)).total_seconds()
-        return self.raw.get(rec) if age <= self.cache_ttl else None
+        return (self.raw.get(rec), rec.retrieved_at) if age <= self.cache_ttl else None
 
     def get_bytes(self, endpoint: str, params: dict | None = None) -> bytes:
+        return self._get(endpoint, params)[0]
+
+    def _get(self, endpoint: str, params: dict | None = None) -> tuple[bytes, str]:
+        """(contenu, date d'extraction) ; une réponse servie par la zone brute garde sa propre date."""
         params = dict(params or {})
         hit = self._cached(endpoint, params)
         if hit is not None:
@@ -108,13 +112,14 @@ class Fetcher:
                 last = SourceError(f"{self.source} {endpoint} : {type(exc).__name__}")
                 status, headers, body = None, {}, b""
             if status == 200:
+                at = self.now().isoformat()
                 if self.raw is not None:
-                    self.raw.put(self.source, endpoint, params, body, retrieved_at=self.now().isoformat(),
+                    self.raw.put(self.source, endpoint, params, body, retrieved_at=at,
                                  api_version=self.api_version, terms_version=self.terms_version)
-                return body
+                return body, at
             if status is not None:
                 code = _error_code(body)
-                last = SourceError(f"{self.source} {endpoint} {clean_params(params)} : HTTP {status} {code or ''}".strip(), status, code)
+                last = SourceError(f"{self.source} {endpoint} {_brief(params)} : HTTP {status} {code or ''}".strip(), status, code)
                 if status == 429:
                     self.stats["http_429"] += 1
                 elif status < 500:
@@ -129,6 +134,15 @@ class Fetcher:
 
     def get_json(self, endpoint: str, params: dict | None = None):
         return json.loads(self.get_bytes(endpoint, params))
+
+    def get_dated_json(self, endpoint: str, params: dict | None = None) -> tuple[object, str]:
+        body, at = self._get(endpoint, params)
+        return json.loads(body), at
+
+
+def _brief(params: dict) -> dict:
+    """Paramètres d'un message d'erreur : une requête longue porte des noms de joueurs, seule sa longueur est dite."""
+    return {k: v if len(str(v)) <= 60 else f"… ({len(str(v))} caractères)" for k, v in clean_params(params).items()}
 
 
 def _error_code(body: bytes) -> str | None:

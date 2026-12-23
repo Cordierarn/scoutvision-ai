@@ -7,6 +7,9 @@ Commandes du paquet sources (phase 5G). Toutes, sauf `registry` et `baseline`, e
   TESSERA_SOURCES=shadow python3 -m sources reconcile --competition ENG --league l_… --season 2025-26 --api-season 2025/2026
   TESSERA_SOURCES=shadow python3 -m sources wikidata --competition ENG --season 2026-27 [--limit 300]
   TESSERA_SOURCES=shadow python3 -m sources pappalardo
+  TESSERA_SOURCES=shadow python3 -m sources biography [--origins player_birth.parquet]   # phase 5H, toute la base
+  TESSERA_SOURCES=shadow TESSERA_BIOGRAPHY=candidate python3 -m sources biography        # … et copie candidate
+  cd scripts && python3 -m sources biography-rollback                        # contrôle du retour arrière (aucun réseau)
 
 Rapports (agrégats seulement, aucun nom) : .research/sources/ (ignoré par Git).
 """
@@ -157,6 +160,56 @@ def cmd_pappalardo(_args) -> int:
     return 0
 
 
+def cmd_biography(args) -> int:
+    flags.require_shadow()
+    candidate = flags.biography_mode() == "candidate"
+    from . import biography as bio, biography_store as store
+    from .raw import RawZone
+    from .wikidata import WikidataAdapter
+    from .wikidata_facts import FactsReader
+
+    adapter = WikidataAdapter(raw=RawZone(), cache_ttl=args.cache_ttl, timeout=65.0)
+    started = adapter.now()
+    players, teams = bio.load_players(DATA)
+    items, _, club_map = bio.collect(FactsReader(adapter), players, teams)
+    by_name = bio.candidates_by_name(items)
+    decisions = {pid: bio.decide_identity(p, bio.candidates_of(p, items, by_name), club_map) for pid, p in players.items()}
+    bio.resolve_collisions(decisions)
+    records = bio.migrate(players, decisions, items, read_origins(args.origins) if args.origins else None)
+    store.write_jsonl(store.OUT / "records.jsonl", records)
+    base = store.baseline(DATA)
+    report = {"release_generated_at": json.loads((DATA / "index.json").read_text(encoding="utf-8")).get("generatedAt"),
+              "started_at": started.isoformat(), "seconds": round((adapter.now() - started).total_seconds()), "http": adapter.http.stats,
+              "candidate_items": len(items), "clubs": {"tessera": len(teams), "mapped": len(club_map)},
+              "baseline": base, "total": store.summarize(records), "agreement": bio.agreement(players, decisions, items),
+              **store.by_group(records, players, base["latest_season"])}
+    if candidate:
+        report["candidate"] = store.build_candidate(DATA, records, store.OUT / "candidate", started.isoformat())["changes"]
+    store.write_json(store.OUT / "report.json", report)
+    print(json.dumps({k: report[k] for k in ("seconds", "http", "clubs", "total", "agreement") if k in report}, ensure_ascii=False, indent=1))
+    return 0
+
+
+def read_origins(path: str) -> dict[tuple[str, str], str]:
+    """Origine d'une date actuelle, par (joueur, date) : colonne `match` de player_birth (archive du pipeline privé, lecture seule)."""
+    import pandas as pd
+
+    df = pd.read_parquet(path, columns=["player_id", "birth_date", "match"]).dropna(subset=["birth_date"])
+    return {(pid, d): "transfermarkt" if m.startswith("transfermarkt") else "wikidata"
+            for pid, d, m in zip(df["player_id"], df["birth_date"], df["match"])}
+
+
+def cmd_biography_rollback(_args) -> int:
+    from . import biography_store as store
+
+    if not (store.OUT / "candidate" / "manifest.json").exists():
+        print("aucune copie candidate : rien à annuler", file=sys.stderr)
+        return 1
+    result = store.check_rollback(DATA, store.OUT / "candidate")
+    print(json.dumps(result, indent=1))
+    return 0 if result and all(all(v.values()) for v in result.values()) else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="sources", description="Sources de données football (phase 5G)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -177,6 +230,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--cache-ttl", type=float, default=86400.0)
     p.set_defaults(fn=cmd_wikidata)
     sub.add_parser("pappalardo").set_defaults(fn=cmd_pappalardo)
+    p = sub.add_parser("biography")
+    p.add_argument("--origins", help="player_birth.parquet du pipeline privé : origine de chaque date actuelle")
+    p.add_argument("--cache-ttl", type=float, default=30 * 86400.0)
+    p.set_defaults(fn=cmd_biography)
+    sub.add_parser("biography-rollback").set_defaults(fn=cmd_biography_rollback)
     args = ap.parse_args(argv)
     try:
         return args.fn(args)
