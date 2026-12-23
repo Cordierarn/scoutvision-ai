@@ -348,7 +348,23 @@ déploiement : variable de dépôt `BETTING_WINAMAX_FALLBACK=off`.
 **Moteur inchangé.** Aucun fichier de `product.ENGINE_MODULES` n'est modifié : même empreinte, même rejeu, mêmes
 suggestions sur des intrants figés, même critère d'arrêt.
 
-@@ESSAI@@
+**Mesures sur le workflow réel** (essais sans publication du 23 décembre 2026, aucune requête OddsPapi décomptée) :
+
+- Passage complet vert, du compte au verdict ; compte OddsPapi lu à 247 requêtes sur 250, remise à zéro le 1er janvier.
+- Sonde The Odds API sur les onze compétitions, 30 crédits, moins de 0,3 s par compétition :
+
+| Bookmaker | Rencontres à venir avec un 1N2 | Autres marchés | Âge des cotes |
+|---|---|---|---|
+| Winamax (FR) | 172 sur 173 | aucun | 1,2 min au plus |
+| Pinnacle | 160 sur 173 | plus/moins et handicap, ligne principale | 0,5 min au plus |
+| Betfair Exchange | 123 sur 173 | aucun | 0,6 min au plus |
+
+La Ligue Conférence n'avait aucune rencontre. Le secours ne remplace donc pas OddsPapi, qui sert 75 à 98 marchés par match : sans
+lui, le Labo n'évalue que le 1N2.
+
+**Critère d'arrêt.** La panne couvre la date de contrôle du 18 décembre. Relu le 23 décembre sur le journal, qui n'a reçu aucune
+sélection depuis le 5 décembre : 17 sélections distinctes, toutes réglées, pour 30 exigées. Le critère conduit au **stand-by**
+(`standBy` vrai). Remettre la collecte en marche ne change pas ce verdict ; la suite du Labo est une décision du propriétaire.
 
 ### Sources de cotes étudiées (23 décembre 2026)
 

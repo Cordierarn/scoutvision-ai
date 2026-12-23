@@ -134,7 +134,7 @@ def plan_odds(fixtures: pd.DataFrame, pulls: dict[str, str], budget: int, usable
     full = [c for c in by_kickoff(fixtures, now, dt.timedelta(days=DAYS)) if c not in fresh]
     soon = [c for c in by_kickoff(fixtures, now, SOON) if c not in fresh]
     if not full:
-        return Plan(reason="cotes relevées il y a moins d'une heure" if fresh else f"aucune rencontre connue sous {DAYS} jours")
+        return Plan(level="full", reason="cotes relevées il y a moins d'une heure") if fresh else Plan(reason=f"aucune rencontre connue sous {DAYS} jours")
     need = requests_for(len(full))
     if usable < 1:
         return Plan(reason="quota épuisé jusqu'à la remise à zéro")

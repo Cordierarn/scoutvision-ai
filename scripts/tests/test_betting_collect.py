@@ -187,8 +187,8 @@ class RunTests(Sandbox):
         self.assertEqual((s.count("fixtures"), s.count("odds-by-tournaments"), s.used), (1, 3, 14))
         self.assertEqual(sorted(state["last"]["competitions"]), sorted(COMPETITIONS))
         self.assertEqual(collect.public_state(state)["status"], "complete")
-        code, _, _ = self.go(s, NOW + dt.timedelta(minutes=20))                     # relance : cotes encore valables, rien n'est redemandé
-        self.assertEqual((code, s.used), (0, 14))
+        code, _, state = self.go(s, NOW + dt.timedelta(minutes=20))                 # relance : cotes encore valables, rien n'est redemandé
+        self.assertEqual((code, s.used, collect.public_state(state)["status"]), (0, 14, "complete"))
 
     def test_interrupted_pass_resumes_with_the_missing_batches_only(self):
         s = Server(used=10, fx=ELEVEN, fail={"odds-by-tournaments": []})
